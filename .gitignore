@@ -221,6 +221,8 @@ __marimo__/
 
 # local code repository
 
+/.worktrees/
+
 # 本机 SSH 连接配置
 /.local-ssh/
 
