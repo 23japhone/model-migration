@@ -20,11 +20,11 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 ## 实物与来源
 
-`tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase`、`rank=0` 和实际来源 `evidence_kind`。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，单卡同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。
+`tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase`、`rank` 和实际来源 `evidence_kind`。单卡独立包使用 `rank=0`。多卡时每个子包填写实际 rank，比较入口读取[本端总索引](#单机多卡-tp-原件)。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。
 
 `tensors[]` 每项指明 `call`、`slot`、相对该包目录的 `path`、`sha256`、实际 `shape`、`dtype`（如 `bfloat16`）和 `layout="strided"`。支持单张量 `.pt`（`torch.load(weights_only=True,map_location="cpu")`）及 `.npy`（`allow_pickle=False`）。离散数据保持原 dtype；量化模块需要明确作用范围内的实际编码、比例等状态。稀疏、复数和 PyTorch 量化张量在当前比较器中记为未覆盖。引用路径不得越界或经过符号链接。
 
-采集器可附带绑定摘要的相对 `native_index` 引用。提供该索引的包均核验其字节和前向身份。该文件的格式为 `tensor-native-index-v1`，记录实际设备、计划摘要、rank、前向 ID、张量清单和 `execution`。后者绑定 trace ID、引擎内部请求 ID、零基输出索引、输入 ID 与位置、实际预测行、单卡同步 Eager 和单请求条件。各张量记录包含 msProbe 的 `native_name`、`native_parent`、`occurrence`、实参 `argument` 和整个前向内的 `ordinal`。计划声明的 `scalar_args`、`arguments_complete` 也要与原生记录一致。提供 `native_frame` 时重读并核验其执行身份、有效行和张量清单。带原生索引的包使用独立采集目录，目录内递归发现的张量文件须与清单一致。
+每个 TP 子包都须提供相对路径和 SHA256 绑定的 `native_index`。旧单卡计划未声明设备拓扑时，此项可选。提供该索引的包均核验其字节和前向身份。该文件的格式为 `tensor-native-index-v1`，记录实际设备、计划摘要、rank、前向 ID、张量清单和 `execution`。后者绑定 trace ID、引擎内部请求 ID、零基输出索引、输入 ID 与位置、实际预测行、同步 Eager 单请求条件、本端 rank 和 `world_size`。计划冻结了拓扑时，还须提交 `native_frame`，按计划的设备顺序核对本 rank 的物理设备。各张量记录包含 msProbe 的 `native_name`、`native_parent`、`occurrence`、实参 `argument` 和整个前向内的 `ordinal`。计划声明的 `scalar_args`、`arguments_complete` 也要与原生记录一致。提供 `native_frame` 时重读并核验其执行身份、有效行和张量清单。带原生索引的包使用独立采集目录，目录内递归发现的张量文件须与清单一致。
 
 原生索引还需由目标 worker 记录 `execution.versions`。其中 `torch`、`vllm`、`msprobe` 三个实际版本字符串须逐项匹配计划的 `runtime_versions[hardware]`。
 

@@ -29,13 +29,13 @@
 
 成功标准按所选任务判断：资产身份齐备、支持路线有据、适配/注册进入最终载体、真实权重功能通过、原生评测有效，以及适用的比较与目标结论。完整 `deployment_precision/run` 还需独立导出三个交付 JSON。测量有效但目标未达标时，应交付真实 `fail`，不追求把报告改成通过。
 
-任务质量对齐使用 EvalScope 总分、分项和可选逐题成绩，结果写入客户回执的 `task_quality[]`。有精度意图且未提供 GPU 基线时，先按模型检索公开资料，资料不足则记录缺项并继续交付。对未达标分项选定的题目，单卡同步 Eager 文本贪心复测可从同一请求取得原生评分和逐步 Token 预测。若两端在同一前文出现预测差异，可在首个异常位置按调用比较 GPU/NPU 张量，并对具有等价实现的算子做 CPU 复核。[任务质量与 Token 复测契约](../skills/vllm-model-migration/references/task-quality.md#从未达标分项进入-token-预测对齐) · [张量取证与比较契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
+任务质量对齐使用 EvalScope 总分、分项和可选逐题成绩，结果写入客户回执的 `task_quality[]`。有精度意图且未提供 GPU 基线时，先按模型检索公开资料，资料不足则记录缺项并继续交付。对未达标分项选定的题目，定向复测支持单卡或单机纯 TP、同步 Eager、单请求、非流式文本贪心生成。NPU 侧从同一请求取得评分和预测，GPU 预测由用户在 GPU 服务器上采集后导入。两端在同一前文出现预测差异且 TP 卡数相同时，可在首个异常位置按调用和逻辑分片比较 GPU/NPU 张量，并对具有等价实现的算子做 CPU 复核。[任务质量与 Token 复测契约](../skills/vllm-model-migration/references/task-quality.md#从未达标分项进入-token-预测对齐) · [张量取证与比较契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
 
 本仓不承担 SGLang 迁移、框架自动选择、正式性能测试和优化、自动异常修复循环、重新量化、训练、多机调度或宿主插件发布。保留的旧文件契约不改变当前框架范围。
 
 ## 当前状态
 
-2026-11-26，三阶段判定优化经 `f1c1180` 合入本地 `dev`。[客户入口离线验收](TESTING.md#三阶段精度结论与仅补张量的续接)覆盖 CPU 复算失败后的张量达标、超限和证据不足三个出口。此前 Qwen3.5-27B 已完成 NPU 单题重跑和复用验证，真实 GPU/NPU 联合验证仍待完成。[质量验收](TESTING.md#2026-11-25-任务质量对齐单题验收) · [张量验收](TESTING.md#2026-11-25-运行时张量与算子对齐)
+2026-11-28，单机 TP 的三层对齐经 `fed5719` 合入本地 `dev`。双卡客户流程已用合成数据验证，设备验收进展见[单机 TP 验收记录](TESTING.md#单卡与单机纯-tp-的三层对齐)。[客户入口离线验收](TESTING.md#三阶段精度结论与仅补张量的续接)覆盖 CPU 复算失败后的张量达标、超限和证据不足三个出口。此前 Qwen3.5-27B 已完成 NPU 单题重跑和复用验证，真实 GPU/NPU 联合验证仍待完成。[质量验收](TESTING.md#2026-11-25-任务质量对齐单题验收) · [张量验收](TESTING.md#2026-11-25-运行时张量与算子对齐)
 
 截至 2026-11-26，`verify-agent` 可独立采集 msProbe 张量并通过 mindie-debugger 观察已适配层的缓存状态。普通注意力和 GDN 的单机同步 Eager 采集按所选物理卡数工作。Llama 和 Qwen 的单卡、双卡已有 NPU 实测，四卡和八卡已通过离线验证。单卡还分别验收了 Llama 和 Qwen 的 ACLGraph 文本请求，以及 DeepSeek-V2-Lite-Chat 的 Eager MLA 缓存。单卡同步文本批次已有双模型全程数值对照。异步批次已有 Llama 共享前向的请求归属和双模型单前向数值证据，双模型多请求全程联合验收待完成。[使用契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md) · [按模型和模式查看实测证据](MSPROBE_RUNTIME_CAPTURE.md)
 
