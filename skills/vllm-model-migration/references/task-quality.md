@@ -107,7 +107,9 @@ Agent 用顶层 `model.model_repository_id` 查询 Hugging Face 发布仓库。�
 
 首轮照常完成任务评分。打开 `customer-manifest.json` 的 `token_alignment[].selection` 查看选中的子集和题号。优先选择已证实退化的题。若某学科分项未达标且无法定位退化题，可按该科已核实的完整名册选题。仅有总分且没有可靠题号时，报告待定界范围。
 
-二遍采集面向定界内的单卡同步 Eager 文本贪心请求。新建的客户单卡服务会预备空闲适配器，在正式复测时才按题开启采集。vLLM 0.20.2 配方未指定调度模式时启用同步调度，显式要求异步调度的服务无法使用该采集方式。已存在的服务需持有支持 `token_prediction` 的部署回执。通过内部 `context.evidence` 提供与原质量报告 SHA256 绑定的 GPU 预测包，同一任务用原 run-id 和 `--resume` 续接。已有两端证据时直接比较。缺 GPU 包时先交付选题清单。二遍 NPU 原生评分和预测采自同一个 HTTP 请求。
+二遍采集支持单卡和单机多卡纯 TP 的同步 Eager、单请求、非流式文本贪心生成。新建的客户服务会预备空闲适配器，在正式复测时才按题开启采集。vLLM 0.20.2 配方未指定调度模式时启用同步调度，显式要求异步调度的服务无法使用该采集方式。已存在的服务需持有支持 `token_prediction` 的部署回执。通过内部 `context.evidence` 提供与原质量报告 SHA256 绑定的 GPU 预测包，同一任务用原 run-id 和 `--resume` 续接。已有两端证据时直接比较。缺 GPU 包时先交付选题清单，成功绑定首遍实际输入后，回执的 `gpu_request` 指向可复制到用户 GPU 服务器的冻结请求。无法复原请求时见 `gpu_request_unavailable`。二遍 NPU 原生评分和预测采自同一个 HTTP 请求。
+
+GPU 服务器上的命令、设备顺序和完整目录交付见[GPU 采集工具说明](../skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)。
 
 在 `token_alignment[].token_report` 查看每题从 1 计数的 `first_anomalous_token`、首个差异的种类、CPU 复核及同轮质量退化能否复现。测试数据须显式声明 `evidence_kind=synthetic`。独立调用、预测包格式和判定细节见[阶段契约](../skills/vllm-precision-align/references/contract.md)和[单题比较契约](../skills/vllm-precision-align/skills/vllm-precision-compare/references/token.md)。
 

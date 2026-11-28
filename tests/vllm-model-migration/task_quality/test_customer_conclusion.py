@@ -193,7 +193,11 @@ class CustomerConclusionTests(unittest.TestCase):
         self.assertEqual((code, receipt['status'], receipt['success']), (0, 'completed', True))
         summary = receipt['alignment_summary']
         self.assertEqual(summary['task_quality'], receipt['task_quality_conclusion'])
-        self.assertEqual(summary['operator_tensor']['result'], 'not_requested')
+        if task['accuracy'].get('token_alignment'):
+            self.assertEqual(summary['token_prediction']['result'], 'insufficient_evidence')
+            self.assertEqual(summary['operator_tensor']['result'], 'insufficient_evidence')
+        else:
+            self.assertEqual(summary['operator_tensor']['result'], 'not_requested')
         self.assertIn('Token', summary['summary'])
         self.assertEqual(set(receipt['deliverables']), {'accuracy_plan', 'benchmark_plan', 'deployment'})
         for cfg in receipt['deliverables'].values():
@@ -209,6 +213,9 @@ class CustomerConclusionTests(unittest.TestCase):
         score = dict(self.score(None, 'fail'), drop=.8 - .78, npu_minus_gpu=.78 - .8)
         source = self.report('ceval', 'fail', [score])
         task = customer()
+        task['environment']['available_npu_devices'] = [4, 5]
+        task['accuracy']['token_alignment'] = {'raw_logits':{'atol':0}, 'processed_scores':{'atol':0}}
+        task['accuracy']['tensor_alignment'] = {}
         task['accuracy']['gpu_baselines'] = [{'dataset': 'ceval', 'evaluator': 'evalscope',
             'scores': [{'metric': 'acc', 'gpu_score': .8, 'target': {'max_drop': .01}}]}]
 

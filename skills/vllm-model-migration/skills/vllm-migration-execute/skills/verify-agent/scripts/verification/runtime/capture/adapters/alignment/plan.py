@@ -42,8 +42,38 @@ def validate_context(plan):
     if not plan['case']['subset'] or type(plan['case']['sample_id']) not in (str, int):
         raise ValueError('缺少样本身份')
     phase = 'prefill' if position == 1 else 'decode'
-    if type(plan.get('rank', 0)) is not int or plan.get('rank', 0) != 0 or plan.get('phase', phase) != phase:
+    if plan.get('phase', phase) != phase:
+        raise ValueError('定向计划的执行阶段不符')
+    validate_ranks(plan)
+
+
+def validate_ranks(plan):
+    if 'ranks' in plan:
+        ranks = plan['ranks']
+        if not isinstance(ranks, list) or len(ranks) < 2 or 'rank' in plan:
+            raise ValueError('TP 计划的 rank 列表无效')
+        if ranks != list(range(len(ranks))) or any(type(rank) is not int for rank in ranks):
+            raise ValueError('TP 计划的 rank 集合与顺序不符')
+    elif type(plan.get('rank', 0)) is not int or plan.get('rank', 0) != 0:
         raise ValueError('定向计划的执行阶段或 rank 不符')
+
+
+def validate_topology(plan, hardware, devices):
+    size = len(devices)
+    if size == 1:
+        if 'ranks' in plan or plan.get('capture_mode', {}).get('world_size', 1) != 1:
+            raise ValueError('单卡 worker 收到了多卡定向计划')
+        if 'topology' in plan:
+            frozen = plan['topology'].get(hardware)
+            if devices[0] is None or frozen != {'tp_size':1, 'devices':[str(devices[0])]}:
+                raise ValueError('单卡 worker 实际物理设备与定向采集计划不同')
+        return
+    topology = plan.get('topology', {}).get(hardware, {})
+    physical = [str(device) for device in devices]
+    if (plan.get('ranks') != list(range(size)) or plan.get('capture_mode', {}).get('world_size') != size
+            or topology.get('tp_size') != size or list(map(str, topology.get('devices', []))) != physical
+            or len(set(physical)) != size):
+        raise ValueError('实际 rank 设备映射、组规模与定向采集计划不同')
 
 
 def unique_ids(items):

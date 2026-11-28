@@ -74,7 +74,8 @@ class CliCompatibilityTests(unittest.TestCase):
     def test_all_public_help_entries_without_pythonpath(self):
         for root in (ROOT, self.copy):
             entries = self.public_entries(root)
-            self.assertEqual(len(entries), 22)
+            self.assertEqual(len(entries), 24)
+            self.assertTrue({'gpu_collect.py', 'freeze_gpu_inputs.py'} <= {entry.name for entry in entries})
             for entry in entries:
                 with self.subTest(root=root, entry=entry):
                     result = self.invoke(entry, '--help')

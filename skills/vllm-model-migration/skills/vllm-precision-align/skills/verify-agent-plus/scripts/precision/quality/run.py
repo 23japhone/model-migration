@@ -5,7 +5,7 @@ import subprocess
 from ..contract import check_output
 from ..evidence import begin, finish, load, record, verify_files, write
 from ..inputs import collect
-from ..runtime import service
+from ..runtime import service, tp_topology
 from ..runtime.process import execute
 from . import runtime
 from .native import measure
@@ -18,6 +18,8 @@ def project(attempt, manifest, protocol, result):
     path = attempt / 'quality-evidence.json'
     value = {'format': 'task-quality-native-v1', 'hardware': 'npu', 'protocol': protocol, 'scores': result['scores'],
              'static_conditions': result.get('static_conditions')}
+    if result.get('topology'):
+        value['topology'] = result['topology']
     write(path, value)
     manifest['evidence']['quality_evidence'] = ref(path)
     manifest['conclusions']['evaluation_validity'] = 'pass'
@@ -94,6 +96,7 @@ def run(request, parent, run_id):
         details.update(files=files, context_validation='pass', formal_requests=measured['formal_requests'],
                        request_count_source=measured['request_count_source'])
         measured['static_conditions'] = static
+        measured['topology'] = tp_topology.observed(before, inputs['identity'].get('server_command'))
         project(attempt, manifest, request['protocol'], measured)
         return finish(manifest, 'completed')
     except (*ERRORS, KeyboardInterrupt) as error:

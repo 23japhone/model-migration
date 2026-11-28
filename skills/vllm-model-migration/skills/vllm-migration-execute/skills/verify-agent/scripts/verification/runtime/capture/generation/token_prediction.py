@@ -1,4 +1,4 @@
-"""单卡同步 Eager 的纯文本贪心预测。归一化概率来自实际选词前分数。"""
+"""同步 Eager 的纯文本贪心预测。归一化概率来自实际选词前分数。"""
 import math
 from pathlib import Path
 
@@ -15,7 +15,10 @@ def validate_selection(request):
 
 
 def verify_worker(ready):
-    if ready.get('token_prediction') is not True or ready.get('mode') != 'eager' or 'rank_workers' in ready:
+    if 'rank_workers' in ready:
+        from ..parallel.precision import verify_workers
+        return verify_workers(ready, 'token_prediction')
+    if ready.get('token_prediction') is not True or ready.get('mode') != 'eager':
         raise ValueError('需要支持 token_prediction 的单卡同步 Eager worker')
 
 
@@ -24,14 +27,14 @@ def portable_vector(folder, frame, name, vocab_size):
     if meta['size'] != vocab_size or Path(meta['file']).name != meta['file']:
         raise ValueError('预测向量词表长度或文件名不符')
     disk_ref = file_ref(folder / meta['file'], folder)
-    values = vector({**disk_ref, **meta})
+    values = vector({**meta, **disk_ref})
     return {'path': meta['file'], 'sha256': disk_ref['sha256'],
             'dtype': meta['dtype'].removeprefix('torch.'), 'size': vocab_size}, values
 
 
-def prediction(folder, mapped, tokens, index, ready):
+def prediction(folder, mapped, tokens, index, ready, *, request_folder=None):
     frame = read(folder / f'prediction-{index}.json')
-    accepted = read(folder / f'accepted-{index}.json')
+    accepted = read((request_folder or folder) / f'accepted-{index}.json')
     identity = ('forward_id', 'output_index', 'internal_id')
     if (frame.get('profile') != 'token_prediction' or frame['output_index'] != index
             or frame['internal_id'] != mapped['internal_id'] or any(frame[k] != accepted[k] for k in identity)):
@@ -80,31 +83,47 @@ def termination(reason, trigger):
     return 'unknown_stop'
 
 
-def seal(request, authority, handoff, folder, intent, ready):
+def capture_predictions(folder, intent, ready, mapped, tokens):
+    from ..parallel import precision
     from ..session_receipt import completed_forwards
+    directory, extra = folder, {}
+    if 'rank_workers' in ready:
+        from ..parallel.inventory import capture
+        entries = precision.timeline(folder, intent, ready, mapped, tokens)
+        extra.update(capture(folder, entries, ready))
+        directory = folder / f"rank{ready['output_rank']}"
+        extra['topology'] = precision.topology(ready)
+    else:
+        completed_forwards(folder)
+    rows = [prediction(directory, mapped, tokens, i, ready, request_folder=folder) for i in range(len(tokens))]
+    if extra:
+        precision.verify_vector_files(folder, directory, [v for row in rows for v in row])
+        rows = [[precision.qualify_prediction(v, directory) for v in row] for row in rows]
+    return [r[0] for r in rows], [r[1] for r in rows], extra
+
+
+def seal(request, authority, handoff, folder, intent, ready):
     verify_worker(ready)
     errors = list(folder.glob('error-*.json'))
     if errors:
         raise ValueError(read(errors[0])['error'])
     mapped, engine, stop_trigger = bound_generation(folder, request)
-    completed_forwards(folder)
     tokens = engine['token_ids']
+    raw, probs, extra = capture_predictions(folder, intent, ready, mapped, tokens)
+    if 'rank_workers' not in ready and tokens:
+        from ..parallel.inventory import single
+        extra.update(single(folder, handoff))
     if len(list(folder.glob('accepted-*.json'))) != len(tokens):
         raise ValueError('调度器接受数量与最终响应不符')
-    raw, probs = [], []
-    for index in range(len(tokens)):
-        logits, distribution = prediction(folder, mapped, tokens, index, ready)
-        raw.append(logits)
-        probs.append(distribution)
     sample_path = folder / 'token-sample.json'
     write_json(sample_path, {'evidence_kind': 'runtime', 'sample_id': intent['sample_key'],
                             'prompt_token_ids': mapped['prompt_ids'], 'output_token_ids': tokens,
                             'stop_reason': termination(engine['finish_reason'], stop_trigger),
-                            'raw_logits': raw, 'processed_probs': probs})
+                            'raw_logits': raw, 'processed_probs': probs, **extra})
     sample = file_ref(sample_path, folder)
     path = folder / 'capture-receipt.json'
     receipt = {'profile': 'token_prediction', 'trace_id': request['trace_id'], 'sample_key': intent['sample_key'],
-               'native_id': intent['native_id'], 'source': authority['source'], 'http': request['http'],
+               **extra, 'native_id': intent['native_id'], 'source': authority['source'], 'http': request['http'],
                'preparation': handoff['worker_capture']['receipt'], 'token_sample': sample,
                'finish_reason': engine['finish_reason'], 'stop_trigger': stop_trigger,
                'engine_input': file_ref(folder / 'request.json', folder),

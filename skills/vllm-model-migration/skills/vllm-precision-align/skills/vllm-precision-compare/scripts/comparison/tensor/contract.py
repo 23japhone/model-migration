@@ -128,10 +128,36 @@ def check_call(call):
         raise ValueError('调用内 slot 重复')
 
 
+def check_members(info, size):
+    devices = info['devices']
+    if type(info['tp_size']) is not int or info['tp_size'] != size or not isinstance(devices, list) or len(devices) != size:
+        raise ValueError('两端 TP 大小与成员列表必须一致')
+    if not all(isinstance(i, str) and i.strip() for i in devices) or len(set(devices)) != size:
+        raise ValueError('物理设备必须逐 rank 唯一')
+
+
+def check_ranks(plan):
+    size = plan.get('capture_mode', {}).get('world_size', 1)
+    if type(size) is not int or size < 1:
+        raise ValueError('无效 TP world_size')
+    if size == 1:
+        if 'ranks' in plan:
+            raise ValueError('单卡计划只能声明 rank 0')
+        if 'topology' not in plan:
+            return
+    else:
+        ranks = plan['ranks']
+        if not numbers(ranks) or ranks != list(range(size)) or 'rank' in plan:
+            raise ValueError('多卡 TP 计划必须完整列出预期 rank')
+    for side in ('gpu','npu'):
+        check_members(plan['topology'][side], size)
+
+
 def validate_plan(plan):
     if plan.get('format') != 'tensor-plan-v1':
         raise ValueError('张量计划格式无效')
     check_case(plan)
+    check_ranks(plan)
     if not plan.get('model_identity'):
         raise ValueError('缺少模型身份')
     if plan.get('rank', 0) != 0 or plan.get('phase', phase(plan)) != phase(plan):

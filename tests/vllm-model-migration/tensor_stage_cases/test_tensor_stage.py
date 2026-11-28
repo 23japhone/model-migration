@@ -108,6 +108,23 @@ class TensorStage(unittest.TestCase):
         self.action['token_report'] = {'path': '/missing.json', 'sha256': 'a'*64}
         self.assertEqual(self.invoke('--plan')['status'], 'not_run')
 
+    def test_automatic_single_rank_plan_binds_physical_devices_and_rejects_unbound_package(self):
+        topology = {}
+        for side, device in (('gpu','7'),('npu','3')):
+            inventory = self.get(self.inventory(side))
+            topology[side] = inventory['topology'] = {'tp_size':1,'devices':[device]}
+            for slot in inventory['calls'][0]['slots']:
+                slot['tp_layout'] = [{'kind':'replicated'}]
+            self.action['evidence'].append(self.put(side+'-single-inventory.json', inventory))
+        ref = self.invoke()['plans'][0]
+        plan = self.get(ref)
+        self.assertEqual(plan['topology'],topology)
+        self.assertEqual(plan['rank'],0)
+        self.assertNotIn('ranks',plan)
+        self.action['evidence'] = [ref,self.runtime_bundle(ref,'gpu')]
+        case = self.get(self.invoke()['tensor_report'])['cases'][0]
+        self.assertEqual(case['result'],'invalid_gpu')
+
     def test_missing_tensor_blocks_native_and_keeps_plan(self):
         self.action['evidence'] = [self.inventory(s) for s in ('gpu', 'npu')]
         plan = self.invoke()['plans'][0]

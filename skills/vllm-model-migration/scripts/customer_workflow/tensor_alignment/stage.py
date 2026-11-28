@@ -18,7 +18,7 @@ def references(previous, supplied):
                 value = sources.bound(source)
             except sources.ERRORS:
                 continue
-            if value.get('format') in ('tensor-scope-v1', 'tensor-inventory-v1', 'tensor-bundle-v1', 'tensor-plan-v1'):
+            if value.get('format') in ('tensor-scope-v1', 'tensor-inventory-v1', 'tensor-bundle-v1', 'tensor-capture-package-v2', 'tensor-plan-v1'):
                 group = items.setdefault(source_identity(value), [])
                 if source not in group:
                     group.append(source)
@@ -48,7 +48,8 @@ def compare_one(session, key, token, policy, supplied, root):
         return {'status': 'not_triggered' if token.get('status') == 'not_triggered' else 'insufficient_evidence',
                 'reason': '没有可供第三遍定位的单题 Token 比较报告', 'quality_report': token.get('quality_report')}
     quality = token['quality_report']
-    evidence = references(previous_sources(session, key, token), supplied.get('evidence', []))
+    observed = sources.bound(token['token_report']).get('inventories', [])
+    evidence = references([*observed, *previous_sources(session, key, token)], supplied.get('evidence', []))
     request = {'schema_version': '1.0', 'quality_report': quality, 'token_report': token['token_report'],
                'tensor_alignment': policy, 'evidence': evidence}
     if token.get('stage'):

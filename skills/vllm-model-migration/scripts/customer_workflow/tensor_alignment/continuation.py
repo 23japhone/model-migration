@@ -44,7 +44,7 @@ def handoff_only(old, supplied):
             info = sources.read(item['path'])
         except sources.ERRORS:
             return False
-        if info.get('format') not in ('tensor-bundle-v1', 'tensor-scope-v1', 'tensor-inventory-v1', 'tensor-plan-v1'):
+        if info.get('format') not in ('tensor-bundle-v1', 'tensor-capture-package-v2', 'tensor-scope-v1', 'tensor-inventory-v1', 'tensor-plan-v1'):
             return False
     return True
 

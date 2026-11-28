@@ -128,7 +128,7 @@ begin 核验自有 retained 服务、新适配器真实 worker/engine/frontend �
 
 单卡 Eager（同步或显式 `--async-scheduling`）的 `profile="batch_joint"` 在成员回执中增加原生张量切片、logits 和可选的全层缓存状态。`profile="batch_identity"` 只记录真实前向、Token 行和接受结果。两种批次模式都在 arm 的 `requests[]` 中一次登记至少两个成员，每项包含 `sample_key`、`native_id` 和组内唯一的 `trace_id`。随后按成员分别 seal。见[批次身份协议](runtime-capture.md#查询同一次前向中的多个请求)。
 
-单卡同步 Eager 的 arm 可选 `profile="token_prediction"`，按样本导出完整词表预测回执。参数、实际 HTTP 字节约束和可迁移文件布局见[单题预测协议](runtime-capture.md#仅采集单题的-token-预测)。
+单卡或单机纯 TP 同步 Eager 的 arm 可选 `profile="token_prediction"`，按样本导出完整词表预测回执。参数、实际 HTTP 字节约束和可迁移文件布局见[单题预测协议](runtime-capture.md#仅采集单题的-token-预测)。
 
 前端从实际 engine_client.generate 参数取得 external ID，经 InputProcessor 记录 engine internal ID，并记录完整响应 ID 与最终引擎 Token 序列；不会将 Chat 请求套成固定 cmpl 后缀。worker 前向覆盖模型执行至 compute_logits；关闭 debugger 后复制原始全词表 logits，argmax 前复制处理后分数，调度器输出为最终接受依据。每个已开启前向都有 begin/end。seal 核对正式响应、接受序列、前文、所有 Token 前向、实际模块/API 调用与文件后生成 capture-receipt。EOS 短输出允许封存，不伪造第二个 Token。
 

@@ -104,6 +104,13 @@ class AlignmentSummaryTests(unittest.TestCase):
         for text in ('add0.y', '等待 GPU 张量包', '31'):
             self.assertIn(text, layer['summary'])
 
+    def test_rank_pair_can_hold_multiple_distinct_head_segments(self):
+        from customer_workflow.alignment_summary.tensor import rank_results
+        rows = [{'slot':'packed', 'ranks':{'gpu':rank, 'npu':rank}, 'result':'pass',
+                 'partition':{'kind':'heads', 'component':component, 'heads':[rank]}}
+                for rank in (0, 1) for component in ('q','k','v')]
+        self.assertEqual(rank_results(rows, {0, 1}), {'packed':'pass'})
+
     def test_tensor_case_with_both_failed_and_unassessed_slots(self):
         self.tensors(missing_peer=False, extra_planned_slot='weight')
         layer = self.summary()['operator_tensor']

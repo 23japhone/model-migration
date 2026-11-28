@@ -96,6 +96,8 @@ run下可选GPU基线读取失败不阻止单端评测，具体比较限制由�
 
 阶段对照 `next_action.failed_scores` 和 `scores` 中标为 `precision_target=fail` 的分项，按指标方向选择首轮逐题对比已定位的退化题。总分和学科分数指向同一题时仅列一次，保留触发它的每个指标。只有学科分数时，可以从首轮有效 NPU 回执取得该学科完整题号名册。仅有总分且无法定位样本，或缺少可核验的学科名册时，交付待定界范围。`selection.json` 的 `cases` 给出子集、原题号和触发项，`scope_coverage` 区分已定位的退化题与完整学科候选，`pending_scopes` 记录缺失依据。
 
+GPU 缺数据时，阶段从已经核验的原生样本、模型模板和生成条件渲染 `gpu_request`。用户将此 JSON 复制到 GPU 服务器，通过完整 Skill 中的 `gpu_collect.py` 采集，命令和输出见[用户 GPU 采集说明](../../vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)。GPU 回传包中的 `source` 引用须匹配原始签发文件的 SHA256。可选的 `prior_token_stage` 用于续接同一份已完成阶段回执，客户入口会自动传递。包内的文件引用按包所在目录解析。旧版绝对引用仍可在原位置读取。
+
 一个预测包记录 `format=token-prediction-bundle-v1`、设备 `hardware=gpu|npu`、`quality_report_sha256`、`evidence_kind=synthetic|runtime` 和 `cases`。每题提供 `subset`、`sample_id`、指向预测记录的 `record={path,sha256}`，可附 `cpu` 和 `review` 引用。预测记录及 CPU 核验字段见[比较任务](../skills/vllm-precision-compare/SKILL.md)。第二遍逐题评分文件含相同题号、子集、设备、来源类型、质量报告摘要、`record_sha256` 和 `metrics` 原生指标分值。具有原始退化证据的题可据此判断是否复现；整科候选只报告第二遍实际观察到的分差。模拟结果均标明来源。
 
 有 GPU 对照、该题缺少 NPU 记录且传入与首轮相同的 `native_request.protocol` 时，阶段将这些题目委托给 `validator.py --action token-run`。已有双端记录的题目直接比较。子任务部分成功时，先核对成功与失败清单互斥且覆盖全部受托题目，再导入成功项、报告每项失败原因。每题经 `compare.py --action token` 判断，首个异常 Token 从 1 计数。每次执行比较时用首轮绑定的本地模型和首差前共同前文重算 CPU。旧请求的 CPU 记录仅兼容读取。CPU 失败时保留原因和双端首差，进入第三遍。原生质量、第二遍评分复现及 Token 数值结论各自交付。

@@ -107,3 +107,24 @@ class NativeProtocol(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TPReplayConditions(unittest.TestCase):
+    def test_native_budget_respects_prompt_model_defaults_and_server_override(self):
+        from precision.quality.gpu_generation import effective
+        declared = {'temperature':0}
+        defaults = ({'top_k':7}, 10, None)
+        self.assertEqual(effective(declared, defaults, 3, 8, '0.20.2+empty'),
+                         {'temperature':0, 'top_k':7, 'max_tokens':5})
+        self.assertEqual(effective({**declared,'max_tokens':20}, ({}, 12, 2), 3, 8, '0.20.2')['max_tokens'], 2)
+        with self.assertRaisesRegex(ValueError, '版本'):
+            effective(declared, defaults, 3, 8, 'unknown')
+
+    def test_physical_membership_uses_observed_visible_order(self):
+        from precision.runtime.tp_topology import observed
+        rows = [{'physical_id':2, 'visible_index':1}, {'physical_id':4, 'visible_index':0}]
+        snapshot = {'device_mapping': {'devices':rows}, 'npu_processes':[{'device':4}, {'device':2}]}
+        cmd = ['vllm','serve','--tensor-parallel-size=2']
+        self.assertEqual(observed(snapshot, cmd), {'tp_size':2, 'devices':['4','2']})
+        self.assertIsNone(observed(snapshot, cmd + ['-pp','2']))
+        self.assertIsNone(observed({**snapshot,'npu_processes':[{'device':4}]}, cmd))

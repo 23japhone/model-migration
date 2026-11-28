@@ -81,7 +81,7 @@ worker 就绪回执的 `batch_joint=true` 表示支持该服务的批次数值�
 
 ## 仅采集单题的 Token 预测
 
-在准备了 `worker_capture.adapter="msprobe_pytorch_eager"` 的自有单卡服务上，worker 就绪记录的 `token_prediction=true` 表示支持这种采集。调用 `capture-session begin`，在每个实际评测请求转发前调用以下 arm。字符串或整数 `sample_key` 将作为跨端的样本 ID。
+在准备了 `worker_capture.adapter="msprobe_pytorch_eager"` 的自有单卡或单机纯 TP 服务上，worker 就绪记录的 `token_prediction=true` 表示支持这种采集。调用 `capture-session begin`，在每个实际评测请求转发前调用以下 arm。字符串或整数 `sample_key` 将作为跨端的样本 ID。
 
 ```json
 {"operation":"arm","source":{"path":"/work/session/capture-session.json","sha256":"<会话摘要>"},"sample_key":37,"native_id":37,"trace_id":"test-37","profile":"token_prediction"}
@@ -91,9 +91,11 @@ worker 就绪回执的 `batch_joint=true` 表示支持该服务的批次数值�
 
 seal 返回 `token_sample={path,sha256}`。该回执引用的单题 JSON 给出 `evidence_kind=runtime`、`sample_id`、`prompt_token_ids`、`output_token_ids`、`stop_reason`、`raw_logits` 和 `processed_probs`。后两项每步各含一条 `{path,sha256,dtype,size}`，其中 path 是相对于样本文件的小端二进制向量路径，size 是词表大小。原始 logits 按实际 dtype 保存。贪心路径直接以分数选词，采集端将真实 argmax 前的选词分数在 CPU 上用 FP64 Softmax 转为比较所需的概率。搬运样本时连同向量一起保留相对路径。stop_reason 记录服务返回的结束原因。长度截断为 length，明确的停止 Token 或字符串分别编码为 stop_token:<id> 和 stop_string:<text>。服务只给出 stop 且无具体触发项时记 unknown_stop。采集回执保留原始 finish_reason 和 stop_trigger。
 
+单卡和单机纯 TP 都可在首个实际出词的前向上观察标准稠密线性层与 RMSNorm。能核实请求、前向和设备身份时，样本中的 `observed_inventory` 引用该次实测清单，`topology` 给出物理卡顺序。无法核实清单时，Token 预测仍可交付。第三遍可采用已复核的双端映射。
+
 ## 仅采集对齐计划指定的张量和算子
 
-第三遍取证使用同一题的完整原生生成请求。在单卡同步 Eager、单请求文本 greedy 服务上，worker 就绪记录须含 `tensor_alignment=true`。会话通过 `begin` 建立后，在转发原始评测请求前设置以下 arm。
+第三遍取证使用同一题的完整原生生成请求。在单卡或单机纯 TP 同步 Eager、单请求文本 greedy 服务上，worker 就绪记录须含 `tensor_alignment=true`。会话通过 `begin` 建立后，在转发原始评测请求前设置以下 arm。
 
 ```json
 {"operation":"arm","source":{"path":"/work/session/capture-session.json","sha256":"<会话摘要>"},"sample_key":37,"native_id":37,"trace_id":"tensor-37","profile":"tensor_alignment","tensor_plan":{"path":"/work/plans/sample-37.json","sha256":"<计划摘要>"}}

@@ -10,11 +10,11 @@ from ..runtime.capture.contract import native_config
 from .record import write_json
 
 
-def runtime_identity(runner, plan, files):
+def verify_weights(runner, identity, files):
     if not isinstance(files, dict) or not files:
         raise ValueError('GPU 运行时需提供冻结的相对文件名及 SHA256 清单')
     digest = hashlib.sha256(json.dumps(files, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
-    if digest != plan['model_identity']:
+    if digest != identity:
         raise ValueError('GPU 运行时权重清单与首轮模型身份不同')
     root = Path(runner.model_config.model)
     if not root.is_absolute() or not root.is_dir():
@@ -27,6 +27,10 @@ def runtime_identity(runner, plan, files):
     inspected = file_inventory(root, files, model_cache=True)
     if inspected['errors']:
         raise ValueError('GPU 资产复核未通过：' + ', '.join(inspected['errors'][:2]))
+
+
+def runtime_identity(runner, plan, files):
+    verify_weights(runner, plan['model_identity'], files)
     versions = runtime_versions()
     if versions != plan.get('runtime_versions', {}).get('gpu'):
         raise ValueError('GPU 运行时的模型清单或软件版本与冻结范围不同')

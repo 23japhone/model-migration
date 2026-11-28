@@ -123,6 +123,13 @@ def verified_role(root, handoff, preparation, role, worker_roles):
     found = [path for path in paths if process_matches(path, record)]
     if len(found) != 1 or not inspection.same_owner(int(found[0].name), handoff['resource']):
         raise ValueError(f'{role} 的部署身份已变化')
-    if role.startswith('worker-rank'):
-        record['host_pid'] = int(found[0].name)
+    if role in worker_roles:
+        record.update(worker_binding(role, int(found[0].name), processes))
     return record
+
+
+def worker_binding(role, host_pid, processes):
+    if role == 'worker':
+        devices = {row['device'] for row in processes if int(row['pid']) == host_pid}
+        return {'physical_id':devices.pop()} if len(devices) == 1 else {}
+    return {'host_pid':host_pid}

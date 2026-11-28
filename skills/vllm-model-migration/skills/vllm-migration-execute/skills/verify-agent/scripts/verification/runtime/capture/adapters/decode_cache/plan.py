@@ -69,7 +69,8 @@ def step_position(output, internal, folder):
     fresh = [r for r in output.scheduled_new_reqs if r.req_id == internal]
     if fresh:
         position, index = fresh[0].num_computed_tokens, 0
-        if position != 0 and not state.read(folder / 'intent.json').get('cache_capture', {}).get('prefix_reuse'):
+        intent = state.read(folder / 'intent.json')
+        if position != 0 and not supports_cached_prompt(intent):
             raise ValueError('full_request 要求冷前缀，新请求已有缓存位置')
     else:
         cached = output.scheduled_cached_reqs
@@ -81,6 +82,10 @@ def step_position(output, internal, folder):
         raise ValueError('调度区间跨越 prompt 与 decode')
     return {'phase': phase, 'count': count, 'position': position, 'output_index': index,
             'prompt_length': prompt_size}
+
+
+def supports_cached_prompt(intent):
+    return intent.get('profile') in ('token_prediction', 'tensor_alignment') or intent.get('cache_capture', {}).get('prefix_reuse')
 
 
 def prepare_scheduler(cls):
