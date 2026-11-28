@@ -40,6 +40,8 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/gpu_collection 
 
 多卡 worker 测试以 TP=2、4、8 检查调度、输出 rank 与各卡原件索引。GPU 工具的原生张量钩子用例需要 CPU PyTorch 和 msProbe。实机验收另需同一台机器的空闲 TP 设备、原模型及数据集，分别记录基础服务和采集服务的输入、实际接受的 Token、同题得分以及各 rank 的前向和物理卡身份。GPU 服务器上的采集命令见[客户 GPU 单机采集](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)。
 
+2026-11-28 合入本地 `dev` 的版本（`fed5719`）全量离线回归 1008 项通过。客户入口的双卡比较使用两端合成数据，GPU 采集工具在本地用模拟 worker 验证。Llama-3-8B-Instruct / GSM8K 的 NPU 双卡验收在服务启动前受阻，CANN 设备初始化返回 `aclInit failed: 500000`，驱动报告设备占用冲突。当次未取得 TP=2 实机评分、逐步预测或两个 rank 的目标张量。真实 CUDA 采集也待验收。
+
 ### 客户总回执的三层结论
 
 在仓库根运行以下离线回归。第一组核对同层不同题、同题不同槽位上的差异与缺项，以及容差变化和单份损坏报告的影响范围。第二组使用公开客户入口完成阻塞交付与旧任务续接，核对终端 JSON 和落盘摘要。续接只调整张量容差，已发布的三个文件仍可核验，模拟张量一致、Token 差异与首轮质量失败同时保留。

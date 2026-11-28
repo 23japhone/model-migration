@@ -146,9 +146,9 @@ flowchart TD
 
 任务质量结果保存在本次运行的 `customer-manifest.json` 中，其路径见入口输出的 `evidence.manifest`。打开 `task_quality[]` 中的报告引用 `report`，可查看成绩、逐题变化或缺项原因。自动搜索未取得完整 GPU 基线时，该项记为 `not_evaluated`（无法判断是否对齐），流程继续检查三份 JSON 的交付条件。[任务质量对齐契约](skills/vllm-model-migration/references/task-quality.md)
 
-需要定位首个异常输出 Token 时，在 `accuracy.token_alignment` 下填写两项绝对容差。按失败分项选题并取得二遍预测包后，查看客户回执中的 `token_alignment[].token_report`。[字段、二遍选择与续接](skills/vllm-model-migration/references/task-quality.md#从未达标分项进入-token-预测对齐)
+需要定位首个异常输出 Token 时，在 `accuracy.token_alignment` 下填写两项绝对容差。定向复测支持单卡或单机纯 TP、同步 Eager、单请求、非流式文本贪心生成。按失败分项选题后，将回执中的 `gpu_request` 交给用户在 GPU 服务器上运行采集工具。把预测包复制回 NPU 侧，用原任务续接。两端卡数可以不同，比较需要同题、同前文的完整词表预测。结果见 `token_alignment[].token_report`。[GPU 采集与导出](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md) · [字段、二遍选择与续接](skills/vllm-model-migration/references/task-quality.md#从未达标分项进入-token-预测对齐)
 
-若 Token 报告已定位同一前文下的预测差异，流程自动对比该步的模块和算子。省略 `accuracy.tensor_alignment` 时按各张量的实际 dtype 补齐容差。在客户回执的 `tensor_alignment[].tensor_report` 中查看超限调用、元素坐标和缺项。当前覆盖单卡、单请求、同步 Eager 文本贪心生成，离线用例使用合成 GPU/NPU 证据。[采集、客户证据和复算](skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
+若 Token 报告已定位同一前文下的预测差异，按回执中的共同计划分别在两端采集该步的模块和算子张量。省略 `accuracy.tensor_alignment` 时按各张量的实际 dtype 补齐容差。在客户回执的 `tensor_alignment[].tensor_report` 中查看超限调用、元素坐标和缺项。第三层要求两端 TP 卡数相同，报告按逻辑分片列出两端 rank。卡数不同会记录两端规模及原因，已有任务分数和 Token 比较结果仍可查看。[采集、客户证据和复算](skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
 
 ## 支持范围与当前限制
 
