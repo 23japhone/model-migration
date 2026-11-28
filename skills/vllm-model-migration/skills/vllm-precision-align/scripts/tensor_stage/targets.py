@@ -1,4 +1,5 @@
 """从已完成的两轮报告固定首个可比较异常及实际前文。"""
+from .topology import freeze
 from alignment.evidence import bound
 from alignment.request import reference
 from token_stage.native import read_npu
@@ -60,7 +61,7 @@ def comparison_for(case, row):
 
 
 def make_target(context, case, row):
-    quality, request = context
+    quality, request, sources = context
     report = comparison_for(case, row)
     comparison_input = bound(report['evidence']['request'])
     if comparison_input['case'] != case:
@@ -85,7 +86,7 @@ def make_target(context, case, row):
         raise ValueError('首轮协议缺少模型权重身份')
     vector = gpu['raw_logits'][position - 1]
     vocab_size = len(vector) if isinstance(vector, list) else vector['size']
-    return {'format': 'tensor-plan-v1', 'case': case, 'position': position, 'rank': 0,
+    target = {'format': 'tensor-plan-v1', 'case': case, 'position': position, 'rank': 0,
             'phase': 'prefill' if position == 1 else 'decode', 'prefix_token_ids': prefix,
             'prompt_token_ids': prompt, 'quality_report': request['quality_report'], 'comparison': row['comparison'],
             'predictions': predictions, 'model_identity': identity, 'protocol': protocol, 'token_alignment': policy,
@@ -93,3 +94,4 @@ def make_target(context, case, row):
                              'scheduling':'synchronous', 'input':'text', 'sampling':'greedy'},
             'static_conditions': measurement.get('static_conditions') or {},
             'triggers': sorted(report['differences']), 'vocab_size': vocab_size, 'prediction_evidence_kind': row.get('evidence_kind', {})}
+    return freeze(target, measurement, {'gpu': gpu, 'npu': npu}, sources)

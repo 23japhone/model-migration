@@ -27,6 +27,19 @@ def target_rows(execution, prefix):
         raise ValueError('本次有效预测行不能定位到指定输出')
 
 
+def check_origin(origin, data, frame, native, parallel):
+    expected = {'forward_id':data['forward_id'], 'internal_id':frame['internal_id'],
+                'output_index':frame['output_index'], 'tensors':native['tensors'],
+                **{key:frame[key] for key in ('positions','input_ids','logits_indices')}}
+    if parallel:
+        expected['rank'] = data['rank']
+        expected.update({key:frame[key] for key in ('device','trace_id','versions','world_size') if key in origin})
+        if 'evidence_kind' in origin:
+            expected['evidence_kind'] = data['evidence_kind']
+    if any(type(origin.get(k)) is not type(v) or origin[k] != v for k,v in expected.items()):
+        raise ValueError('worker 原始前向文件与采集索引不符')
+
+
 def execution_origin(bundle, plan, native):
     data = bundle.value
     frame = native['execution']
@@ -37,7 +50,11 @@ def execution_origin(bundle, plan, native):
         text(versions[package], 'runtime_versions.' + package)
     if frame.get('versions') != versions:
         raise ValueError('worker 实际软件版本与该端冻结版本不同')
-    for key, expected in {'mode': 'eager', 'batch_size': 1, 'rank': 0, 'world_size': 1,
+    observed_device = {}
+    if 'topology' in plan:
+        observed_device['device'] = plan['topology'][data['hardware']]['devices'][data['rank']]
+    for key, expected in {**observed_device, 'mode': 'eager', 'batch_size': 1, 'rank': data['rank'],
+                          'world_size': plan.get('capture_mode', {}).get('world_size', 1),
                           'synchronous': True, 'phase': data['phase'], 'output_index': data['position']-1}.items():
         actual = frame.get(key)
         if type(actual) is not type(expected) or actual != expected:
@@ -49,11 +66,12 @@ def execution_origin(bundle, plan, native):
     target_rows(frame, plan['prefix_token_ids'])
     if 'native_frame' in native:
         origin = relative_json(bundle, native['native_frame'])
-        expected = {'forward_id': data['forward_id'], 'internal_id': frame['internal_id'],
-                    'output_index': frame['output_index'], 'tensors': native['tensors'],
-                    **{key: frame[key] for key in ('positions', 'input_ids', 'logits_indices')}}
-        if any(origin.get(k) != v for k, v in expected.items()):
-            raise ValueError('worker 原始前向文件与采集索引不符')
+        if 'topology' in plan and 'ranks' not in plan and origin.get('device') != frame['device']:
+            raise ValueError('单卡原始前向未绑定计划中的实际物理设备')
+        check_origin(origin, data, frame, native, 'ranks' in plan)
+        return origin
+    if 'topology' in plan:
+        raise ValueError('物理设备绑定缺少实际 worker 前向原件')
 
 
 def scalar_arguments(row, target):
@@ -97,6 +115,8 @@ def disk_inventory(bundle):
 def verify(bundle, plan, rows, issues):
     data = bundle.value
     if 'native_index' not in data:
+        if 'topology' in plan:
+            raise ValueError('缺少已绑定物理设备的原生前向索引')
         return
     native = relative_json(bundle, data['native_index'])
     if native.get('format') != 'tensor-native-index-v1':
@@ -104,7 +124,7 @@ def verify(bundle, plan, rows, issues):
     for key in ('hardware', 'plan_sha256', 'forward_id', 'rank', 'tensors'):
         if native.get(key) != data[key]:
             raise ValueError('原生索引与本次张量包不同：' + key)
-    execution_origin(bundle, plan, native)
+    origin = execution_origin(bundle, plan, native)
     targets = {(c['id'], s['id']): (c, s) for c in plan['calls'] for s in c['slots']}
     for key, row in rows.items():
         if row is None:
@@ -115,3 +135,4 @@ def verify(bundle, plan, rows, issues):
             rows[key] = None
             issues.append(f'{key} 原生调用核验失败：{error}')
     disk_inventory(bundle)
+    return native['execution'], origin

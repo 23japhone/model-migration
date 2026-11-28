@@ -1,6 +1,6 @@
 # 从首个异常 Token 对齐张量与算子
 
-精度阶段的入口为 `scripts/precision.py --action tensor`。客户配置、外部 GPU 采集和独立复算都使用同一份按题冻结的计划。适用范围为双端单卡、单请求、同步 Eager、文本贪心生成。阶段只取共同可见的模块和 API 的前向输入、权重、状态和输出。
+精度阶段的入口为 `scripts/precision.py --action tensor`。客户配置、外部 GPU 采集和独立复算都使用同一份按题冻结的计划。适用范围为双端单卡或相同卡数的单机纯 TP、单请求、同步 Eager、非流式文本贪心生成。阶段只取共同可见的模块和 API 的前向输入、权重、状态和输出。
 
 ## 客户任务与独立入口
 
@@ -38,6 +38,18 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/scripts/precision.py"
 
 ## 客户 GPU 采集与交付
 
+在用户 GPU 服务器上，先以第二遍的 `gpu_request` 重放冻结输入，再把生成的目录复制回 NPU 工作流。将导入目录中的 `token-bundle.json` 及该文件的实际 SHA256 加入客户上下文。发现同前文首差后，取 `tensor_alignment[].plans[]` 指向的计划回到 GPU。两台服务器可以分时运行。下例的设备号仅用于说明单机双卡，用实际选用的 GPU 顺序替换。
+
+```bash
+GPU_TOOL="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent/scripts/gpu_collect.py"
+python3 "$GPU_TOOL" --request "$GPU_REQUEST" --model "$LOCAL_MODEL" --devices 0,1 --output "$TOKEN_OUTPUT"
+python3 "$GPU_TOOL" --request "$TENSOR_PLAN" --model-files "$GPU_REQUEST" --model "$LOCAL_MODEL" --devices 0,1 --output "$TENSOR_OUTPUT"
+```
+
+模型路径是 GPU 服务器本地的已核验权重。保留导出目录的相对结构，将 CLI 返回的索引及目录内所有子包、向量和原始张量一并交付。使用本地落点和实际文件摘要导入。单机 TP 的 `tensor-capture-package-v2` 索引绑定了调度器前向、接受事件、输出 rank 和逐 rank 原件。计划的 `topology` 记录两端物理卡顺序，`slots[].tp_layout` 分别列出两端每个 rank 的逻辑范围。复制张量、分片的全局区间、Q/K/V head 与归约前贡献范围都有独立身份。缺少布局依据、rank 或原件时在回执中保留缺口。若任一已核验分片超差，报告同时保留差异与缺口。
+
+现有单卡应用也可以直接接入 worker。
+
 在运行 vLLM GPU worker 的环境中使用已核对版本的 msProbe。将完整 Skill 放在该 worker 可见的位置，把 `$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent/scripts` 和 `$MIGRATION_SKILL_ROOT/scripts` 加入 worker 的 Python 模块搜索路径。前者提供 `verification.gpu_capture`，后者提供权重核验所用的 `model_cache`。在单请求评测代理已经把稳定题号、服务 trace 和 worker 内部请求 ID 绑定之后，使用下述上下文包住同一请求的整个 execute/sample 周期。适配器针对 vLLM V1 的同步 GPUModelRunner 接口，按真实调度、已接受前文、logits_indices 和采样结果定位前向。模型身份取实际加载权重清单的首轮协议摘要。
 
 ```python
@@ -51,7 +63,7 @@ with capture_request(runner, plan_ref, new_output_dir, case=case_key,
 
 `runner` 是已经加载模型的 worker 实例，`run_bound_request` 是客户现有的单题重放入口。输出目录必须是新目录。包内 `capture_seconds` 记录目标前向探针运行时长，`runtime` 交付的 `tensor_bytes` 与 `prediction_bytes` 分别记录实际张量和预测向量字节。采集端在目标前向安装 msProbe L0/L1 回调，筛选调用与槽位后才复制张量，保存真实 `.pt`、目标步两个预测向量、实际接受 ID 及带摘要的原生调用索引。在 GPU 机器外处理时，整体复制单题输出目录，保留内部相对路径。将 `tensor-bundle.json` 在当前机器上的绝对路径及 SHA256 加到 `context.evidence`。每题每端只提交一个有效包。包格式和 CPU 能力见[离线比较契约](../skills/vllm-precision-compare/references/tensor.md)。[msProbe 官方 vLLM 支持范围](https://github.com/Ascend/msprobe/blob/2a7355a05c76604b0624bdda096ae9b05936b01a/docs/zh/user_guide/dump/vllm_dump_instruct.md)
 
-NPU 端核对 GPU 材料后，通过 `validator.py --action tensor-run` 重用冻结的原生评测请求和单卡采集会话。目标步使用同一份清单；L2、MindIE Debugger 和缓存观察器关闭。原生测评回执和本次单题评分独立留档。实际 NPU 部署还需具备同步 Eager worker 的采集能力。[NPU 采集契约](../../vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)
+NPU 端核对 GPU 材料后，通过 `validator.py --action tensor-run` 重用冻结的原生评测请求和经过拓扑核验的采集会话。目标步使用同一份清单；L2、MindIE Debugger 和缓存观察器关闭。原生测评回执和本次单题评分独立留档。实际 NPU 部署还需具备同步 Eager worker 的采集能力。[NPU 采集契约](../../vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)
 
 ## 续接与报告
 

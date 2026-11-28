@@ -117,6 +117,10 @@ def run(request,parent,run_id,baseline_mode=False):
         before=service.snapshot(inputs,request,attempt,'before')
         inputs['service_snapshot']=before
         prepared=prepare(request,inputs,attempt)
+        from .runtime.tp_topology import observed
+        topology = observed(before, inputs['identity'].get('server_command'))
+        if topology:
+            manifest['detailed_report']['topology'] = topology
         values=measure_tasks(request,prepared,attempt,manifest)
         bind_outputs(prepared,values,manifest)
         # 1.4 异常判定：从 HTTP 记录提取样本，按口径判定，写进 manifest.anomalies

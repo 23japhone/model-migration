@@ -6,11 +6,28 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 TESTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TESTS))
 from worker_capture.session_fixture import deployment, isolated_bundle, public, reference, write
+
+
+class InventoryWindowTests(unittest.TestCase):
+    def test_only_last_prompt_chunk_observes_single_worker_inventory(self):
+        scripts = next((TESTS.parents[1]/'skills').rglob('verify-agent/scripts/verify.py')).parent
+        sys.path.insert(0, str(scripts))
+        self.addCleanup(sys.path.remove, str(scripts))
+        from verification.runtime.capture.adapters.alignment.inventory_window import first_output
+        request = SimpleNamespace(prompt_token_ids=[11, 12, 13])
+        frame = {'profile':'token_prediction','internal_id':'q','output_index':0,'positions':[0,1]}
+        rec = SimpleNamespace(frame=frame, runner=SimpleNamespace(requests={'q':request}))
+        self.assertFalse(first_output(rec))
+        frame.update(positions=[2])
+        self.assertTrue(first_output(rec))
+        frame.update(output_index=1, positions=[3])
+        self.assertFalse(first_output(rec))
 
 
 class TokenReceiptTests(unittest.TestCase):
@@ -89,3 +106,26 @@ class TokenReceiptTests(unittest.TestCase):
         process, value = public(self.cli, self.root, self.seal)
         self.assertNotEqual(process.returncode, 0, value)
         self.assertFalse((self.folder / 'token-sample.json').exists())
+
+    def test_single_rank_module_inventory_bound_to_accepted_forward(self):
+        versions = {'vllm':'fixture','torch':'cpu','msprobe':'fixture'}
+        slot = {'id':'x','role':'input','path':['input_args',0],'partition':{'kind':'replicated'}}
+        call = {'id':'model.norm','kind':'module','name':'norm','owner':'model','occurrence':0,'slots':[slot]}
+        raw = {'rank':0,'world_size':1,'forward_id':'abc','internal_id':'req-1','versions':versions,
+               'calls':[call],'uncovered':[]}
+        origin = write(self.folder/'observed-rank0-inventory.json',raw)
+        sample = json.loads(Path(self.success(self.seal)['token_sample']['path']).read_bytes())
+        self.assertEqual(sample['topology'],{'tp_size':1,'devices':['0']})
+        inventory = json.loads(Path(sample['observed_inventory']['path']).read_bytes())
+        self.assertEqual(inventory['rank_evidence'],[origin])
+        self.assertEqual(inventory['calls'][0]['slots'][0]['tp_layout'],[{'kind':'replicated'}])
+        self.assertEqual(inventory['forward_id'],'abc')
+        self.assertEqual(sample['raw_logits'][0]['path'],'abc-raw.bin')
+
+    def test_stale_single_inventory_preserves_prediction(self):
+        write(self.folder/'observed-rank0-inventory.json',
+              {'rank':0,'world_size':1,'forward_id':'earlier','internal_id':'req-1'})
+        sample = json.loads(Path(self.success(self.seal)['token_sample']['path']).read_bytes())
+        self.assertNotIn('observed_inventory',sample)
+        self.assertIn('前向',sample['inventory_unavailable'])
+        self.assertEqual(sample['output_token_ids'],[2])

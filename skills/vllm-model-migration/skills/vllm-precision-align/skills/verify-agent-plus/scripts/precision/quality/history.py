@@ -122,6 +122,7 @@ def quality(original, expected):
     if any(details['files'].get(k) != v for k,v in result['files'].items()):
         raise ValueError('原生证据未完整绑定在原测量中')
     check_static_conditions(original, stored, result, expected)
+    result['topology'] = stored.get('topology')
     result['stable_samples'] = details['stable_samples']
     return protocol, result
 
@@ -187,7 +188,8 @@ def ordinary(original, expected):
     conditions = details['conditions']
     runtime.check_deployment(original['inputs']['deployment'], expected['measurement']['deployment'],
                              conditions['server_generation'])
-    return p, {'scores': result, 'stable_samples': stable, 'static_conditions': runtime.ordinary(conditions)}
+    return p, {'scores': result, 'stable_samples': stable, 'topology': details.get('topology'),
+               'static_conditions': runtime.ordinary(conditions)}
 
 
 def analyze(request, parent, run_id):

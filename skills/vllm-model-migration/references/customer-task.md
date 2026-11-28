@@ -97,7 +97,7 @@ subset_list 的 -1 不控制题数。limit 为正整数 N 时取 test.jsonl 的�
 
 ### Token 预测对齐与张量对齐
 
-下表字段均位于 `accuracy` 下。有精度评测意图或提供了 GPU 基线时，流程进入任务质量对齐。第二遍从质量报告中选择可比且已确认未达标的题目或子集。第三遍需要同题、同前文且两端都有预测的首个异常 Token，也可续接与本次质量报告匹配的外部 Token 报告。当前定向采集适用于单卡、同步 Eager、文本贪心生成。GPU 预测包、共同采集清单和张量包由 Agent 通过 `context.evidence` 交接。见[Token 选题与续接](task-quality.md#从未达标分项进入-token-预测对齐)和[第三遍采集](../skills/vllm-precision-align/references/tensor.md)。
+下表字段均位于 `accuracy` 下。有精度评测意图或提供了 GPU 基线时，流程进入任务质量对齐。第二遍从质量报告中选择可比且已确认未达标的题目或子集。第三遍需要同题、同前文且两端都有预测的首个异常 Token，也可续接与本次质量报告匹配的外部 Token 报告。定向采集支持单卡与单机纯 TP，使用同步 Eager、单请求、非流式文本贪心生成。第二遍可跨 TP 卡数比较完整词表预测。第三遍要求两端 TP 大小一致，逐逻辑分片核对。GPU 预测包、共同采集清单和张量包由 Agent 通过 `context.evidence` 交接。见[Token 选题与续接](task-quality.md#从未达标分项进入-token-预测对齐)和[第三遍采集](../skills/vllm-precision-align/references/tensor.md)。
 
 | 字段 | 含义及格式 | 是否必填 | 缺省行为 |
 | --- | --- | --- | --- |

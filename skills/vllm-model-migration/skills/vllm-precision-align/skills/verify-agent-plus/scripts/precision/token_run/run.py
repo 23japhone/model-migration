@@ -146,9 +146,11 @@ def run(request, parent, run_id):
             manifest['evidence']['tensor_bundles'] = [row['record'] for row in cases]
             manifest['evidence']['replay_reviews'] = [row['review'] for row in cases]
         elif cases:
+            from .inventory import optional_inventory
+            inventory = optional_inventory(attempt, cases, native['protocol']['model_identity'], manifest['detailed_report'])
             path = attempt / 'token-bundle.json'
             write(path, {'format': 'token-prediction-bundle-v1', 'hardware': 'npu', 'evidence_kind': 'runtime',
-                         'quality_report_sha256': request['quality_report']['sha256'], 'cases': cases})
+                         'quality_report_sha256': request['quality_report']['sha256'], 'cases': cases, **inventory})
             manifest['evidence']['token_bundle'] = ref(path)
         manifest['conclusions']['evaluation_validity'] = 'fail' if issues else 'pass'
         return finish(manifest, 'failed' if issues else 'completed')

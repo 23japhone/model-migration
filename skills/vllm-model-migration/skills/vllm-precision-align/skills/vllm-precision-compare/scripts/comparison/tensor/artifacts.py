@@ -7,18 +7,25 @@ from .tolerance import Captured, slot_scale
 from .contract import capture_region, natural, numbers, phase, text
 
 
-def package(ref, side, plan):
-    bundle = bound(ref)
+def check_identity(bundle, side, plan, fmt):
     data = bundle.value
     if (data.get('format'), data.get('hardware'), data.get('plan_sha256')) != (
-            'tensor-bundle-v1', side, plan.ref['sha256']):
+            fmt, side, plan.ref['sha256']):
         raise ValueError(side + ' 采集包的设备、计划或格式不符')
     for key in ('case', 'position', 'prefix_token_ids', 'model_identity'):
         if data.get(key) != plan.value[key]:
             raise ValueError(side + ' 采集包与计划的 ' + key + ' 不符')
     if data.get('prompt_token_ids', plan.value['prompt_token_ids']) != plan.value['prompt_token_ids']:
         raise ValueError(side + ' 采集包提示不同')
-    if data.get('phase') != phase(plan.value) or not natural(data.get('rank')) or data['rank'] != 0:
+    if data.get('phase') != phase(plan.value):
+        raise ValueError(side + ' 的采集阶段不符')
+
+
+def package(ref, side, plan, rank=0):
+    bundle = bound(ref)
+    check_identity(bundle, side, plan, 'tensor-bundle-v1')
+    data = bundle.value
+    if not natural(data.get('rank')) or data['rank'] != rank:
         raise ValueError(side + ' 采集包的前向阶段或 rank 不符')
     text(data['forward_id'], 'forward_id')
     return bundle
@@ -30,6 +37,9 @@ def index(bundle, expected):
     if 'status' in bundle.value and bundle.value['status'] not in ('complete', 'completed'):
         issues.append('采集端报告本次采集不完整')
     for row in bundle.value['tensors']:
+        if not isinstance(row, dict):
+            issues.append('采集清单含无效张量记录')
+            continue
         key = row.get('call'), row.get('slot')
         if key not in expected:
             issues.append('未列入共同范围的张量 ' + str(key))

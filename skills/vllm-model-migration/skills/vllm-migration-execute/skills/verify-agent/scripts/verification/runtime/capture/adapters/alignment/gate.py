@@ -9,6 +9,8 @@ from threading import get_ident
 from tempfile import NamedTemporaryFile
 
 from .arguments import verify_arguments
+from .linear_inventory import LINEAR_PATHS, linear_partition, standard_linear
+from .norm_inventory import hidden_width, norm_partition, standard_norm
 from .plan import capture_slice
 from .scales import capture_scale
 
@@ -46,7 +48,10 @@ def replace(stack, instance, name, value):
 
 
 class TargetGate:
-    def __init__(self, plan, folder, hardware='npu'):
+    def __init__(self, plan, folder, hardware='npu', rank=None, model=None):
+        self.hidden_width = hidden_width(model)
+        self.world = len(plan.get('ranks', ()))
+        self.rank = rank
         self.folder = folder
         self.hardware = hardware
         self.plan = {(physical_key(call, hardware), call['occurrence']): call for call in plan['calls']}
@@ -104,12 +109,50 @@ class TargetGate:
                 continue
             try:
                 tensor = select_tensor(path, module, io)
+                self.verify_module_layout(call, slot, module, tensor)
                 tensor, region = selected_value(tensor, capture_slice(slot, self.hardware))
+                partition = partition_for(slot, self.hardware, self.rank, tensor.shape)
                 info = save(self.folder, tensor, len(self.rows))
                 scale = capture_scale(slot, self.hardware, info, region, lambda key: select_tensor(key, module, io))
-                self.rows.append({**info, **source, **region, **scale, 'call': call['id'], 'slot': slot['id'], 'argument': path})
+                self.rows.append({**info, **source, **region, **scale, **partition, 'call': call['id'], 'slot': slot['id'], 'argument': path})
             except (AttributeError, IndexError, KeyError, OSError, OverflowError, RuntimeError, ValueError, TypeError) as exc:
                 self.errors.append({'call': call['id'], 'slot': slot['id'], 'error': str(exc)})
+
+    def verify_module_layout(self, call, slot, module, value):
+        if self.rank is None or call['kind'] != 'module':
+            return
+        location, *keys = slot[self.hardware]
+        path = (location.removeprefix('post_'), *keys)
+        key = LINEAR_PATHS.get(path)
+        kind = standard_linear(module)
+        if kind and key:
+            actual = linear_partition(kind, module, self.rank, self.world, key, value.ndim - 1)
+        elif standard_norm(physical_key(call, self.hardware)[1], module):
+            actual = norm_partition(module, path, value, self.hidden_width)
+        else:
+            return
+        if actual is not None and actual != slot['tp_layout'][self.hardware][self.rank]:
+            raise ValueError('冻结的 TP 分片与执行模块的实际 rank、头编号或归约布局不同')
+
+
+def partition_for(slot, hardware, rank, shape):
+    if rank is None:
+        return {}
+    layout = slot['tp_layout'][hardware][rank]
+    kind = layout['kind']
+    if kind == 'shard':
+        width = layout['stop'] - layout['start']
+    elif kind == 'heads':
+        width = layout['head_dim'] * len(layout['heads'])
+    elif kind == 'packed_qkv':
+        width = layout['head_dim'] * sum(len(layout[k]) for k in ('q', 'k', 'v'))
+    elif kind in ('replicated', 'partial'):
+        width = None
+    else:
+        raise ValueError('未知的 TP 逻辑切片')
+    if width is not None and shape[layout['axis']] != width:
+        raise ValueError('实际 rank 本地张量形状与冻结的分片范围不符')
+    return {'logical_partition': layout}
 
 
 def select_tensor(path, module, io):

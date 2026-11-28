@@ -1,14 +1,17 @@
-"""为新建单卡服务配置空闲的采集适配器，首遍评测没有活动采集会话。"""
+"""为新建单机 TP 服务配置空闲的采集适配器，首遍评测没有活动采集会话。"""
 from pathlib import Path
+
+from device_contract import pure_tp_command
 
 
 def prepare_capture(verification, directory):
     service = verification['service']
-    if service['ownership'] != 'owned' or len(verification['npu']['devices']) != 1:
+    if service['ownership'] != 'owned' or not verification['npu']['devices']:
         return
     command = service['command']
     flags = {arg.partition('=')[0].replace('_', '-') for arg in command}
-    if '--async-scheduling' in flags:
+    unsupported = {'--async-scheduling', '--speculative-config', '--no-enforce-eager'}
+    if flags & unsupported or not pure_tp_command(command, len(verification['npu']['devices'])):
         return
     version = verification['runtime']['versions'].get('vllm', '').partition('+')[0]
     if version == '0.20.2' and '--no-async-scheduling' not in flags:

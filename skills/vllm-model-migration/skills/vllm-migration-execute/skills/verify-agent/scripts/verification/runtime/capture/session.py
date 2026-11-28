@@ -143,7 +143,7 @@ def arm(request, root, lease, ready, preparation):
     verify_arm(request, root, ready, preparation)
     folder = root / ('request-' + uuid.uuid4().hex); folder.mkdir(mode=0o700)
     if request.get('profile') == 'tensor_alignment':
-        tensor_alignment.snapshot_plan(request, folder)
+        tensor_alignment.snapshot_plan(request, folder, ready)
     write_json(folder / 'intent.json', {**request, 'request_id': request['trace_id'], 'session_mode': True})
     if 'rank_workers' in ready:
         from .parallel.topology import bind_at_arm
