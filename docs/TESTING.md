@@ -6,6 +6,8 @@
 
 ### 第一层成绩与 Token 选题
 
+2026-11-30 合入本地 `dev` 的版本 `16adf60` 已完成[全量离线回归](#路径兼容回归)，1087 项中 1084 项通过，3 项因缺少可选 msProbe 跳过。结构审计为 0 个错误、477 条软提示。
+
 运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration/task_quality -p 'test_*.py' -q`。152 项离线用例通过。两个范围的总分同为 50%、唯一共同题从答对变成答错时，公开普通评测入口新增正式请求数为零，客户回执保留两个独立结论，Token 入口仅选中该题。普通回执用例还覆盖了只有 NPU 总分时从 GPU 明细还原成绩，以及比例和百分数子集的合并。[交集与公开阶段测试](../tests/vllm-model-migration/task_quality/ordinary_cases/)
 
 ### NPU/CPU 第三层诊断
@@ -18,7 +20,7 @@
 | [CPU 模块](../tests/vllm-model-migration/tensor_alignment/test_module_cpu.py) | 使用 CPU PyTorch 执行模块、验证原地操作前的输入、逐槽容差及单机 TP 的分片与归并。 |
 | [API 复测](../tests/vllm-model-migration/tensor_alignment/test_api_cpu.py) | 使用测试替身在独立子进程读取实体输入，核对设备映射、原生前向 CSV、多输出、超限、警告、无 CPU 对照和执行错误。 |
 
-执行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py'` 可覆盖以上入口。本轮全仓离线运行 1075 项，1072 项通过，3 项因测试环境缺少可选 msProbe 跳过。24 个公开 CLI 的帮助检查通过。结构审计为 0 个错误、476 条软提示。实机验收需有启用了本版采集适配器的 NPU 服务及可复现的首差题目。[运行契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
+执行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py'` 可覆盖以上入口。第三层实现时全仓离线运行 1075 项，1072 项通过，3 项因测试环境缺少可选 msProbe 跳过。24 个公开 CLI 的帮助检查通过。结构审计为 0 个错误、476 条软提示。实机验收需有启用了本版采集适配器的 NPU 服务及可复现的首差题目。[运行契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
 
 ### 数据集级评测与客户成绩交集
 
@@ -32,7 +34,7 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_ca
 
 [跨三层回归](../tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py)向质量、Token 和张量阶段传递同一组本地合成证据。第一层复核普通原生文件并判为失败，正式评分请求数为 0。GPU/NPU 预测在同一题的第 2 个 Token 出现首差，第三层签发的待采集请求引用该子集的原始 NPU 回执。
 
-本轮全仓离线回归共 1033 项，其中 1030 项通过，3 项因缺少可选 msProbe 跳过。24 个公开 CLI 的帮助入口及 3 个客户模板的独立副本计划检查通过。结构审计为 0 个错误、444 个复核提示。真实 GPU/NPU 联调和第三层设备采集仍待验证。
+数据集级路由接入时全仓离线回归共 1033 项，其中 1030 项通过，3 项因缺少可选 msProbe 跳过。24 个公开 CLI 的帮助入口及 3 个客户模板的独立副本计划检查通过。结构审计为 0 个错误、444 个复核提示。真实 GPU/NPU 联调和第三层设备采集仍待验证。
 
 ### 普通精度评测与三步定界的独立汇总
 
@@ -91,7 +93,7 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_ca
 
 ### 2026-11-26 客户 task.json 的三层精度对齐
 
-[客户入口回归](../tests/vllm-model-migration/tensor_stage_cases/test_customer_dispatch.py)直接读取[三层示例](../skills/vllm-model-migration/assets/three-level-alignment.example.json)，隔离模型部署和首轮测量，使用合成质量报告和预测包，实际执行 Token 与张量阶段 CLI。示例的两项 Token 容差定位到第 2 个输出，显式 `tensor_alignment: {}` 使用同一份质量报告和 Token 报告生成采集计划，缺 GPU 张量包时该题为 `awaiting_gpu`。用例同时覆盖只启用 Token 时分次补包、旧子报告损坏后重新比较，以及由 prompt 开启第三遍后的续接。[字段合成回归](../tests/vllm-model-migration/test_prompt_resolution.py)检查空基线、等价声明、真实冲突和普通续接的证据摘要。
+当时的客户入口回归直接读取[三层示例](../skills/vllm-model-migration/assets/three-level-alignment.example.json)，隔离模型部署和首轮测量，使用合成质量报告和预测包，实际执行 Token 与张量阶段 CLI。示例的两项 Token 容差定位到第 2 个输出，显式 `tensor_alignment: {}` 使用同一份质量报告和 Token 报告生成采集计划，当时缺 GPU 张量包时该题为 `awaiting_gpu`。现行客户入口见[第三层诊断回归](#npucpu-第三层诊断)。[字段合成回归](../tests/vllm-model-migration/test_prompt_resolution.py)检查空基线、等价声明、真实冲突和普通续接的证据摘要。
 
 ```bash
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_cases -p 'test_customer_dispatch.py' -v
