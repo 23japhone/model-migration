@@ -7,7 +7,7 @@ description: 比较 GPU/NPU 总分、分项和逐题评分，核对同前文的 
 
 `--action tensor` 按冻结计划校验单端张量包或比较 GPU、NPU 两端的同一调用，并复算有等价 CPU 定义的输出。选定范围、按张量类型确定的数值阈值和覆盖回执见[张量与算子比较契约](references/tensor.md)。
 
-`--action token` 读取已核验的单题预测记录，在首个具有双端预测的异常位置现场复算 CPU，记录两端误差与实际计算精度。CPU 数据缺失时保留 mismatch。最小采集字段、绝对容差及一基位置见 [Token 比较契约](references/token.md)。
+`--action token` 读取已核验的单题预测记录，比较同一前文下两端全词表预测与选词，定位首个双端差异。独立请求可显式提供 CPU 模型复算该位置。最小采集字段、绝对容差及一基位置见 [Token 比较契约](references/token.md)。
 
 ## 任务质量对齐
 

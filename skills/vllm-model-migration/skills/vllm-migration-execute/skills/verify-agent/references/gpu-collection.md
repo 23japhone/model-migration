@@ -1,6 +1,6 @@
 # 客户 GPU 单机采集
 
-在已有 CUDA、PyTorch、vLLM 和同一模型文件的 GPU 主机上执行。代码按 vLLM V1 的 v0.20.2 同步 GPUModelRunner 接口实现。第三遍需要实装 msProbe；第二遍在能读取 msProbe 版本时附带已识别模块的调用清单。支持单文本请求、单返回、非流式、贪心、Eager、TP=1 或单机纯 TP。用 GPU 主机实际可见的 `nvidia-smi` 物理编号按 rank 顺序传入。worker 会读取本卡的 CUDA UUID 与所选设备逐一核对。
+在已有 CUDA、PyTorch、vLLM 和同一模型文件的 GPU 主机上执行。代码按 vLLM V1 的 v0.20.2 同步 GPUModelRunner 接口实现。客户 Token 阶段从 GPU 取回预测包。客户第三层按[诊断契约](../../../../vllm-precision-align/references/tensor.md#客户任务与独立入口)使用 NPU 与 CPU。独立 GPU/NPU 张量比较需要在 GPU 实装 msProbe，预测采集能读取其版本时附带已识别模块清单。支持单文本请求、单返回、非流式、贪心、Eager、TP=1 或单机纯 TP。用 GPU 主机实际可见的 `nvidia-smi` 物理编号按 rank 顺序传入。worker 会读取本卡的 CUDA UUID 与所选设备逐一核对。
 
 ## 第二遍 GPU 预测
 
@@ -21,7 +21,7 @@ GPU_CLI="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent
 
 ## 第三遍定点张量
 
-从同一题的第二遍首个可比较异常和双端共同范围生成 `tensor-plan.json`。把计划原件复制到 GPU 主机，保留第二遍 GPU 请求用于复核题号、首轮质量、模型、已渲染输入和同题的生效参数。两台主机可以分次运行。
+独立 GPU/NPU 比较从同一题的第二遍首个可比较异常和双端共同范围生成 `tensor-plan.json`。把计划原件复制到 GPU 主机，保留第二遍 GPU 请求用于复核题号、首轮质量、模型、已渲染输入和同题的生效参数。两台主机可以分次运行。
 
 ```bash
 "$GPU_PYTHON" "$GPU_CLI" --request "$TENSOR_PLAN" --model "$MODEL_DIR" \

@@ -35,7 +35,7 @@
 
 ## 当前状态
 
-2026-11-28，单机 TP 的三层对齐经 `fed5719` 合入本地 `dev`。双卡客户流程已用合成数据验证，设备验收进展见[单机 TP 验收记录](TESTING.md#单卡与单机纯-tp-的三层对齐)。[客户入口离线验收](TESTING.md#三阶段精度结论与仅补张量的续接)覆盖 CPU 复算失败后的张量达标、超限和证据不足三个出口。此前 Qwen3.5-27B 已完成 NPU 单题重跑和复用验证，真实 GPU/NPU 联合验证仍待完成。[质量验收](TESTING.md#2026-11-25-任务质量对齐单题验收) · [张量验收](TESTING.md#2026-11-25-运行时张量与算子对齐)
+2026-11-30 合入本地 `dev` 的客户流程已通过离线验收。用例覆盖共同题得分触发 Token 选题、用 CPU 重算同输入模块、仅对超限调用下钻 L1。真实 GPU 预测与 NPU 首差的联合复现、对应 L0/L1 设备采集仍待验收。[任务质量与选题](TESTING.md#第一层成绩与-token-选题) · [模块与 API 诊断](TESTING.md#npucpu-第三层诊断) · [已有单机 TP 实测范围](TESTING.md#单卡与单机纯-tp-的三层对齐)
 
 截至 2026-11-26，`verify-agent` 可独立采集 msProbe 张量并通过 mindie-debugger 观察已适配层的缓存状态。普通注意力和 GDN 的单机同步 Eager 采集按所选物理卡数工作。Llama 和 Qwen 的单卡、双卡已有 NPU 实测，四卡和八卡已通过离线验证。单卡还分别验收了 Llama 和 Qwen 的 ACLGraph 文本请求，以及 DeepSeek-V2-Lite-Chat 的 Eager MLA 缓存。单卡同步文本批次已有双模型全程数值对照。异步批次已有 Llama 共享前向的请求归属和双模型单前向数值证据，双模型多请求全程联合验收待完成。[使用契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md) · [按模型和模式查看实测证据](MSPROBE_RUNTIME_CAPTURE.md)
 

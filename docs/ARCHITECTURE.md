@@ -105,7 +105,7 @@ model_migration/
 | 迁移任务 | [vllm-model-register](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-register/SKILL.md) | 建立或核验 architecture 到实现的映射，提供开发初检及载体内复验入口 | `scripts/register.py`、`scripts/check.py` |
 | 迁移任务 | [verify-agent](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/SKILL.md) | 部署或核验已有服务、最终载体注册复验、真实权重功能验证及服务生命周期 | `scripts/verify.py` |
 | 精度任务 | [verify-agent-plus](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/SKILL.md) | 执行原生测量或复核已有结果，记录有效性、可比性和目标结论。定向复测时关联原生评分与同一请求的预测，按张量计划采集 NPU 证据 | `scripts/validator.py` |
-| 精度任务 | [vllm-precision-compare](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/SKILL.md) | 比较 GPU 与 NPU 的总分、分项和可选逐题评分。按相同前文定位首个异常 Token，再按单题计划对照两端张量与适用的 CPU 参考 | `scripts/compare.py` |
+| 精度任务 | [vllm-precision-compare](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/SKILL.md) | 比较 GPU 与 NPU 的总分、分项和可选逐题评分。按相同前文定位首个异常 Token，用同输入 CPU 前向对照 NPU 模块和异常模块内可复测的 API | `scripts/compare.py` |
 | 精度任务 | [three-step-demarcation](../skills/vllm-model-migration/skills/vllm-precision-align/skills/three-step-demarcation/SKILL.md) | 接收普通精度阶段的异常请求并逐题定界，也可独立调用 | `scripts/demarcation.py` |
 
 独立任务可以直接调用；这不表示把单个子目录复制出去就足够，跨技能定位、公共 Schema 和注册复验等依赖仍须一并满足。
@@ -143,7 +143,7 @@ flowchart TD
 
 普通精度阶段默认对评测回执中的每条 HTTP 异常调用一次三步定界。阶段请求可用 `auto_diagnose: false` 关闭自动调用，也可用 `diagnoses[]` 指定异常请求和部署。阶段回执将评测结果写入 `results`，将单题报告引用写入 `tasks.diagnoses`。例如，服务重放得到 `TOOL_PARSER` 时，`conclusions.demarcation` 可以是 `pass`，同一份回执的 `precision_target` 仍可为 `fail`。客户三层精度比较按各层自己的证据启动。[普通精度阶段回执契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/contract.md#结果和退出码)
 
-客户入口按 (evaluator, dataset, subset) 绑定普通评测任务与回执，按工具准备环境和 catalog。质量判断直接消费普通结果。首个可比异常触发 NPU/CPU 诊断请求。仅全 EvalScope 任务可继续完成三文件交付。
+客户入口按 (evaluator, dataset, subset) 绑定普通评测任务与回执，按工具准备环境和 catalog。质量判断直接消费普通结果。交集内任一分数项未达标即进入 Token 选题。同一题、同一前文的首个预测差异触发 NPU/CPU 诊断。仅全 EvalScope 任务可继续完成三文件交付。
 
 ### 4.2 支持度分流与明确续接
 
@@ -225,7 +225,7 @@ flowchart TD
 
 数据来源选择归 dataset-prepare：catalog 只返回缺路径指引，Agent 核对官方来源及默认本地位置，准备任务通过 default_local 先读取，明确缺失或未提供默认位置时才下载到客户指定路径；已有坏数据保留失败。C-Eval/GSM8K 的 layout=evalscope 在包外生成独立数据目录和原生元数据，原文件不改。正式 catalog、预算和评测配置绑定准备回执 asset.path；preflight 检查原生加载与样本身份，正式运行再次核验摘要。准备、原生预检和实际评分分别报告，详细字段与来源身份边界见[数据准备契约](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md)。
 
-普通精度测试中，EvalScope 的 `limit` 为正整数时表示每个所选 subset 的题数上限；未填或为 `null` 时表示所选范围全量。数据选择、实际 sample_ids、评测配置和交接保持一致，不能用示例的小样本数量替代用户输入。输出达到配置上限时保留原生分数并记录截断，不能擅自增加“零截断才算完成”的门槛。 任务质量重跑按 GPU 基线选择的数据范围和原生配置单独预检提示长度与生成预算。
+普通精度测试中，EvalScope 的 `limit` 为正整数时表示每个所选 subset 的题数上限；未填或为 `null` 时表示所选范围全量。数据选择、实际 sample_ids、评测配置和交接保持一致，不能用示例的小样本数量替代用户输入。输出达到配置上限时保留原生分数并记录截断，不能擅自增加“零截断才算完成”的门槛。 独立质量阶段显式重跑时，按 GPU 基线选择的数据范围和原生配置单独预检提示长度与生成预算。
 
 客户任务质量对齐在普通评测后复核本次 EvalScope 回执，将总分、共同行与逐题成绩按原生单位和方向与用户提供的 GPU 成绩比较。有效交集独立于未评估项；无基线记录缺项。Token 诊断用普通评测冻结的输入选题、复测并比较预测。[客户契约](../skills/vllm-model-migration/references/task-quality.md)
 
