@@ -15,8 +15,8 @@ sys.path.insert(0, str(SCRIPTS))
 def customer():
     return {'model': {'model_repository_id': 'org/model', 'path': -1, 'model_name': 'my-model'},
             'environment': {'image_name': -1, 'container_name': -1, 'available_npu_devices': [0, 1, 2, 3]},
-            'accuracy': {'evaluator': -1, 'datasets': [
-                {'name': 'ceval', 'path': '/data/ceval', 'subset_list': -1, 'limit': -1}]}}
+            'accuracy': {'datasets': [
+                {'name': 'ceval', 'evaluator': 'evalscope', 'path': '/data/ceval', 'subset_list': -1, 'limit': -1}]}}
 
 
 class CustomerContractTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class CustomerContractTests(unittest.TestCase):
         value = normalize(raw)
         self.assertEqual(value['environment']['container_name'], 'vllm_my-model')
         self.assertEqual(set(value), {'model', 'environment', 'accuracy'})
-        self.assertEqual(value['accuracy']['evaluator'], 'evalscope')
+        self.assertEqual(value['accuracy']['datasets'][0]['evaluator'], 'evalscope')
         self.assertIsNone(value['accuracy']['datasets'][0]['limit'])
         self.assertEqual(value['model']['path'], -1)
         self.assertEqual(raw, customer())
@@ -35,7 +35,7 @@ class CustomerContractTests(unittest.TestCase):
         from customer_workflow.contract import normalize
         paths = [('model', 'path'), ('model', 'model_repository_id'),
                  ('environment', 'image_name'), ('environment', 'container_name'),
-                 ('environment', 'available_npu_devices'), ('accuracy', 'evaluator')]
+                 ('environment', 'available_npu_devices')]
         for group, key in paths:
             for invalid in ('', '-1', True, -1.0):
                 value = customer()
@@ -71,7 +71,7 @@ class CustomerContractTests(unittest.TestCase):
         from customer_workflow.contract import normalize
         for group, key in (('model', 'served_model_name'), ('environment', 'vllm_ascend_image'),
                            ('environment', 'evaluator_python'), ('environment', 'host'),
-                           ('environment', 'port'), ('environment', 'npu_devices')):
+                           ('environment', 'port'), ('environment', 'npu_devices'), ('accuracy', 'evaluator')):
             raw = customer()
             raw[group][key] = -1
             with self.subTest(field=key), self.assertRaises(ValueError):
@@ -87,18 +87,26 @@ class CustomerContractTests(unittest.TestCase):
         self.assertEqual(set(raw), {'model', 'environment', 'accuracy'})
         self.assertEqual(set(raw['model']), {'model_repository_id', 'path', 'model_name'})
         self.assertEqual(set(raw['environment']), {'image_name', 'container_name', 'available_npu_devices'})
-        self.assertEqual(set(raw['accuracy']), {'evaluator', 'datasets'})
+        self.assertEqual(set(raw['accuracy']), {'datasets'})
         for row in raw['accuracy']['datasets']:
-            self.assertEqual(set(row), {'name', 'path', 'subset_list', 'limit'})
+            self.assertEqual(set(row), {'name', 'evaluator', 'path', 'subset_list', 'limit'})
         self.assertEqual(normalize(raw), raw)
 
     def test_aisbench_and_unique_datasets(self):
         from customer_workflow.contract import normalize
         raw = customer()
-        raw['accuracy']['evaluator'] = 'aisbench'
-        self.assertEqual(normalize(raw)['accuracy']['evaluator'], 'aisbench')
-        raw['accuracy']['datasets'].append(copy.deepcopy(raw['accuracy']['datasets'][0]))
+        rows = raw['accuracy']['datasets']
+        rows.append({**rows[0], 'evaluator': 'AISBench'})
+        self.assertEqual([r['evaluator'] for r in normalize(raw)['accuracy']['datasets']], ['evalscope', 'aisbench'])
+        rows.append(copy.deepcopy(rows[1]))
         with self.assertRaises(ValueError):
+            normalize(raw)
+
+    def test_explicit_dataset_requires_evaluator(self):
+        from customer_workflow.contract import normalize
+        raw = customer()
+        del raw['accuracy']['datasets'][0]['evaluator']
+        with self.assertRaisesRegex(ValueError, 'evaluator'):
             normalize(raw)
 
     def test_public_customer_plan_has_no_effects(self):

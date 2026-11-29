@@ -11,7 +11,7 @@ def prior_bundles(session, key, request):
             'vllm-precision-align', 'token', 'completed', session.value['run_id']):
         return []
     inputs = stage['inputs']
-    if any(inputs.get(k) != request.get(k) for k in ('quality_report', 'token_alignment', 'native_request')):
+    if any(inputs.get(k) != request.get(k) for k in ('quality_report', 'native_request')):
         return []
     saved = list(inputs['bundles'])
     try:
@@ -19,9 +19,9 @@ def prior_bundles(session, key, request):
         if report['quality_report'] != inputs['quality_report'] or report['selection'] != stage['selection']:
             return saved
         sources.bound(stage['selection'])
-        measured = report.get('npu_measurement', {}).get('bundle')
-        if measured:
-            saved.append(measured)
+        for measured in report.get('npu_measurements', [report.get('npu_measurement', {})]):
+            if measured.get('bundle'):
+                saved.append(measured['bundle'])
     except sources.ERRORS:
         # 子报告无法复核时重新比较。冻结请求中的预测包仍由公开入口逐包验摘要。
         pass

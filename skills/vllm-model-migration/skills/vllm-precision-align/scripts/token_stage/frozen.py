@@ -8,9 +8,7 @@ from .bundles import DATA_ERRORS
 from .selection import case_key
 
 
-def replay_inputs(quality, native, cases, model):
-    evidence = quality['evidence']
-    original = bound(evidence['receipt'])
+def replay_inputs(original, native, cases, model, protocol):
     info = original['detailed_report']
     if original['status'] != 'completed' or info.get('context_validation') != 'pass':
         raise ValueError('原始测量缺少已验证的实际请求')
@@ -39,11 +37,52 @@ def replay_inputs(quality, native, cases, model):
             groups.append({'subset': subset, 'snapshot': snapshot, 'selected': selected})
     if sum(len(group['selected']) for group in groups) != len(cases):
         raise ValueError('首轮冻结样本未覆盖本次 GPU 选题')
-    return {'groups': groups, 'server_generation': flags, 'model': model, 'protocol': native.npu['protocol'],
+    return {'groups': groups, 'server_generation': flags, 'model': model, 'protocol': protocol,
             'model_card': model_card}
 
 
-def offer(attempt, request, quality, selection, native, cpu_inputs):
+def render(attempt, request, original, native, cases, model, protocol):
+    inputs = replay_inputs(original, native, cases, model, protocol)
+    spec = original['inputs']
+    python = spec.get('measurement', spec)['evaluator']['python']
+    helper = release_skill('verify-agent-plus') / 'scripts/freeze_gpu_inputs.py'
+    src, dest = attempt / 'render-gpu-inputs.json', attempt / 'gpu-request.json'
+    write(src, {**inputs, 'quality_report_sha256': request['quality_report']['sha256']})
+    code, _ = call([python, '-I', '-B', str(helper), '--request', str(src), '--output', str(dest)], 600, attempt, 'render-gpu')
+    if code:
+        reason = (attempt / 'render-gpu.stderr.log').read_text().strip().splitlines()
+        raise ValueError(reason[-1] if reason else '实际模板未能渲染 GPU 请求')
+    return ref(dest)
+
+
+def render_selected(attempt, request, quality, native, pending):
+    from .cpu_model import model_binding
+    from .native import ordinary_replay, ordinary_requests
+    evidence = quality['evidence']
+    if 'ordinary_sources' not in evidence:
+        model = model_binding(request, quality, native.npu)
+        return render(attempt, request, bound(evidence['receipt']), native, pending, model, native.npu['protocol'])
+    specs = ordinary_requests(evidence)
+    frozen = None
+    for index, subset in enumerate(dict.fromkeys(key[0] for key in pending)):
+        spec = specs[subset]
+        model = model_binding({'native_request': spec}, quality, {**native.npu, 'protocol': spec['protocol']})
+        original = ordinary_replay(evidence, subset, spec)
+        child = attempt / f'gpu-{index}'
+        child.mkdir()
+        cases = [key for key in pending if key[0] == subset]
+        part = bound(render(child, request, original, native, cases, model, spec['protocol']))
+        if frozen is None:
+            frozen = {**part, 'cases': []}
+        if any(part[k] != frozen[k] for k in ('model_identity', 'model_files', 'quality_report_sha256')):
+            raise ValueError('子集 GPU 重放使用了不同的模型或质量报告')
+        frozen['cases'].extend(part['cases'])
+    dest = attempt / 'gpu-request.json'
+    write(dest, frozen)
+    return ref(dest)
+
+
+def offer(attempt, request, quality, selection, native):
     pending = [case_key(row) for row in selection['cases']]
     if not pending:
         return {}
@@ -53,22 +92,7 @@ def offer(attempt, request, quality, selection, native, cpu_inputs):
             saved = issued(previous, request, pending)
             if saved:
                 return {'gpu_request': saved}
-        if 'cpu_model' not in cpu_inputs:
-            raise ValueError('GPU 重放缺少首轮部署绑定的模型文件清单')
-        model = cpu_inputs['cpu_model']
-        inputs = replay_inputs(quality, native, pending, model)
-        source = quality['evidence']['receipt']
-        first = bound(source)['inputs']
-        measurement = first.get('measurement', first)
-        python = measurement['evaluator']['python']
-        helper = release_skill('verify-agent-plus') / 'scripts/freeze_gpu_inputs.py'
-        src, dest = attempt / 'render-gpu-inputs.json', attempt / 'gpu-request.json'
-        write(src, {**inputs, 'quality_report_sha256': request['quality_report']['sha256']})
-        code, _ = call([python, '-I', '-B', str(helper), '--request', str(src), '--output', str(dest)], 600, attempt, 'render-gpu')
-        if code:
-            reason = (attempt / 'render-gpu.stderr.log').read_text().strip().splitlines()
-            raise ValueError(reason[-1] if reason else '实际模板未能渲染 GPU 请求')
-        return {'gpu_request': ref(dest)}
+        return {'gpu_request': render_selected(attempt, request, quality, native, pending)}
     except EvidenceError:
         raise
     except (*DATA_ERRORS, RuntimeError) as exc:
@@ -81,7 +105,7 @@ def issued(source, request, keys):
             'vllm-precision-align','token','completed'):
         raise ValueError('冻结 GPU 请求缺少有效二遍阶段回执')
     origin = stage['inputs']
-    if any(origin.get(k) != request.get(k) for k in ('quality_report','token_alignment','native_request')):
+    if any(origin.get(k) != request.get(k) for k in ('quality_report','native_request')):
         return None
     exported = stage.get('gpu_request')
     if not exported:

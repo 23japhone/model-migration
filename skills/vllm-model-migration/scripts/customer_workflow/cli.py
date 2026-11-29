@@ -7,6 +7,7 @@ from coordination.cli import read_request
 from coordination.request import output
 from .contract import FILES, normalize, validate
 from .defaults.policy import pending
+from .evaluation.routing import delivery_supported
 
 
 def plan(task, parent):
@@ -15,8 +16,8 @@ def plan(task, parent):
     result = {'schema_version': '1.0', 'task_id': 'vllm-model-migration', 'status': 'not_run',
             'success': False, 'task_quality_conclusion': summarize('not_run', [], {}, None),
             'inputs': task, 'evidence_parent': str(parent),
-            'deliverables': list(FILES) if task['accuracy']['evaluator'] == 'evalscope' else [],
-            'delivery_supported': task['accuracy']['evaluator'] == 'evalscope',
+            'deliverables': list(FILES) if delivery_supported(task) else [],
+            'delivery_supported': delivery_supported(task),
             'next_action': 'agent_resolve_intent_and_observations',
             'uncovered': ['仅校验客户字段；未解析版本、查找资产、占用设备或完成任何评测',
                           '仅为 JSON 静态预览，尚未合成 prompt；后端与默认参数不代表最终执行选择',

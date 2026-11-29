@@ -56,7 +56,8 @@ class Session:
                       'task_source': self.source, 'inputs': copy.deepcopy(task),
                       'steps': dict(self.previous['steps']) if self.previous else {}, 'deliverables': {},
                       'evidence': {'manifest': str(self.path)}, 'uncovered': []}
-        for field in ('evalscope_environment', 'evalscope_install_selection', 'declared_inputs', 'effective_inputs', 'default_resolutions'):
+        for field in ('evalscope_environment', 'evalscope_install_selection', 'evaluation_jobs', 'ordinary_evaluation_sources',
+                      'declared_inputs', 'effective_inputs', 'default_resolutions'):
             if self.previous and field in self.previous:
                 self.value[field] = copy.deepcopy(self.previous[field])
         self.update_alignment_summary()

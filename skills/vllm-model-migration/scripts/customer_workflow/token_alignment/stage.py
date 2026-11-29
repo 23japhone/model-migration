@@ -1,6 +1,7 @@
 """把一次不可变的质量比较与其二遍定向预测证据关联。"""
 from coordination.runtime import sources
 from ..invoke import execute
+from . import resolve
 from .resume import merge, prior_bundles
 
 
@@ -24,16 +25,19 @@ def compare_one(session, row, policy, context, work_root, key):
     report = row['report']
     quality = sources.bound(report)
     if (quality.get('conclusions', {}).get('evaluation_validity') != 'pass'
-            or not any(item.get('precision_target') == 'fail'
+            or not any(item.get('precision_target') == 'fail' and item.get('comparability') == 'pass'
                        for item in quality.get('scores', []))):
         return {'status': 'not_triggered', 'quality_report': report}
-    request = {'schema_version': '1.0', 'quality_report': report, 'token_alignment': policy,
+    effective, origins = resolve(policy)
+    request = {'schema_version': '1.0', 'quality_report': report, 'token_alignment': effective,
+               'tolerance_sources': origins,
                'bundles': bundles(context, report)}
     if row.get('stage'):
         stage = sources.bound(row['stage'])
         if stage.get('quality_report') != report:
             raise ValueError('任务质量阶段交接与当前质量报告不同')
-        request['native_request'] = stage['inputs']['native_request']
+        if 'native_request' in stage['inputs']:
+            request['native_request'] = stage['inputs']['native_request']
     request['bundles'] = merge(request['bundles'], prior_bundles(session, key, request))
     prior = (session.previous or {}).get('steps', {}).get(key, {}).get('receipt')
     if prior:

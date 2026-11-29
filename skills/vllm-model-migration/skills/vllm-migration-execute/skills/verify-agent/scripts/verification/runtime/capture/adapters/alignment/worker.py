@@ -34,7 +34,8 @@ def start(rec):
     if getattr(rec, 'target_plan_key', None) != (rec.folder, digest):
         _, rec.target_plan = read_plan(folder / 'tensor-plan.json', digest)
         versions = runtime_versions()
-        if rec.target_plan.get('runtime_versions', {}).get('npu') != versions:
+        expected = rec.target_plan.get('runtime_versions', {}).get('npu')
+        if not versions_match(rec.target_plan, expected, versions):
             raise ValueError('NPU 的实际软件版本与计划不同')
         rec.target_versions = versions
         rec.target_plan_key = rec.folder, digest
@@ -42,7 +43,7 @@ def start(rec):
     request = rec.runner.requests[frame['internal_id']]
     if getattr(request, 'mm_features', None):
         raise ValueError('定向采集仅支持纯文本请求')
-    if not is_target(rec.target_plan, frame, request.prompt_token_ids, request.output_token_ids):
+    if not target_forward(rec.target_plan, frame, request):
         return
     if 'topology' in rec.target_plan and rec.world_size == 1:
         worker = state.read(folder / 'target-worker.json')
@@ -56,7 +57,7 @@ def start(rec):
     check_observer(debugger)
     frame.update(targeted=True, versions=rec.target_versions)
     model = rec.runner.get_model()
-    gate = TargetGate(rec.target_plan, rec.folder, rank=rec.rank if rec.world_size > 1 else None, model=model)
+    gate = capture_gate(rec, model)
     rec.capture_start = monotonic()
     rec.target_gate = gate
     collector = debugger.service.data_collector
@@ -72,6 +73,29 @@ def start(rec):
         # The runner records observer errors and continues inference. Disarm before it enters the model.
         close(rec)
         raise
+
+
+def versions_match(plan, expected, actual):
+    if plan['format'] == 'npu-cpu-worker-plan-v1':
+        return bool(expected) and all(actual.get(k) == v for k,v in expected.items())
+    return expected == actual
+
+
+def target_forward(plan, frame, request):
+    prompt, output = request.prompt_token_ids, request.output_token_ids
+    if plan['format'] == 'npu-cpu-worker-plan-v1':
+        if frame['output_index'] != plan['position']-1:
+            return False
+        if list(prompt) != plan['prompt_token_ids'] or [*prompt,*output] != plan['prefix_token_ids']:
+            return False
+    return is_target(plan, frame, prompt, output)
+
+
+def capture_gate(rec, model):
+    if rec.target_plan['format'] == 'npu-cpu-worker-plan-v1':
+        from ..diagnostic.gate import ModuleGate
+        return ModuleGate(rec.target_plan, rec.folder, rec.rank, model, coverage=rec.coverage)
+    return TargetGate(rec.target_plan, rec.folder, rank=rec.rank if rec.world_size > 1 else None, model=model)
 
 
 def close(rec):

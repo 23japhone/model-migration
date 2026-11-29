@@ -68,15 +68,15 @@ class DatasetPromptTests(unittest.TestCase):
 
     def test_multiple_datasets_keep_names_order_and_untouched_fields(self):
         raw = customer()
-        raw['accuracy']['datasets'].append({'name': 'gsm8k', 'limit': 50})
+        raw['accuracy']['datasets'].append({'evaluator': 'evalscope', 'name': 'gsm8k', 'limit': 50})
         result = merged(raw, [{'name': 'ceval', 'limit': 20}, {'name': 'gsm8k'}])
         self.assertEqual(result['accuracy']['datasets'], [
-            {'name': 'ceval', 'path': '/data/ceval', 'limit': 20, 'subset_list': -1},
-            {'name': 'gsm8k', 'path': '/data/gsm8k', 'limit': 50, 'subset_list': -1}])
+            {'evaluator': 'evalscope', 'name': 'ceval', 'path': '/data/ceval', 'limit': 20, 'subset_list': -1},
+            {'evaluator': 'evalscope', 'name': 'gsm8k', 'path': '/data/gsm8k', 'limit': 50, 'subset_list': -1}])
 
     def test_name_addition_removal_rename_and_reorder_are_conflicts(self):
         raw = customer()
-        raw['accuracy']['datasets'].append({'name': 'gsm8k'})
+        raw['accuracy']['datasets'].append({'evaluator': 'evalscope', 'name': 'gsm8k'})
         for names in (['ceval'], ['gsm8k', 'ceval'], ['ceval', 'other'], ['ceval', 'gsm8k', 'other']):
             rows = [{'name': name, 'path': '/data/' + name} for name in names]
             with self.subTest(names=names):
@@ -90,7 +90,7 @@ class DatasetPromptTests(unittest.TestCase):
             else:
                 raw['accuracy']['datasets'] = marker
             with self.subTest(marker=marker):
-                result = merged(raw, [{'name': 'gsm8k', 'limit': 20}])
+                result = merged(raw, [{'name': 'gsm8k', 'evaluator': 'evalscope', 'limit': 20}])
                 self.assertEqual([r['name'] for r in result['accuracy']['datasets']], ['gsm8k'])
                 for no_choice in (None, -1):
                     result = merged(raw, no_choice)
@@ -98,10 +98,10 @@ class DatasetPromptTests(unittest.TestCase):
 
     def test_custom_dataset_patch_can_inherit_json_path(self):
         raw = customer()
-        raw['accuracy']['datasets'] = [{'name': 'custom.v1', 'path': '/data/custom'}]
+        raw['accuracy']['datasets'] = [{'name': 'custom.v1', 'evaluator': 'evalscope', 'path': '/data/custom'}]
         result = merged(raw, [{'name': 'custom.v1', 'limit': 20}])
         self.assertEqual(result['accuracy']['datasets'][0],
-            {'name': 'custom.v1', 'path': '/data/custom', 'limit': 20, 'subset_list': -1})
+            {'name': 'custom.v1', 'evaluator': 'evalscope', 'path': '/data/custom', 'limit': 20, 'subset_list': -1})
         raw['accuracy']['datasets'] = -1
         with self.assertRaises(ValueError):
             merged(raw, [{'name': 'custom.v1', 'limit': 20}])

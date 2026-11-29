@@ -27,10 +27,20 @@ class RecoveryTests(unittest.TestCase):
         good = self.document('good.json', {'status': 'completed', 'conclusions': {'evaluation_validity': 'pass'}})
         bad = self.document('bad.json', {'status': 'completed', 'conclusions': {'evaluation_validity': 'fail'}})
         stage = self.document('precision.json', {'tasks': {'evaluations': {
-            'good': {'status': 'completed', 'receipt': good},
-            'bad': {'status': 'completed', 'receipt': bad}, 'missing': {'status': 'blocked'}}}})
+            'good': {'status': 'completed', 'receipt': good, 'conclusions': {'evaluation_validity': 'pass'}},
+            'bad': {'status': 'completed', 'receipt': bad, 'conclusions': {'evaluation_validity': 'fail'}},
+            'missing': {'status': 'blocked'}}}})
         entry = self.document('entry.json', {'stages': {'precision': {'receipt': stage}}})
         self.assertEqual(evaluations({'steps': {'entry': {'receipt': entry}}}), {'good': good})
+
+    def test_reuse_references_are_opened_at_the_owning_job_boundary(self):
+        from customer_workflow.recovery import evaluations
+        evidence = self.document('missing-later.json', {'status': 'completed'})
+        Path(evidence['path']).unlink()
+        row = {'status': 'completed', 'receipt': evidence, 'conclusions': {'evaluation_validity': 'pass'}}
+        stage = self.document('stage.json', {'tasks': {'evaluations': {'one': row}}})
+        entry = self.document('entry.json', {'stages': {'precision': {'receipt': stage}}})
+        self.assertEqual(evaluations({'steps': {'entry': {'receipt': entry}}}), {'one': evidence})
 
     def test_context_evidence_accepts_text_but_checks_bytes(self):
         from customer_workflow.context import load
@@ -126,7 +136,7 @@ class RecoveryTests(unittest.TestCase):
         session = Mock()
         session.ready.return_value = {'result': {'versions': {'ais-bench-benchmark': '1.2.3'}}}
         with patch('customer_workflow.effects.operation') as operation:
-            evaluator(session, {'accuracy': {'evaluator': 'aisbench'}}, self.root)
+            evaluator(session, 'aisbench', self.root)
             self.assertEqual(operation.call_args.args[3]['versions'], {'ais-bench-benchmark': '1.2.3'})
 
     def test_semantic_review_pending_does_not_start_a_second_service(self):

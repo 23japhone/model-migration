@@ -5,6 +5,8 @@ description: 在已有 vLLM/vLLM-Ascend 服务上执行数据集精度测试（�
 
 # 数据集精度测试
 
+第三层使用 `scripts/validator.py --action npu-cpu-capture` 执行已冻结的单题重放。请求带有 `diagnostic_request`、`level` 和 `targets`。L1 还需提供 `l0_report`，限定已证实超限的调用。输出引用包含真实操作数的 msProbe 采集及目标步复现结果。[第三层采集契约](../../references/tensor.md)
+
 使用实际评测配置执行评测，新请求默认 EvalScope，分别交付测量结果、评测有效性、比较条件和目标判定。数据集由请求选择；示例数据集不构成名称白名单。完整回答的语义检查不能代替数据集规定的评分方法。
 
 客户流程先由准备阶段每次调用原版安装脚本，精度消费其实际 Python 与 EvalScope 版本，不另查 latest。安装 perf 帮助检查不证明精度兼容。用 scripts/catalog.py 的 metadata_only=true 先发现原生子集；准备后携带 dataset_manifest 引用重新取得真实样本数及 tokenizer 长度，绑定最终数据目录；不推理或评分。调用与映射见[客户观察契约](../../../../references/customer-observations.md)，不能省略子集或替代原生评分器。
@@ -45,7 +47,7 @@ python3 /完整资源/skills/vllm-model-migration/skills/vllm-precision-align/sk
 
 ## 任务质量对齐的 NPU 测量
 
-当比较阶段按 GPU 基线的 EvalScope 口径复测时，使用 `validator.py --action quality-run`。一次原生运行覆盖该 benchmark 的完整选定范围。读取同一份原生报告里的数据集和子集分数，并用原始文件的样本 ID 关联原生逐题结果。已有候选通过 `--action analyze` 携带 `source` 和 `expected` 复核。测量与只读复核分别写入独立尝试，分数差值和业务目标归比较任务处理。输入和证据格式见[测量与复核契约](references/quality-measurement.md)。
+客户流程调用 `validator.py --action quality-analyze`，按 `ordinary_sources` 只读复核本次普通 EvalScope 的原始报告、配置和样本。输出各子集原生成绩及同轮定向重放所需绑定。独立阶段若显式要求新测量，可调用 `--action quality-run`。分差和达标判定由比较任务负责。[测量与复核契约](references/quality-measurement.md)
 
 ## 兼容与当前边界
 

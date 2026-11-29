@@ -103,6 +103,15 @@ def measured(row, upstream, policy, plan):
 
 def project_case(row, upstream, policy):
     require(row and row.get('source_result') == 'mismatch', '缺少与 Token 异常对应的第三遍记录')
+    if row.get('diagnostic_request'):
+        request = sources.bound(row['diagnostic_request'])
+        require(request['format'] == 'npu-cpu-diagnostic-request-v1' and request['case'] ==
+                fields(upstream, ('subset', 'sample_id')), 'NPU/CPU 诊断请求的题号不符')
+        require(all(request[key] == upstream[key] for key in ('quality_report', 'token_report', 'comparison'))
+                and request['position'] == upstream['first_anomalous_token'], '诊断请求未绑定本题首差')
+        require(request['tensor_tolerances']['floating_overrides'] == policy, '诊断请求的有效容差覆盖不同')
+        from .npu_cpu import project
+        return project(row, request, upstream)
     detail = fields(row, ('plan', 'reproduction', 'scope_uncovered', 'gpu_capture_status', 'npu_capture_status', 'topology'))
     if 'position' in row:
         require(row['position'] == upstream['first_anomalous_token'], '张量记录的异常位置不符')

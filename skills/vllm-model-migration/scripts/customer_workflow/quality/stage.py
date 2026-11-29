@@ -1,105 +1,58 @@
-"""为每份 GPU 基线准备独立测量，并把质量报告绑定到客户回执。"""
-from time import monotonic
-
+"""将客户声明与本次普通 EvalScope 评测结果交给只读质量比较。"""
 from coordination.runtime import sources
-from .. import recovery
 from ..invoke import execute
 from . import selection
 
 
-def recent_measurements(work_root, dataset):
-    """仅发现精度阶段公布的同数据集质量回执；最终身份由原生历史分析核验。"""
-    pattern = '*/vllm-precision-align/quality/*/quality-stage-manifest.json'
-    for path in sorted(work_root.glob(pattern)):
-        try:
-            item = sources.read(path)
-            if (item.get('task_id') == 'vllm-precision-align' and item.get('receipt')
-                    and item['inputs']['baseline']['dataset'] == dataset):
-                yield item['receipt']
-        except sources.ERRORS:
-            continue
-
-
-def unique(references):
-    seen = set()
-    for item in references:
-        key = item['path'], item['sha256']
-        if key not in seen:
-            seen.add(key)
-            yield item
-
-
-def run_one(session, task, observed, supplied, work_root, candidate, index):
-    from . import prepare
-    baseline = candidate['baseline']
+def run_one(session, baseline, work_root, index):
     key = f'quality-{index}'
-    started = monotonic()
     try:
-        if not observed.get('deployment_receipt'):
-            raise ValueError('质量测量等待已验证部署回执')
-        public_gpu = candidate['gpu_evidence'] if 'discovery' in candidate else None
-        plan = prepare(baseline, task, observed, session.parent / 'quality' / key, public_gpu=public_gpu)
-    except (*sources.ERRORS, RuntimeError) as error:
-        if 'discovery' not in candidate:
-            raise
-        return selection.unresolved(session, key, [str(error)], candidate['discovery'], baseline['dataset'])
-    session.step(key, 'prepared', preparation_seconds=monotonic() - started)
-    gpu = candidate.get('gpu_evidence')
-    if not gpu and any(not item.get('target') for item in baseline['scores']):
-        gpu = plan.get('gpu_evidence')
-    candidates = list(plan.get('candidates', []))
-    if any(key in task['accuracy'] for key in ('token_alignment', 'tensor_alignment')):
-        from .resume import prior_candidate
-        prior = prior_candidate(session, key, baseline['dataset'], baseline, plan['native_request'], gpu)
-        if prior:
-            candidates.append(prior)
-    candidates.extend(recent_measurements(work_root, baseline['dataset']))
-    candidates.extend(supplied.get('evaluation_results', {}).values())
-    candidates.extend(recovery.evaluations(session.value).values())
-    request = {'schema_version': '1.0', 'baseline': baseline, 'native_request': plan['native_request'],
-               'candidates': list(unique(candidates))}
-    if 'discovery' in candidate:
-        request['baseline_source'] = 'publisher'
-    if gpu:
-        request['gpu_evidence'] = gpu
+        ordinary, gaps = selection.candidates(session, baseline['dataset'])
+    except sources.ERRORS as error:
+        ordinary, gaps = {}, [str(error)]
+    if not ordinary:
+        return selection.unresolved(session, key, gaps, baseline['dataset'])
+    request = {'schema_version': '1.0', 'baseline': baseline, 'ordinary_sources': ordinary, 'uncovered': gaps}
     return execute(session, key, 'vllm-precision-align', request, work_root, action='quality')
 
 
-def pending_reports(choices):
-    return [{'dataset': candidate['baseline']['dataset'], 'step': f'quality-{i}', 'status': 'not_run'}
-            for i, candidate in enumerate(choices)]
+def record(session, candidate, result):
+    if result and result.get('report'):
+        return result
+    key = candidate['step']
+    row = session.value['steps'][key]
+    entry = {**candidate, 'status': row['status']}
+    if row.get('receipt'):
+        entry['stage'] = row['receipt']
+    if result and result.get('quality_report'):
+        entry['report'] = result['quality_report']
+        if result.get('alignment_status') == 'not_evaluated':
+            entry['status'] = 'not_evaluated'
+        if session.previous:
+            from .resume import frozen
+            return frozen(session, entry)
+    return entry
 
 
 def compare_all(session, task, observations, supplied, work_root, guarded):
-    if not task['accuracy'].get('gpu_baselines') and not supplied.get('intent', {}).get('accuracy'):
+    accuracy = task['accuracy']
+    baselines = accuracy.get('gpu_baselines', [])
+    if not baselines and not supplied.get('intent', {}).get('accuracy'):
         return
-    observed = selection.observation(session, observations, supplied)
-    choices, reports = selection.select(session, task, observed, supplied)
-    start = len(reports)
-    reports.extend(pending_reports(choices))
+    reports = [{'dataset': base['dataset'], 'step': f'quality-{i}', 'status': 'not_run'}
+               for i, base in enumerate(baselines)]
     session.value['task_quality'] = reports
-    for index, candidate in enumerate(choices):
-        key = f'quality-{index}'
-        result = guarded(session, key, lambda: run_one(
-            session, task, observed, supplied, work_root, candidate, index))
-        if result and result.get('status') == 'not_evaluated':
-            reports[start + index] = result
-            continue
-        row = session.value['steps'][key]
-        entry = {'dataset': candidate['baseline']['dataset'], 'step': key, 'status': row['status']}
-        if row.get('receipt'):
-            entry['stage'] = row['receipt']
-        if result and result.get('quality_report'):
-            entry['report'] = result['quality_report']
-            if result.get('alignment_status') == 'not_evaluated':
-                entry['status'] = 'not_evaluated'
-        if entry.get('report') and any(key in task['accuracy'] for key in ('token_alignment', 'tensor_alignment')):
-            from .resume import frozen
-            entry = frozen(session, entry)
-        reports[start + index] = entry
+    for i, base in enumerate(baselines):
+        key = reports[i]['step']
+        result = guarded(session, key, lambda: run_one(session, base, work_root, i))
+        reports[i] = record(session, reports[i], result)
+    for i, dataset in enumerate(selection.ordinary_only(task, baselines)):
+        reports.append(selection.unresolved(session, f'quality-ordinary-{i}', ['缺少该数据集的客户 GPU 基线'], dataset))
+    if not reports:
+        reports.append(selection.unresolved(session, 'quality-alignment', ['缺少客户 GPU 基线']))
     session.save()
-    if 'token_alignment' in task['accuracy']:
+    if baselines:
         from ..token_alignment import stage
-        stage.compare_all(session, task['accuracy']['token_alignment'], supplied, work_root, guarded)
-    from ..tensor_alignment.stage import compare_all as compare_tensors
-    compare_tensors(session, task['accuracy'].get('tensor_alignment'), supplied, work_root, guarded)
+        stage.compare_all(session, accuracy.get('token_alignment'), supplied, work_root, guarded)
+        from ..tensor_alignment.stage import compare_all as compare_tensors
+        compare_tensors(session, accuracy.get('tensor_alignment'), supplied, work_root, guarded)

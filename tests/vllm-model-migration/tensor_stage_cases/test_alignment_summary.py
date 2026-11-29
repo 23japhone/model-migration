@@ -202,7 +202,7 @@ class AlignmentSummaryTests(unittest.TestCase):
         self.accuracy.clear()
         self.value.pop('token_alignment')
         self.assertEqual(self.summary()['operator_tensor']['result'], 'not_requested')
-        task = {'model': {}, 'environment': {}, 'accuracy': {'evaluator': 'evalscope'}}
+        task = {'model': {}, 'environment': {}, 'accuracy': {}}
         self.value['status'] = 'running'
         self.assertEqual(self.summary()['operator_tensor']['result'], 'pending')
         from customer_workflow.contract import normalize

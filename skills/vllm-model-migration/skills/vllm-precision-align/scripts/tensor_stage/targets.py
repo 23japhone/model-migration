@@ -2,7 +2,7 @@
 from .topology import freeze
 from alignment.evidence import bound
 from alignment.request import reference
-from token_stage.native import read_npu
+from token_stage.native import ordinary_requests, read_npu
 from token_stage.selection import case_key, failing_rows
 
 
@@ -60,8 +60,18 @@ def comparison_for(case, row):
     return report
 
 
-def make_target(context, case, row):
-    quality, request, sources = context
+def first_round_protocol(quality, subset):
+    measurement, _ = read_npu(quality['evidence'], quality['baseline']['dataset'])
+    protocol = measurement['protocol']
+    if 'ordinary_sources' in quality['evidence']:
+        protocol = ordinary_requests(quality['evidence'])[subset]['protocol']
+    identity = protocol['model_identity']
+    if not isinstance(identity, str) or not identity.strip():
+        raise ValueError('首轮协议缺少模型权重身份')
+    return measurement, protocol
+
+
+def prediction_target(quality, request, case, row):
     report = comparison_for(case, row)
     comparison_input = bound(report['evidence']['request'])
     if comparison_input['case'] != case:
@@ -79,19 +89,21 @@ def make_target(context, case, row):
     prefix = prompt + gpu['output_token_ids'][:position - 1]
     if npu['prompt_token_ids'] != prompt or prefix != prompt + npu['output_token_ids'][:position - 1]:
         raise ValueError('固定的首异常前文不同')
-    measurement, _ = read_npu(quality['evidence'], quality['baseline']['dataset'])
-    protocol = measurement['protocol']
-    identity = protocol['model_identity']
-    if not isinstance(identity, str) or not identity.strip():
-        raise ValueError('首轮协议缺少模型权重身份')
+    measurement, protocol = first_round_protocol(quality, case['subset'])
     vector = gpu['raw_logits'][position - 1]
     vocab_size = len(vector) if isinstance(vector, list) else vector['size']
     target = {'format': 'tensor-plan-v1', 'case': case, 'position': position, 'rank': 0,
             'phase': 'prefill' if position == 1 else 'decode', 'prefix_token_ids': prefix,
             'prompt_token_ids': prompt, 'quality_report': request['quality_report'], 'comparison': row['comparison'],
-            'predictions': predictions, 'model_identity': identity, 'protocol': protocol, 'token_alignment': policy,
+            'predictions': predictions, 'model_identity': protocol['model_identity'], 'protocol': protocol, 'token_alignment': policy,
             'capture_mode': {'world_size':1, 'execution':'eager', 'request_count':1,
                              'scheduling':'synchronous', 'input':'text', 'sampling':'greedy'},
             'static_conditions': measurement.get('static_conditions') or {},
             'triggers': sorted(report['differences']), 'vocab_size': vocab_size, 'prediction_evidence_kind': row.get('evidence_kind', {})}
-    return freeze(target, measurement, {'gpu': gpu, 'npu': npu}, sources)
+    return target, measurement, {'gpu': gpu, 'npu': npu}
+
+
+def make_target(context, case, row):
+    quality, request, sources = context
+    target, measurement, records = prediction_target(quality, request, case, row)
+    return freeze(target, measurement, records, sources)

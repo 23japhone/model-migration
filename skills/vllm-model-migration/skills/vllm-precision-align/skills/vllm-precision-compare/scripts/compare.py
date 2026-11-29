@@ -29,7 +29,19 @@ def json_text(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False)
 
 
+def ordinary_request(value):
+    required = {'baseline', 'measurement', 'verification', 'ordinary_sources', 'source'}
+    if not required <= value.keys() or value.keys() - required - {'receipt', 'uncovered', 'baseline_source'}:
+        raise ValueError('普通评测比较字段无效')
+    if value['source'] != 'reused' or value.get('baseline_source', 'customer_provided') != 'customer_provided':
+        raise ValueError('普通比较须绑定客户 GPU 基线与本次 NPU 成绩')
+    for field in ('measurement', 'verification'):
+        path_of(value[field])
+
+
 def request(value):
+    if 'ordinary_sources' in value:
+        return ordinary_request(value)
     mandatory = {"baseline", "measurement", "receipt", "source"}
     if not mandatory <= value.keys() or value.keys() - mandatory - {"gpu_evidence", "verification", "baseline_source"}:
         raise ValueError("比较请求字段无效")
@@ -91,6 +103,11 @@ def destination(args):
 
 
 def run(req, request_ref):
+    if 'ordinary_sources' in req:
+        from comparison import ordinary
+        from comparison.evidence import ordinary_evidence
+        measured, refs = ordinary_evidence(req)
+        return ordinary.compare(req, measured, {**refs, 'request': request_ref}, req.get('uncovered', []))
     measured, refs = npu_evidence(req)
     refs["request"] = request_ref
     historical = None
@@ -133,6 +150,15 @@ def inspect_gpu(path, include_samples=False):
 
 
 def operation_for(action, value):
+    if action in ('module-cpu', 'api-cpu'):
+        required = {'diagnostic_request', 'capture'}
+        if action == 'api-cpu':
+            required.add('module_report')
+        if set(value) != required:
+            raise ValueError('NPU/CPU 比较请求字段无效')
+        for source in value.values():
+            path_of(source['path'])
+        return None
     if action == "tensor":
         from comparison.tensor import contract, report
         contract.request(value)
@@ -141,6 +167,8 @@ def operation_for(action, value):
         token.token_request(value)
         return token.run
     request(value)
+    if 'ordinary_sources' in value:
+        return run
     value["baseline"] = normalize_baseline(value["baseline"], value.get("baseline_source"))
     return run
 
@@ -150,7 +178,7 @@ def main():
     operation = parser.add_mutually_exclusive_group(required=True)
     operation.add_argument("--request")
     operation.add_argument("--inspect-gpu", help="只读核验历史 GPU 资料并列出原生成绩")
-    parser.add_argument("--action", choices=("quality", "token", "tensor"))
+    parser.add_argument("--action", choices=("quality", "token", "tensor", "module-cpu", "api-cpu"))
     parser.add_argument("--include-samples", action="store_true", help="核验 GPU 归档时同时提取逐题成绩")
     parser.add_argument("--output")
     parser.add_argument("--work-root")
@@ -170,7 +198,13 @@ def main():
         if args.plan:
             print(json.dumps({"status": "not_run", "task_id": "vllm-precision-compare"}))
             return 0
-        report = compare_operation(req.value, req.ref)
+        if compare_operation is None:
+            if output.exists():
+                raise ValueError('输出文件已存在，请使用新的尝试目录')
+            from comparison.npu_cpu import actions
+            report = actions.compare(args.action, req, output)
+        else:
+            report = compare_operation(req.value, req.ref)
         report["report_path"] = str(output)
         payload = json_text(report) + "\n"
         publish(output, payload)

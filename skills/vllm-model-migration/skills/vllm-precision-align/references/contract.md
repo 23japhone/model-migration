@@ -69,7 +69,9 @@ run下可选GPU基线读取失败不阻止单端评测，具体比较限制由�
 
 ## 任务质量对齐
 
-使用 `scripts/precision.py --action quality --request <阶段请求> --work-root <证据根> --run-id <标识>` 单独处理一份客户基线。客户总入口为 `accuracy.gpu_baselines[]` 的每个条目生成该请求。以下字段属于包外阶段接口。
+客户总入口使用 `precision.py --action quality`。请求含 `schema_version="1.0"`、客户的 `baseline`、按子集索引的 `ordinary_sources` 回执引用及可选的 `uncovered` 缺项。阶段只读复核原生统计、原题和报告，再比较总分、共同子集或稳定题号。按子集记录不可用的证据，新增正式请求数为零。缺少 GPU 基线时客户入口直接记录未评估。[客户字段与交集规则](../../../references/task-quality.md)
+
+独立质量测量入口另接受下表的 `native_request` 格式，用于显式指定复测或回放的阶段调用。
 
 | 字段 | 用途 |
 | --- | --- |
@@ -88,7 +90,7 @@ run下可选GPU基线读取失败不阻止单端评测，具体比较限制由�
 
 质量重跑由 EvalScope 直连现有服务，客户端预检提示长度。按数据集、指标和可选子集比较分数，逐题比较另按稳定题号配对。`target.max_drop` 依次取客户显式值、同指标同范围发布者阈值、项目默认值。非负比例尺度指标默认允许 GPU 基线的 1%，零基线或任意零点分数默认取零，等于阈值时达标。报告 `comparison_basis` 给出基线来源；分项 `target_source` 给出阈值依据。任一项已确认失败即交付失败分项。
 
-精度意图明确且未提供 GPU 基线时，客户入口检索模型发布方资料，核实公开分数的来源、指标与范围。正式测量前复核固定的公开来源和分数。来源不可用时列出缺项，记录 `quality_measurement_started=false`，继续可执行的其他任务。
+独立请求的 `publisher` 模式使用调用方提供的已核实来源。客户任务的比较依据固定为 `customer_provided`。
 
 ## Token 预测对齐
 
@@ -100,14 +102,14 @@ GPU 缺数据时，阶段从已经核验的原生样本、模型模板和生成�
 
 一个预测包记录 `format=token-prediction-bundle-v1`、设备 `hardware=gpu|npu`、`quality_report_sha256`、`evidence_kind=synthetic|runtime` 和 `cases`。每题提供 `subset`、`sample_id`、指向预测记录的 `record={path,sha256}`，可附 `cpu` 和 `review` 引用。预测记录及 CPU 核验字段见[比较任务](../skills/vllm-precision-compare/SKILL.md)。第二遍逐题评分文件含相同题号、子集、设备、来源类型、质量报告摘要、`record_sha256` 和 `metrics` 原生指标分值。具有原始退化证据的题可据此判断是否复现；整科候选只报告第二遍实际观察到的分差。模拟结果均标明来源。
 
-有 GPU 对照、该题缺少 NPU 记录且传入与首轮相同的 `native_request.protocol` 时，阶段将这些题目委托给 `validator.py --action token-run`。已有双端记录的题目直接比较。子任务部分成功时，先核对成功与失败清单互斥且覆盖全部受托题目，再导入成功项、报告每项失败原因。每题经 `compare.py --action token` 判断，首个异常 Token 从 1 计数。每次执行比较时用首轮绑定的本地模型和首差前共同前文重算 CPU。旧请求的 CPU 记录仅兼容读取。CPU 失败时保留原因和双端首差，进入第三遍。原生质量、第二遍评分复现及 Token 数值结论各自交付。
+已有双端预测的题直接比较。需要补齐 NPU 记录时，按各子集复用该子集首轮冻结的原生请求，并通过 `validator.py --action token-run` 定向评测。子任务按题记录成功和缺项。每题经 `compare.py --action token` 判断，从 1 计数。客户 Token 比较只依赖 GPU/NPU 预测，首差位置直接进入 NPU/CPU 诊断交接。
 
 每次运行在 `<work-root>/<run-id>/vllm-precision-align/token/<attempt>/` 写入阶段回执 `token-stage-manifest.json`、选题清单 `selection.json` 和一份汇总报告 `token-report.json`。阶段摘要公开 `status`、`alignment_status`、`selection`、`selected_count`、`token_report` 和 `manifest`。打开 `token_report` 引用，按 `cases[].subset` 和 `sample_id` 找到题目，读取 `result`、`first_anomalous_token`。有单题比较明细时，`cases[].comparison` 指向该题的 `case-<序号>/comparison.json`。
 
 首轮目标未失败时为 `not_triggered`，有模拟来源时查看逐题结果并区分 `simulated`，依赖缺失时报告 `insufficient_evidence` 或 `partially_evaluated`。`comparison_scope=provided_predictions` 表示所有数值结论只覆盖清单中实际成功比较的位置。外部预测包的 `runtime` 标签由提供方声明。通过本阶段执行的 NPU 采集另有 `npu_measurement` 原生测量回执可核验。历史质量回执保持只读。
 
-客户按同一任务及 run-id 续接、补入与首轮质量报告摘要绑定的预测包时，本次质量阶段仍复核当前候选。若原始 NPU 回执、GPU 来源、测量协议、指标和质量判定均一致，`task_quality[].report` 沿用冻结报告，`stage` 指向其原始阶段，`verification_stage` 引用本次复核阶段。候选或条件变化时使用本次新报告。
+同一任务按 run-id 续接时重新核对普通评测回执、客户基线和结论。质量证据一致时沿用冻结的质量报告及选题依据。原始证据或评测条件变化时须重新判定。
 
 ## 张量与算子对齐
 
-`--action tensor` 使用质量报告、GPU/NPU 的单题 Token 证据与当前运行时的实际调用清单。对客户指定范围可离线验证缺项、runtime 来源、计算误差和 CPU 参考。[请求字段与数值比较](tensor.md)
+客户请求给 `--action tensor` 传入 `handoff="npu_cpu"`，每个可验证的同前文首差生成独立的待采集请求。独立模式可按已有共同清单比较 GPU/NPU 逐调用张量。[交接字段与数值比较](tensor.md)

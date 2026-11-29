@@ -240,7 +240,7 @@ class HandoffTests(unittest.TestCase):
         run.assert_not_called()
         self.manifest = original
         self.manifest['effective_inputs'] = copy.deepcopy(self.manifest['inputs'])
-        self.manifest['effective_inputs']['accuracy']['evaluator'] = 'aisbench'
+        self.manifest['effective_inputs']['accuracy']['datasets'][0]['evaluator'] = 'aisbench'
         self.save_manifest()
         code, result, run = self.invoke()
         self.assertEqual(code, 3, result)

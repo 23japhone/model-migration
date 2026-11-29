@@ -1,12 +1,19 @@
 # 从首个异常 Token 对齐张量与算子
 
-精度阶段的入口为 `scripts/precision.py --action tensor`。客户配置、外部 GPU 采集和独立复算都使用同一份按题冻结的计划。适用范围为双端单卡或相同卡数的单机纯 TP、单请求、同步 Eager、非流式文本贪心生成。阶段只取共同可见的模块和 API 的前向输入、权重、状态和输出。
+精度阶段的入口为 `scripts/precision.py --action tensor`。客户任务在这里签发并执行单题 NPU/CPU 诊断请求。独立模式可对已采集的 GPU/NPU 张量做数值比较。
 
 ## 客户任务与独立入口
 
-第二遍确认某题有双端同前文预测的首个差异后，客户入口自动触发该题的张量诊断。`accuracy.tensor_alignment` 是可选的浮点容差覆盖，例如 `{"rtol":0}` 只覆盖相对容差。每个槽位使用自身实际 dtype 的默认值。第二遍的 `accuracy.token_alignment` 使用自己的绝对容差。上下文也可提供与本次质量报告匹配的外部 Token 报告。
+客户入口在第二遍确认同题、同前文的双端首差后提交 `handoff="npu_cpu"`。逐题回执中的 `diagnostic_request` 指向 `npu-cpu-diagnostic-request-v1`。请求冻结原题、模型身份、目标位置和前文、NPU 重放证据、数据类型容差及 `accuracy.tensor_alignment` 的显式覆盖。
 
-独立调用的请求包含 `schema_version="1.0"`、`quality_report`、`token_report` 和数组 `evidence`，支持可选的 `tensor_alignment`。两个报告及数组项使用 `{path,sha256}` 引用。需要本地 NPU 采集时再给首轮冻结的 `native_request`。以下命令中，`MIGRATION_SKILL_ROOT` 指向已安装的完整 `vllm-model-migration` 目录，其下可见 `SKILL.md`、`scripts/` 和 `skills/`。
+1. 重放同题、同前文的目标步。复用固定的部署、原始输入和实际 TP 成员。取得预测后核对第二层记录，复现失败时保留 `not_reproduced` 和本次回执。
+2. 已部署的 worker 使用 msProbe 的 `tensor/mix` 配置。L0 窗口仅保存模块回调的实参、状态与输出，L1 窗口仅保存选定异常模块调用下的原生 API dump。`module-cpu` 比较入口所在的 Python 环境需要可用的 CPU PyTorch。在 CPU 上使用采集时的实参、参数、缓冲区和模块属性执行参考前向，按输出槽位和数据类型计算误差。部分模块没有可核实的 CPU 路径时，在 `module_report.uncovered` 记录原因。单机纯 TP 按 rank 归属比较，涉及通信的参考需要完整成员和已验证的切分语义。
+3. 每个已确认超限的模块调用单独进入 L1，范围由模块路径、调用序号、rank 和输入摘要确定。用捕获的实际操作数执行 msProbe 原生 `acc_check`，读取前向输出的原生判据。L1 复测使用当前 NPU 与 CPU 的计算结果。L0 容差与 L1 原生阈值分别记录。[msProbe 单 API 精度检测说明](https://github.com/Ascend/msprobe/blob/master/docs/zh/user_guide/accuracy_checker/pytorch_accuracy_checker_instruct.md)
+4. `tensor-report.json` 的逐题记录引用 L0 报告和 `l1[].api_report`。已确认的 API 数值超限见 `failed_apis`，已观察到、CPU 或 acc_check 缺乏对照能力的调用见 `uncovered_apis`。警告见 `warnings`，缺文件、采集无法归属、工具执行错误等缺口见 `uncovered`。L0 已超限且所有可测 API 均通过时保留模块差异，其余调用仍待定位。
+
+已签发的单题 JSON 可直接作为下方命令的 `REQUEST`。使用同一运行目录重试时，阶段校验并复用同一现场的采集。客户通过 `--resume` 修改浮点容差时，阶段用原 L0 实物重算，只为本轮超限且缺采集的调用重放 L1。也可通过 Agent 的 `context.evidence` 补交 `verify-agent-plus` 的采集回执。无可用服务及原件时保留 `awaiting_collection`。
+
+下文说明独立 GPU/NPU 数值比较。其请求包含 `schema_version="1.0"`、`quality_report`、`token_report` 和数组 `evidence`，支持可选的 `tensor_alignment`。报告及数组项使用 `{path,sha256}` 引用。需要本地 NPU 采集时再给首轮冻结的 `native_request`。以下命令中，`MIGRATION_SKILL_ROOT` 指向已安装的完整总 Skill。
 
 ```bash
 python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/scripts/precision.py" --action tensor --request "$REQUEST" --work-root "$WORK_ROOT" --run-id "$RUN_ID"
@@ -69,7 +76,7 @@ NPU 端核对 GPU 材料后，通过 `validator.py --action tensor-run` 重用�
 
 已有单题首差回执时，可沿用原 run-id 和 `migrate.py --task … --context … --resume <上次客户回执> …`。只改张量容差时保留原 task.json 路径和其他客户字段，同时更新上下文的 `task_source` 摘要。三文件已交付、已有单题 Token 报告且上下文仅补充三遍材料时，客户入口直接复用冻结的上游回执。也可独立调用阶段或离线比较器。
 
-`customer-manifest.json` 的 `tensor_alignment[]` 指向各数据集的报告。查看 `cases[]` 中的目标位置、清单、GPU/NPU 核验、目标步能否复现、比较回执和缺项。已证实超限的调用保留其坐标、双端原值与 CPU 误差；上游输入已漂移时，输出差异用于定位传播路径。只在所需操作数、等价语义和 CPU 参考齐备时给出 CPU 结论。
+客户在 `customer-manifest.json` 的 `tensor_alignment[]` 和对应报告的 `cases[].diagnostic_request` 查看待采集材料。独立数值比较的 `cases[]` 列出清单、GPU/NPU 核验、目标步复现、超限坐标及适用的 CPU 参考误差。
 
 第三遍在两端分别核对同一题、同一前文和目标位置的第二遍记录。接受的 Token ID 须相同，原始 logits 和处理后概率使用第二遍的容差。任一端未复现时，查看该端比较回执；GPU 预测未复现会在启动 NPU 重跑前结束该题。提交的材料无法绑定题目时，可从报告的 `uncovered` 查询文件引用及原因。
 

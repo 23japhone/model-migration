@@ -17,6 +17,17 @@ class TokenCustomer(unittest.TestCase):
         policy = {'raw_logits': {'atol': 0}, 'processed_scores': {'atol': .001}}
         self.assertEqual(self.normalize(policy)['token_alignment'], policy)
 
+    def test_partial_policy_can_override_each_default_to_zero(self):
+        from customer_workflow.token_alignment import resolve
+        for supplied, expected, origins in (
+                ({}, [.05, .001], ['default', 'default']),
+                ({'raw_logits': {'atol': 0}}, [0, .001], ['customer', 'default']),
+                ({'processed_scores': {'atol': 0}}, [.05, 0], ['default', 'customer'])):
+            effective, provenance = resolve(supplied)
+            self.assertEqual([effective[k]['atol'] for k in effective], expected)
+            self.assertEqual(list(provenance.values()), origins)
+            self.assertEqual(self.normalize(supplied).get('token_alignment', {}), supplied)
+
     def test_unchanged_legacy(self):
         self.assertNotIn('token_alignment', self.normalize(None))
 
@@ -32,7 +43,8 @@ class TokenCustomer(unittest.TestCase):
         policy = {'raw_logits': {'atol': 0}, 'processed_scores': {'atol': 0}}
         with TemporaryDirectory() as temporary:
             dest = Path(temporary).resolve() / 'token-worker-capture'
-            task = {'accuracy': {'token_alignment': policy}}
+            task = {'accuracy': {'gpu_baselines':[{'dataset':'ceval'}], 'datasets':[
+                    {'name':'ceval', 'evaluator':'evalscope'}]}}
             verify = {'runtime': {'versions': {'vllm': '0.20.2+empty'}},
                       'service': {'ownership': 'owned', 'command': ['vllm', 'serve'], 'docker': {'mounts': []}},
                       'npu': {'devices': [0]}}
@@ -44,7 +56,9 @@ class TokenCustomer(unittest.TestCase):
             self.assertEqual(verify['service']['docker']['mounts'], [
                 {'source': str(dest), 'target': str(dest), 'read_only': False}])
             legacy = {'service': {'ownership': 'owned'}, 'npu': {'devices': [0]}}
-            attach(session, {'accuracy': {}}, legacy)
+            attach(session, {'accuracy': {'token_alignment':policy}}, legacy)
+            attach(session, {'accuracy': {'gpu_baselines':[{'dataset':'ceval'}],
+                   'datasets':[{'name':'ceval','evaluator':'aisbench'}]}}, legacy)
             self.assertNotIn('worker_capture', legacy)
 
     def test_only_matching_packages_are_used_among_mixed_context_evidence(self):

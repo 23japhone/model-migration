@@ -66,9 +66,10 @@ def inactive(manifest, requested, intent_known):
 def tensor_target(layer, policy):
     status = {'aligned': 'pass', 'mismatch': 'fail'}.get(layer['result'], 'not_evaluated')
     layer['target_status'] = status
-    if layer['cases']:
+    if layer['cases'] and layer['result'] != 'awaiting_collection':
         labels = {'pass': '已达标', 'fail': '未达标', 'not_evaluated': '尚无法判定'}
-        layer['summary'] += '双端张量目标' + labels[status] + '。'
+        label = 'NPU/CPU 模块目标' if any(row.get('module_report') for row in layer['cases']) else '双端张量目标'
+        layer['summary'] += label + labels[status] + '。'
         if policy:
             layer['summary'] += '指定容差 ' + '、'.join(f'{k}={v}' for k, v in policy.items()) + '。'
     reference_labels = {'aligned': '与共同 CPU 参考一致', 'mismatch': '与共同 CPU 参考有差异',
@@ -83,7 +84,8 @@ def tensor_target(layer, policy):
 def summarize(manifest, accuracy, *, intent_known):
     predictions = Layer('Token 预测', '任务质量没有已确认的超限项')
     tensors = Layer('算子与张量', '没有可定位到同一前文的双端分数或选词异常')
-    tensor_requested = 'tensor_alignment' in accuracy or bool(manifest.get('tensor_alignment'))
+    tensor_requested = (bool(accuracy.get('gpu_baselines')) or 'tensor_alignment' in accuracy
+                        or bool(manifest.get('tensor_alignment')))
     token_requested = 'token_alignment' in accuracy or bool(manifest.get('token_alignment')) or tensor_requested
     token_state = inactive(manifest, token_requested, intent_known)
     tensor_state = inactive(manifest, tensor_requested, intent_known)

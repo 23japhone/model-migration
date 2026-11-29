@@ -1,6 +1,6 @@
 # EvalScope 共用环境安装契约
 
-客户 task.json 的三组字段保持不变。安装设置只属于 Agent 内部 context；不要求客户提供额外文件。客户 accuracy.evaluator=evalscope（含大小写归一化；缺失/null/整数 -1 默认 EvalScope）使用本流程；先合成 prompt 的明确后端再判断，显式 AISBench 保留任务隔离环境流程。AISBench 与 evalscope_install 同时提供时报告不适用，不自动切换后端。客户未指定标记不扩展到下面的安装参数校验。
+客户用每个 `accuracy.datasets[].evaluator` 选择工具。只要任务包含 EvalScope，就按本页配置准备环境。混合任务中的 AISBench 使用独立环境。仅选择 AISBench 时，提供 `evalscope_install` 会得到配置错误。安装参数由 Agent 在内部 context 提供。
 
 ## 原版脚本与来源
 

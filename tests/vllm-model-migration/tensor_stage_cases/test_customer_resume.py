@@ -49,22 +49,23 @@ class CustomerResume(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             receipt = json.loads(result.stdout)
             current = receipt['tensor_alignment'][0]
-            self.assertNotIn('simulated', current)
-            self.assertEqual(current['target_status'], 'pass')
-            self.assertEqual(current['comparison_result'], 'aligned')
-            self.assertEqual(current['plans'], stage['plans'])
+            self.assertEqual(current['target_status'], 'not_evaluated')
+            self.assertEqual(current['comparison_result'], 'awaiting_collection')
+            diagnostic = get(current['diagnostic_requests'][0])
+            self.assertEqual(diagnostic['tensor_tolerances']['floating_overrides'], {'atol': 4, 'rtol': 0})
+            self.assertEqual(diagnostic['token_report'], stage['inputs']['token_report'])
             self.assertEqual(receipt['deliverables'], files)
             conclusion = receipt['task_quality_conclusion']
             self.assertEqual(conclusion['precision_target'], 'fail')
             summary = receipt['alignment_summary']
             self.assertEqual(summary['task_quality'], conclusion)
             self.assertIn('任务质量未达标', summary['summary'])
-            self.assertIn('模拟', summary['operator_tensor']['summary'])
-            self.assertEqual(summary['operator_tensor']['result'], 'aligned')
+            self.assertIn('等待 NPU/CPU', summary['operator_tensor']['summary'])
+            self.assertEqual(summary['operator_tensor']['result'], 'awaiting_collection')
             tensor_case = summary['operator_tensor']['cases'][0]
-            self.assertEqual((tensor_case['result'], tensor_case['target_status']), ('aligned', 'pass'))
+            self.assertEqual((tensor_case['result'], tensor_case['target_status']), ('awaiting_collection', 'not_evaluated'))
             self.assertNotIn('hardware_target_status', summary['operator_tensor'])
-            self.assertEqual(tensor_case['tolerance'], {'atol': 4, 'rtol': 0})
+            self.assertEqual(tensor_case['tolerance']['floating_overrides'], {'atol': 4, 'rtol': 0})
             self.assertEqual(summary['token_prediction']['cases'][0]['result'], 'mismatch')
             self.assertEqual(json.loads(Path(receipt['evidence']['manifest']).read_text())['alignment_summary'], summary)
             self.assertEqual(bind(Path(previous['path'])), previous)
@@ -73,17 +74,3 @@ class CustomerResume(unittest.TestCase):
             self.assertEqual(json.loads(Path(receipt['evidence']['manifest']).read_text())['task_quality_conclusion'], conclusion)
             self.assertNotIn('task_quality_conclusion', get(previous))
             self.assertEqual(set(receipt['steps']), {'delivery','tensor-0'})
-
-            good = next(get(source) for source in stage['inputs']['evidence']
-                        if get(source).get('hardware') == 'gpu')
-            malformed_cases = [None, {'subset': 'another-subset', 'sample_id': []}]
-            context['evidence'] = [put(folder/f'bad-gpu-{i}.json', {**good, 'case': case})
-                                   for i, case in enumerate(malformed_cases)]
-            put(folder/'context.json', context)
-            retry = subprocess.run(command, capture_output=True, text=True, timeout=90)
-            self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
-            current = json.loads(retry.stdout)['tensor_alignment'][0]
-            self.assertEqual(current['comparison_result'], 'aligned')
-            diagnostics = get(current['tensor_report'])['uncovered']
-            self.assertEqual([issue['source'] for issue in diagnostics], context['evidence'])
-            self.assertTrue(all(issue['reason'] for issue in diagnostics))

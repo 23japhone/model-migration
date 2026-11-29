@@ -39,6 +39,10 @@ def main(argv=None):
     try:
         raw = read(args.request.expanduser().absolute())
         workflow = specialized(args.action)
+        if args.action == 'tensor' and raw.get('format') == 'npu-cpu-diagnostic-request-v1':
+            from .evidence import ref
+            from tensor_stage.npu_cpu.entry import stage_request
+            raw = stage_request(raw, ref(args.request.expanduser().absolute()))
         request = workflow.validate(raw) if workflow else validate(raw, args.action)
         parent = output(args.work_root, args.run_id)
     except (OSError,ValueError,KeyError,TypeError,RecursionError) as error:

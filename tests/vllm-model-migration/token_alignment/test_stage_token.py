@@ -221,10 +221,10 @@ class TokenStage(unittest.TestCase):
         case = report["cases"][0]
         self.assertEqual(case["quality_reproduction"][0]["status"], "not_evaluated")
         self.assertEqual((case["result"], case["first_anomalous_token"]), ("mismatch", 1))
-        self.assertEqual(case["cpu_check"]["status"], "unavailable")
+        self.assertNotIn("cpu_check", case)
         self.assertEqual(case["validity"], "valid")
 
-    def test_cpu_reference_reuses_original_protocol_model_identity(self):
+    def test_token_comparison_does_not_receive_a_cpu_model_even_with_bound_weights(self):
         files = {'model.safetensors': 'c' * 64}
         identity = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
         model = {'root': str(self.directory), 'files': files, 'weight_files': list(files)}
@@ -249,6 +249,6 @@ class TokenStage(unittest.TestCase):
             bundles.append(self.put(device + '-legacy.json', bundle))
         summary, _, _ = self.run_stage(bundles)
         req = json.loads((Path(summary['manifest']).parent / 'case-0/request.json').read_text())
-        self.assertEqual(req['cpu_model']['model_identity'], identity)
-        self.assertTrue(req['cpu_model']['plain_greedy'])
+        self.assertNotIn('cpu_model', req)
+        self.assertNotIn('cpu_model_error', req)
         self.assertNotIn('cpu', req)

@@ -1,0 +1,31 @@
+{
+  "format": "tensor-tolerances-v1",
+  "by_dtype": {
+    "float64": {
+      "atol": 1e-07,
+      "rtol": 1e-07
+    },
+    "float32": {
+      "atol": 1e-05,
+      "rtol": 1.3e-06
+    },
+    "float16": {
+      "atol": 1e-05,
+      "rtol": 0.001
+    },
+    "bfloat16": {
+      "atol": 1e-05,
+      "rtol": 0.016
+    },
+    "float8_e4m3fn": {
+      "atol": 0.001953125,
+      "rtol": 0.125
+    },
+    "float8_e5m2": {
+      "atol": 1.52587890625e-05,
+      "rtol": 0.25
+    }
+  },
+  "fp8_default_atol_scale": "per_tensor_or_block_multiplier",
+  "integral_comparison": "exact"
+}

@@ -193,6 +193,9 @@ def ordinary(original, expected):
 
 
 def analyze(request, parent, run_id):
+    if 'ordinary_sources' in request:
+        from .ordinary import analyze as project_ordinary
+        return project_ordinary(request, parent, run_id)
     try:
         original = source_run(request)
         check_output(parent, [request['source']['path'], *original['detailed_report'].get('protected_roots', [])])

@@ -26,6 +26,9 @@ def snapshot_plan(request, folder, ready):
     ref = request['tensor_plan']
     raw, plan = read_plan(ref['path'], ref['sha256'])
     from ..adapters.alignment.plan import validate_topology
+    if plan['format'] == 'npu-cpu-worker-plan-v1':
+        from ..diagnostic.authority import verify
+        verify(plan,ready)
     devices = [member.get('physical_id') for member in ready.get('rank_workers', [ready])]
     validate_topology(plan, 'npu', devices)
     if plan['case']['sample_id'] != request['sample_key']:
@@ -140,6 +143,10 @@ def seal(request, authority, handoff, folder, intent, ready):
     mapped, engine, _ = bound_generation(folder, request)
     digest = intent['tensor_plan']['sha256']
     _, plan = read_plan(folder / 'tensor-plan.json', digest)
+    if plan['format'] == 'npu-cpu-worker-plan-v1':
+        from ..diagnostic.seal import seal_bundle
+        dest = seal_bundle(folder, intent, ready, mapped, engine['token_ids'], plan)
+        return receipt(request, authority, handoff, folder, intent, dest, 'completed')
     if 'rank_workers' in ready:
         from ..parallel.target_tensors import seal_bundle
         dest, status = seal_bundle(folder, intent, ready, mapped, engine['token_ids'], plan)

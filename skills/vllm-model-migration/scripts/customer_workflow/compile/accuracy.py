@@ -36,11 +36,13 @@ def request(task, job, prepared, evaluator, endpoint, session, thinking_supporte
     count = selected['count']
     if [row['row_index'] for row in selected['records']] != list(range(count)):
         raise ValueError('精度数据须为本子集前 N 条或全量')
-    config = task_config(task, {**job, 'prepared': prepared}, endpoint, thinking_supported)
-    source = session.artifact(job['id'] + '-evalscope', config)
-    backend = task['accuracy']['evaluator']
-    if backend != 'evalscope':
-        # AISBench 继续消费 Agent 依据原契约生成并核对的原生 Python 配置。
+    backend = job['dataset']['evaluator']
+    if backend == 'evalscope':
+        config = task_config(task, {**job, 'prepared': prepared}, endpoint, thinking_supported)
+        source = session.artifact(job['id'] + '-evalscope', config)
+    elif 'aisbench_config' in job['subset']:
+        source = job['subset']['aisbench_config']
+    else:
         source = job['catalog']['aisbench_config']
     tool = {'python': evaluator['python'], 'backend': backend, 'version': evaluator['version'],
             'config': source, 'timeout_seconds': 14400}

@@ -20,6 +20,8 @@ def normalized(name):
 class Coverage:
     def __init__(self, recorder, model):
         check_support()
+        from .diagnostic.reference import ordinary_forward
+        self.original_forward = {id(m) for m in model.modules() if ordinary_forward(m)}
         self.recorder = recorder
         self.events = None
         self.modules = None

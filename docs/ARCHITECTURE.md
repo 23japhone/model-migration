@@ -133,9 +133,9 @@ flowchart TD
     D --> A
     A -. HTTP 记录命中异常规则 .-> B[按原始 Chat 请求执行三步定界]
     A --> H[独立导出：三个交付 JSON]
-    E -. 客户任务的 GPU 基线或精度意图 .-> Q[任务质量对齐]
+    E -. 普通评测及客户基线 .-> Q[任务质量对齐]
     Q --> S[客户回执中的质量报告]
-    S -. 启用 Token 对齐且有已确认的失败分项 .-> T[定界选题并比较首个异常输出位置]
+    S -. 有已确认的失败项 .-> T[定界选题并比较首个异常输出位置]
     T -. 同一前文已定位双端预测首差 .-> X[按单题计划核验并比较模块和算子张量]
     M -. 需要适配回执 .-> R[Agent 按 adapt-agent 完成实现与公开检查]
     R -. 新请求显式续接 .-> M
@@ -143,7 +143,7 @@ flowchart TD
 
 普通精度阶段默认对评测回执中的每条 HTTP 异常调用一次三步定界。阶段请求可用 `auto_diagnose: false` 关闭自动调用，也可用 `diagnoses[]` 指定异常请求和部署。阶段回执将评测结果写入 `results`，将单题报告引用写入 `tasks.diagnoses`。例如，服务重放得到 `TOOL_PARSER` 时，`conclusions.demarcation` 可以是 `pass`，同一份回执的 `precision_target` 仍可为 `fail`。客户三层精度比较按各层自己的证据启动。[普通精度阶段回执契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/contract.md#结果和退出码)
 
-客户 `migrate.py --task` 在普通精度步骤后、三文件交付前调度任务质量对齐，将质量报告引用写入 `customer-manifest.json` 的 `task_quality[]`。启用 `accuracy.token_alignment` 后，精度阶段按质量报告中已确认的失败分项选题。已有双端预测的题可直接比较。有 GPU 预测、缺 NPU 记录且具备首轮冻结请求的题委托原生评测重跑。客户通过 `token_alignment[]` 查看选题和比较报告。确认双端同前文的首差时，阶段使用本次生成或外部提供的同题 Token 报告自动发起张量诊断。实际张量 dtype 决定缺省容差，直接比较 GPU、NPU 得出结论，从 `tensor_alignment[]` 可查逐调用结果。三文件交付按普通精度、部署和导出回执独立判定。[定向重跑与比较的阶段契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/contract.md#token-预测对齐)
+客户入口按 (evaluator, dataset, subset) 绑定普通评测任务与回执，按工具准备环境和 catalog。质量判断直接消费普通结果。首个可比异常触发 NPU/CPU 诊断请求。仅全 EvalScope 任务可继续完成三文件交付。
 
 ### 4.2 支持度分流与明确续接
 
@@ -227,7 +227,7 @@ flowchart TD
 
 普通精度测试中，EvalScope 的 `limit` 为正整数时表示每个所选 subset 的题数上限；未填或为 `null` 时表示所选范围全量。数据选择、实际 sample_ids、评测配置和交接保持一致，不能用示例的小样本数量替代用户输入。输出达到配置上限时保留原生分数并记录截断，不能擅自增加“零截断才算完成”的门槛。 任务质量重跑按 GPU 基线选择的数据范围和原生配置单独预检提示长度与生成预算。
 
-任务质量对齐使用客户声明的 GPU 成绩，按数据集、指标及可选子集匹配有效 NPU 成绩。当前 NPU 原生测量使用 EvalScope，可复核已有测量或按本次请求重跑。未填写 `max_drop` 时，取同指标同范围的发布者阈值或项目默认值，报告退化量、有效阈值和是否达标。有精度意图且缺少客户基线时，先检索同模型的公开 GPU 基线，查无可核验资料即记录 `not_evaluated` 并继续后续任务。质量评测只留评分及复核所需的证据。对未达标样本，NPU 在原服务按题关联原生评分和逐步预测。定向采集支持单卡或单机纯 TP、同步 Eager、单请求、非流式文本贪心生成。TP 组核对同一次前向，由输出 rank 交付有效词表的完整预测。用户在 GPU 服务器上重放冻结请求，通过文件交接预测包。两端卡数可不同，比较使用相同样本和前文，报告首个异常位置。单题张量比较沿用这里确定的题目、前文和异常位置。[客户质量与 Token 复测契约](../skills/vllm-model-migration/references/task-quality.md#从未达标分项进入-token-预测对齐)
+客户任务质量对齐在普通评测后复核本次 EvalScope 回执，将总分、共同行与逐题成绩按原生单位和方向与用户提供的 GPU 成绩比较。有效交集独立于未评估项；无基线记录缺项。Token 诊断用普通评测冻结的输入选题、复测并比较预测。[客户契约](../skills/vllm-model-migration/references/task-quality.md)
 
 历史 `analyze` 按原报告或 native 来源身份处理，不查询当前最新版本、不导入评测 SDK、不产生新推理或重新评分；缺失的历史来源不能用新默认值补齐。
 
@@ -235,7 +235,7 @@ flowchart TD
 
 #### 运行时张量与算子诊断
 
-张量阶段根据第二遍的首个异常位置生成 GPU/NPU 共用的采集清单。阶段先核验 GPU 证据，再按需委托原生评测在 NPU 上单题复测。确认两端在同一前文复现目标步预测后，再比较该步张量。双端单卡或同卡数 TP 的各 rank 通过 msProbe 保存计划内张量。比较器按复制、分片或归约贡献范围配对，报告两端 rank 和可用的 CPU 参考。两端 TP 卡数不同时，阶段回执记录双方规模和未比较原因。[阶段输入和比较结果](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
+新版客户路径按同题同前文首差生成并消费 NPU/CPU 请求。verify-agent 管理服务侧 msProbe 采集，verify-agent-plus 定向重放，比较任务执行同输入 CPU 模块和 acc_check 前向对照，阶段只对超限调用委托 L1。独立 `--action tensor` 的 GPU/NPU 张量比较另有公开输入与证据要求。[独立张量阶段](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
 
 ### 6.2 三个交付 JSON
 

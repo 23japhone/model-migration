@@ -28,7 +28,7 @@ def artifacts(entry, run_id):
     if (stage.get('task_id'), stage.get('operation'), stage.get('status'), stage.get('run_id')) != (
             'vllm-precision-align', 'quality', 'completed', run_id):
         raise ValueError('质量阶段身份不符')
-    if stage['quality_report'] != entry['report'] or stage['receipt'] != report['evidence']['receipt']:
+    if stage['quality_report'] != entry['report'] or stage.get('receipt') != report['evidence'].get('receipt'):
         raise ValueError('质量报告没有绑定到当前候选')
     if report.get('task_id') != 'vllm-precision-compare' or report.get('status') != 'completed':
         raise ValueError('缺少已完成质量比较')
@@ -40,13 +40,24 @@ def artifacts(entry, run_id):
         if report['evidence'].get('gpu_evidence') != source:
             raise ValueError('首轮报告与 GPU 原生评测来源不同')
         sources.bound(source)
-    sources.bound(stage['receipt'])
+    if 'ordinary_sources' in stage['inputs']:
+        evidence = report['evidence']
+        checked = sources.bound(stage['verification'])
+        if (stage['ordinary_sources'] != evidence['ordinary_sources'] or checked['inputs']['ordinary_sources'] != stage['inputs']['ordinary_sources']
+                or checked['detailed_report']['ordinary_sources'] != stage['ordinary_sources']
+                or checked['evidence']['quality_evidence'] != evidence['measurement']):
+            raise ValueError('普通 NPU 来源与复核不一致')
+        sources.bound(evidence['measurement'])
+    else:
+        sources.bound(stage['receipt'])
     return stage, report
 
 
 def same_measurement(a, b):
     first = a['inputs']
     current = b['inputs']
+    if 'ordinary_sources' in current:
+        return first == current and a.get('ordinary_sources') == b.get('ordinary_sources') and b.get('source') == 'reused'
     if a['receipt'] != b['receipt'] or b.get('source') != 'reused':
         return False
     keys = ['baseline', 'native_request', 'baseline_source']
