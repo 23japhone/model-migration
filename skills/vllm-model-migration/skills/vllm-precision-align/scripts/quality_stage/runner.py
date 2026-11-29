@@ -11,6 +11,9 @@ from .discovered import recheck
 
 
 def validate(request):
+    if 'ordinary_sources' in request:
+        from . import ordinary
+        return ordinary.validate(request)
     fields(request, ('schema_version', 'baseline', 'native_request'), ('gpu_evidence', 'candidates', 'timeout_seconds', 'require_reuse', 'baseline_source'))
     if request['schema_version'] != '1.0' or not isinstance(request['native_request'], dict):
         raise ValueError('质量任务需要版本 1.0 和原生评测请求')
@@ -54,8 +57,17 @@ def select_measurement(request, children):
                   before_fallback=partial(recheck, request, inspect_before_run))
 
 
+def legacy_measurement(request, children, value, path):
+    measured = select_measurement(request, children)
+    value.update(measured)
+    write(path, value)
+    gpu = historical(request.get('gpu_evidence'), value['uncovered'])
+    basis = request.get('baseline_source', 'customer_provided')
+    value['quality_report'] = children.compare(request['baseline'], measured, gpu, basis)
+
+
 def run(request, work_root, run_id, action):
-    parent = output(work_root, run_id, roots(request['native_request']))
+    parent = output(work_root, run_id, roots(request.get('native_request', {})))
     attempt = parent / 'quality' / uuid.uuid4().hex
     attempt.mkdir(parents=True, exist_ok=False)
     path = attempt / 'quality-stage-manifest.json'
@@ -66,12 +78,11 @@ def run(request, work_root, run_id, action):
     children = Children(attempt, run_id, request.get('timeout_seconds', 14400))
     started = monotonic()
     try:
-        measured = select_measurement(request, children)
-        value.update(measured)
-        write(path, value)
-        gpu = historical(request.get('gpu_evidence'), value['uncovered'])
-        basis = request.get('baseline_source', 'customer_provided')
-        value['quality_report'] = children.compare(request['baseline'], measured, gpu, basis)
+        if 'ordinary_sources' in request:
+            from . import ordinary
+            value.update(ordinary.compare(request, children), formal_requests=0)
+        else:
+            legacy_measurement(request, children, value, path)
         value.update(status='completed', success=True)
     except PublicSourceError as error:
         cause = safe(error)

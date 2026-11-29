@@ -44,7 +44,7 @@
 
 ## 精度与交接兼容性
 
-客户 `task.json` 必须包含 `model`、`environment` 和 `accuracy` 三组对象。正式执行会合成 prompt 与 JSON 中的显式条件。可选的 `accuracy.gpu_baselines` 提供第一遍直接使用的 GPU 成绩，可附 GPU 评测信息。`accuracy.token_alignment` 为第二遍指定两项容差，从有效质量报告中已确认的失败分项选题。一旦确认双端在同前文的首个预测差异，就进入张量比较。省略 `accuracy.tensor_alignment` 或填写空对象时使用逐张量 dtype 默认容差，两项容差均可单独覆盖。CPU 重算提供偏差归因。普通精度测试的 `accuracy.datasets[].limit` 只约束普通测试的样本范围。评测结果和缺项记录在客户回执中，三个交付 JSON 沿用既有结构。[客户字段与默认值](../skills/vllm-model-migration/references/customer-task.md#字段) · [基线字段及示例](../skills/vllm-model-migration/references/task-quality.md)
+客户 `task.json` 必须包含 model、environment、accuracy 三组。每个显式数据集声明 name 和 evaluator，客户用 gpu_baselines 提供已有 EvalScope 成绩，按交集和 max_drop 比较普通 NPU 评测。已确认的失败项自动进入 Token 对齐；有同前文首差时签发 NPU/CPU 请求并执行模块和 API 对照。`precision.py --action tensor` 可以直接读取该单题 JSON。[客户输入](../skills/vllm-model-migration/references/customer-task.md) · [客户回执](../skills/vllm-model-migration/references/task-quality.md)
 
 执行时先校验显式 JSON，再由 context 一次合成 prompt、应用静态默认；前置检查与业务执行共享实际参数。inputs 保留原归一化快照用于续接比较。--plan 不读取 context，仅作尚未合成 prompt 的 JSON 预览，其后端与默认参数不表示最终执行选择。
 

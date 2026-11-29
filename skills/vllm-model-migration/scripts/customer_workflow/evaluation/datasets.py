@@ -2,7 +2,8 @@
 import copy
 
 from .. import effects, recovery
-from ..compile import assets
+from ..compile import accuracy, assets
+from .routing import environment
 
 
 def reusable_request(previous, requested):
@@ -15,7 +16,7 @@ def reusable_request(previous, requested):
 
 
 def catalog_request(task, job, reference, observations):
-    dataset = copy.deepcopy(job['dataset'])
+    dataset = {key: job['dataset'][key] for key in ('name', 'path', 'limit')}
     dataset['subset_list'] = [job['subset']['name']]
     args = copy.deepcopy(job['catalog'].get('dataset_args', {}))
     args.pop('local_path', None)
@@ -48,10 +49,11 @@ def bind_prepared(session, task, job, prepared, observations, work_root):
     recovery.asset_files(prepared['asset'])
     reference = session.value['steps'][job['id']]['receipt']
     values = {'prepared': prepared, 'receipt': reference}
-    if task['accuracy']['evaluator'] != 'evalscope':
+    if job['dataset']['evaluator'] != 'evalscope':
+        accuracy.context_tokens([job])
         return values
     request = catalog_request(task, job, reference, observations)
-    evaluator = observations['evaluator']
+    evaluator = environment(observations, 'evalscope')
     result = effects.operation(session, job['id'] + '-catalog', 'verify-agent-plus', request, work_root,
                                python=evaluator['python'], entry='catalog.py')
     values['subset'] = bound_subset(result, request, job, prepared, evaluator)

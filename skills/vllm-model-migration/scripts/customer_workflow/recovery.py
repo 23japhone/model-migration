@@ -74,14 +74,10 @@ def evaluations(previous):
     if not stage:
         return {}
     rows = sources.bound(stage)['tasks']['evaluations']
-    selected = {}
-    for key, row in rows.items():
-        if row.get('status') != 'completed' or not row.get('receipt'):
-            continue
-        value = sources.bound(row['receipt'])
-        if value.get('status') == 'completed' and value['conclusions'].get('evaluation_validity') == 'pass':
-            selected[key] = row['receipt']
-    return selected
+    # 阶段已记录每项有效性。候选原件在该项的配置守卫内复核，坏引用只阻塞所属项。
+    return {key: row['receipt'] for key, row in rows.items()
+            if row.get('status') == 'completed' and row.get('receipt')
+            and row.get('conclusions', {}).get('evaluation_validity') == 'pass'}
 
 
 def pending(session):

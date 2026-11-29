@@ -3,6 +3,7 @@ import copy
 from pathlib import Path
 from coordination.runtime import sources
 from ..defaults.image import image_request
+from ..evaluation import routing
 
 
 def preparation(task, observations, session):
@@ -48,17 +49,20 @@ def dataset_request(dataset, catalog, subset):
     return request
 
 
-def dataset_jobs(task, observations):
+def dataset_jobs(task, observations, index=None):
     jobs = []
-    for i, dataset in enumerate(task['accuracy']['datasets']):
-        catalog = observations['datasets'][dataset['name']]
+    datasets = task['accuracy']['datasets']
+    indices = range(len(datasets)) if index is None else (index,)
+    for i in indices:
+        dataset = datasets[i]
+        catalog = routing.catalog(task, dataset, observations)
         native_files = None
-        if task['accuracy']['evaluator'] == 'evalscope':
+        if dataset['evaluator'] == 'evalscope':
             native_files = native_catalog(task, dataset, catalog, observations).get('data_files')
         for j, subset in enumerate(subsets(dataset, catalog)):
             request = dataset_request(dataset, catalog, subset)
             selected = copy.deepcopy(subset)
-            if task['accuracy']['evaluator'] == 'evalscope':
+            if dataset['evaluator'] == 'evalscope':
                 selected.pop('max_prompt_tokens', None)
                 if request.get('recipe') in ('ceval', 'gsm8k'):
                     request['layout'] = 'evalscope'
@@ -69,20 +73,26 @@ def dataset_jobs(task, observations):
     return jobs
 
 
+def evalscope_selection(dataset):
+    # 单工具旧原生目录只记录 loader 选择，后端由 EvalScope catalog 操作固定。
+    selected = {**dataset, 'evaluator': dataset.get('evaluator', 'evalscope')}
+    if type(selected['limit']) is int and selected['limit'] == -1:
+        selected['limit'] = None
+    return selected
+
+
 def native_catalog(task, dataset, catalog, observations):
     if not isinstance(task['model']['model_name'], str):
         raise ValueError('原生目录发现等待默认 model.model_name 解析完成')
     snapshot = sources.bound(catalog['source'])
     if snapshot.get('data_files'):
         catalog_files(dataset['path'], snapshot['data_files'])
-    original = copy.deepcopy(snapshot['inputs']['dataset'])
-    if type(original['limit']) is int and original['limit'] == -1:
-        original['limit'] = None
+    original = evalscope_selection(snapshot['inputs']['dataset'])
     expected = {'model': task['model']['model_name'],
                 'model_path': observations['model_resolution']['request']['path']}
-    if original != dataset or any(snapshot['inputs'].get(key) != value for key, value in expected.items()):
+    if original != evalscope_selection(dataset) or any(snapshot['inputs'].get(key) != value for key, value in expected.items()):
         raise ValueError('原生目录发现不属于当前模型、数据或样本选择')
-    if snapshot['evaluator_version'] != observations['evaluator']['version']:
+    if snapshot['evaluator_version'] != routing.environment(observations, 'evalscope')['version']:
         raise ValueError('原生目录发现使用了不同评测版本')
     names = [row['name'] for row in catalog['subsets']]
     if names != snapshot['subset_names']:

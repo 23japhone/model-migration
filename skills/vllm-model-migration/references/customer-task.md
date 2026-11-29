@@ -20,8 +20,8 @@
 | `environment.image_name` | 部署镜像的 tag、digest 或镜像 ID | 否 | 从官方 Quay 选最高基础版本，冻结标签和目标平台 digest。变体须显式指定。见[缺省镜像选择](#缺省镜像选择)。 |
 | `environment.container_name` | Docker 容器名，最长 101 个字符 | 否 | 优先用 `vllm_<最终模型名>`，必要时规范化并附加稳定哈希。 |
 | `environment.available_npu_devices` | 本任务允许使用的物理 NPU ID，须为非负整数且无重复 | 否 | 将主机实际发现的全部 NPU 纳入候选池，再按容量和可用性选卡。 |
-| `accuracy.evaluator` | 普通精度测试工具，可填 `evalscope` 或 `aisbench`，大小写不敏感 | 否 | 使用 `evalscope`，准备时绑定实际版本。显式选 AISBench 可执行精度测试，当前三文件交付仅支持 EvalScope。 |
-| `accuracy.datasets` | 普通精度测试的数据集数组，名称唯一，按声明顺序执行 | 否 | 依次生成 `ceval` 和 `gsm8k`。显式选择时只使用列出的数据集。 |
+| `accuracy.datasets[].evaluator` | 本条普通精度评测的工具，可填 `evalscope` 或 `aisbench`，大小写不敏感 | 每个显式条目必填 | 省略整个数据集清单时生成两个 EvalScope 条目。含 AISBench 的任务保留各项结果，整单三文件导出暂不支持。 |
+| `accuracy.datasets` | 普通精度测试的数据集数组，每个评测器与数据集名称的组合唯一，按声明顺序执行 | 否 | 依次生成 `ceval` 和 `gsm8k`。显式选择时只使用列出的数据集。 |
 | `accuracy.datasets[].name` | 原生评测工具中的数据集标识 | 每个显式条目必填 | 无默认名称。 |
 | `accuracy.datasets[].path` | 执行主机上的数据集目录 | 除 `ceval`、`gsm8k` 外必填 | `ceval` 使用 `/data/ceval`，`gsm8k` 使用 `/data/gsm8k`。 |
 | `accuracy.datasets[].subset_list` | 普通测试要测的子集名数组，名称唯一 | 否 | 取该版本原生 adapter 声明的全部实际子集。 |
@@ -41,82 +41,27 @@ subset_list 的 -1 不控制题数。limit 为正整数 N 时取 test.jsonl 的�
 
 ### 任务质量对齐与 GPU 基线
 
-| 字段 | 含义及格式 | 是否必填 | 缺省行为 |
-| --- | --- | --- | --- |
-| `accuracy.gpu_baselines` | GPU 历史评测基线数组，每项对应一套评测协议和成绩 | 否 | 省略、`null`、整数 `-1` 或 `[]` 均表示未提供基线。有精度意图时按模型查公开基线，材料不足记为 `not_evaluated` 并继续其他任务。仅要求性能且无基线时记为 `not_requested`。 |
+第一层读取本次普通 EvalScope 评测的有效回执，再与 `accuracy.gpu_baselines` 中的 GPU EvalScope 成绩比较。GPU 与 NPU 各自提供多少数据就比较多少交集。缺少基线时记录缺项。本阶段新增 NPU 评分请求为零。[成绩交集与客户结论](task-quality.md)
 
-下表字段均相对于一项 `accuracy.gpu_baselines[]`。用户显式提供基线时，最少填写 `evaluator`、`dataset` 和含实际分数的 `scores`。客户分数直接作为基线，按数据集、指标和可选子集匹配有效 NPU 成绩。逐题匹配另用题号。自动选择的工具版本只描述本次 NPU 复测条件。详见[任务质量的证据要求](task-quality.md)。
-
-| 字段 | 含义及格式 | 是否必填 | 缺省行为 |
-| --- | --- | --- | --- |
-| `evaluator` | GPU 使用的评测工具。当前质量复测支持 EvalScope | 是 | 无默认值，须独立于普通测试的 `accuracy.evaluator` 声明。 |
-| `dataset` | GPU 评测使用的原生 benchmark 标识 | 是 | 无默认值，须按 GPU 实际使用的数据集填写。 |
-| `scores` | 总分或分项分数组，同一指标与子集的组合唯一 | 是 | 至少填一条，零分可填 `0`。 |
-| `evaluator_version` | GPU 使用的评测器精确发行版本 | 否 | 留空即未声明 GPU 版本。NPU 独立选用本端已绑定的评测环境。 |
-| `subset_list` | 基线覆盖的子集名数组，显式填写时须非空、唯一 | 否 | 取该版本原生任务声明的全部评测子集。每个所选子集用全量原题，基线对象不接受 `limit`。 |
-| `task_name` | GPU 使用的注册任务名 | 否 | 未声明。 |
-| `task_revision` | GPU 侧评测任务实现版本 | 否 | 未声明。 |
-| `prompt_config` | GPU 提示词、聊天模板和请求形式 | 否 | 未声明。 |
-| `generation_config` | GPU 生成答案时的解码配置 | 否 | 未声明 GPU 生成配置。 |
-| `scoring_config` | GPU 自定义评分器和规则声明 | 否 | 未声明 GPU 评分配置。 |
-
-**每条成绩。** 以下字段相对于 `accuracy.gpu_baselines[].scores[]`。
-
-| 字段 | 含义及格式 | 是否必填 | 缺省行为 |
-| --- | --- | --- | --- |
-| `metric` | 原生指标名，如 `accuracy` | 是 | 无默认值。 |
-| `gpu_score` | 该范围与指标下的 GPU 实际成绩，按原生单位填写有限数值 | 是 | 无默认值。 |
-| `subset` | 这条分数所属的单个子集 | 否 | 使用所选范围的原生总分。 |
-| `target` | 该指标允许的退化量，格式为 `{"max_drop": 数值}` | 否 | 采用同指标、同范围的发布者阈值；缺省时按下一行计算。 |
-| `target.max_drop` | 按指标好坏方向允许的最大退化量，有限非负数 | 给出 `target` 时必填 | 非负且适合相对比较的指标取 GPU 分数 × 0.01。零基线或零点任意的分数取 0。退化量等于阈值算达标，`0` 表示不允许变差。对 0～1 准确率，`0.005` 代表 0.5 个百分点。 |
-| `sample_results` | 请求逐题比较的 GPU 评分明细数组 | 否 | 省略表示不请求逐题核对。显式 `[]` 会把逐题项记为未评估，保留有效的总分或分项分。 |
-| `sample_results[].sample_id` | 原始题号，字符串或整数 | 每条明细必填 | 无默认值。原题没有显式 ID 时，填写“相对源文件名#从零开始的数据行号”。 |
-| `sample_results[].score` | 此题的 GPU 原生得分，二元评分也可用布尔值 | 每条明细必填 | 无默认值。 |
-| `sample_results[].subset` | 此题所在的子集 | 题号无法唯一配对时必填 | 优先继承所属分项的 `subset`。总分下按题号匹配，跨子集重号时须明确子集。 |
-
-**提示、生成与评分参数。** 以下字段相对于一项 `accuracy.gpu_baselines[]`。这些可选字段记录客户 GPU 成绩的取得方式。NPU 复测按本端绑定的工具、注册任务、模板和评分器执行；本次复测使用的实际参数记录在 NPU 测量回执中。
-
-| GPU 字段 | 含义及格式 |
+| 字段 | 填写方式 |
 | --- | --- |
-| `prompt_config.request_format` | 请求形式，可填 `chat` 或 `completion` |
-| `prompt_config.enable_thinking` | 是否启用模型思考模式，布尔值 |
-| `prompt_config.system_prompt` | 系统提示词文本 |
-| `prompt_config.prompt_template` | 把题目组成评测提示的模板文本 |
-| `prompt_config.chat_template` | 把聊天消息格式化为模型输入的模板文本 |
-| `generation_config.temperature` | 采样温度，有限非负数 |
-| `generation_config.top_p` | 核采样累积概率，范围为 `(0, 1]` |
-| `generation_config.top_k` | 采样候选数，整数 |
-| `generation_config.max_tokens` | 最大生成 Token 数，正整数 |
-| `generation_config.seed` | 随机种子，整数 |
-| `generation_config.stop` | 停止字符串或非空字符串列表 |
-| `scoring_config.scorer_name` | 评分器名称 |
-| `scoring_config.scorer_version` | 评分器版本标识 |
-| `scoring_config.answer_extraction` | 从回答中提取待评分答案的规则 |
-| `scoring_config.normalization` | 评分前对答案做标准化的规则 |
-| `scoring_config.invalid_answer_policy` | 无效或无法解析的答案如何计分 |
+| `gpu_baselines[].dataset` | GPU 实测数据集名称，必填。 |
+| `gpu_baselines[].subset_list` | 可选的 GPU 总分覆盖范围，省略表示未声明。 |
+| `gpu_baselines[].scores[]` | 至少一条成绩，同一基线内的指标、子集组合唯一。 |
+| `scores[].metric` | 必填，使用原生指标名。有界比例分数可填 0.8、80 或 "80%"，三者等价。 |
+| `scores[].subset`、`gpu_score` | 总分只填分数；学科分还需填子集。真实零分填 0。 |
+| `scores[].sample_results` | 每题填 `sample_id`、`score`，跨子集重号时填 `subset`。有汇总分时共同题也参与判定。只有明细时可按原规则还原该端填报范围的成绩。 |
+| `scores[].max_drop` | 可选，裸数沿用原生单位。比例指标可填 "1%" 表示 1 个百分点，边界相等算达标。非负比例型指标的默认值为 GPU 分数的 1%，任意零点分数使用零阈值。 |
 
 ### Token 预测对齐与张量对齐
 
-下表字段均位于 `accuracy` 下。有精度评测意图或提供了 GPU 基线时，流程进入任务质量对齐。第二遍从质量报告中选择可比且已确认未达标的题目或子集。第三遍需要同题、同前文且两端都有预测的首个异常 Token，也可续接与本次质量报告匹配的外部 Token 报告。定向采集支持单卡与单机纯 TP，使用同步 Eager、单请求、非流式文本贪心生成。第二遍可跨 TP 卡数比较完整词表预测。第三遍要求两端 TP 大小一致，逐逻辑分片核对。GPU 预测包、共同采集清单和张量包由 Agent 通过 `context.evidence` 交接。见[Token 选题与续接](task-quality.md#从未达标分项进入-token-预测对齐)和[第三遍采集](../skills/vllm-precision-align/references/tensor.md)。
+第一层有已确认的失败项时自动进入 Token 诊断。未填写 `accuracy.token_alignment` 时使用工程初值 `raw_logits.atol=0.05` 和 `processed_scores.atol=0.001`。两项均可单独覆盖，显式零生效。选题与两端预测包在同一质量报告下绑定。没有可靠题号的总分失败记为待定界。
 
-| 字段 | 含义及格式 | 是否必填 | 缺省行为 |
-| --- | --- | --- | --- |
-| `token_alignment` | 启用第二遍，比较同一前文下逐步预测的全词表分数与实际接受的 Token ID | 否 | 省略、`null` 或整数 `-1` 表示关闭。启用时须同时声明下面两项容差，`{}` 无效。 |
-| `token_alignment.raw_logits.atol` | 全词表原始 logits 允许的最大绝对差 | 开启第二遍时必填 | 无默认值。有限非负数，`0` 要求逐候选相等。 |
-| `token_alignment.processed_scores.atol` | 选词前、经规则处理并归一化后的全词表概率允许的最大绝对差 | 开启第二遍时必填 | 无默认值。有限非负数，等于容差仍通过。两端选中同一 Token 时，分数超限也会报告异常。 |
-| `tensor_alignment` | 设置首个双端预测异常位置的张量容差 | 否 | 确认同前文的双端首差会自动进入第三遍。省略或填 `{}` 时逐张量使用实际 dtype 的默认值。 |
-| `tensor_alignment.atol` | 浮点张量逐元素比较的绝对容差，有限非负数 | 否 | 省略时按当前浮点张量的 dtype 补齐。显式 `0` 生效。 |
-| `tensor_alignment.rtol` | 相对于 GPU 参考值幅度的容差，有限非负数 | 否 | 省略时按当前浮点张量的 dtype 补齐。两项都填 `0` 时要求有限浮点元素数值相等。 |
-
-双端浮点阈值按元素计算，满足 `abs(NPU − GPU) ≤ atol + rtol × abs(GPU)` 即通过。在客户回执 `customer-manifest.json` 中，`alignment_summary` 并列给出任务质量、Token 预测和算子与张量的结论、范围及缺项。逐题记录保留首个异常 Token、张量超限调用和槽位，详细误差及坐标可追溯到绑定的比较报告。
-
-如果先取得一端的预测包，可以先交给 Agent，再沿用同一运行补交另一端。只开启 Token 对齐也支持这种续接。两次提交须对应同一份质量报告和相同的 Token 容差；可在 `token_alignment[].stage` 引用的回执中核对实际使用的预测包。
+在同题、同前文确认首个异常后，工作流生成 NPU/CPU 诊断请求。可用 `accuracy.tensor_alignment.atol`、`rtol` 覆盖 L0 的浮点容差。省略的项按采集张量的实际 dtype 取默认值。阶段自动执行同输入 CPU 模块对照，只有超限调用才进入 L1。客户回执记录各模块、API 判定及覆盖缺口。
 
 ### 三层精度对齐完整示例
 
-将[完整 JSON 示例](../assets/three-level-alignment.example.json)复制到 Skill 目录外作为 `task.json`。示例选择一张 NPU，普通精度测试取 C-Eval 的 `accountant` 子集前 10 题。第一遍任务质量复测则使用该子集的全量原题。示例声明 GPU 准确率为 `0.75`，省略 `max_drop`，本例没有发布者阈值，默认允许下降 `0.0075`。NPU 准确率达到 `0.7425` 即达标。实际使用时请替换模型、设备、GPU 实测成绩、生成条件和约定容差。
-
-若该子集未达标，第二遍按题比较 logits 和概率，缺 GPU 预测包时先交付选题清单。发现可比的首异常后，第三遍按示例中的 `"tensor_alignment": {}` 使用逐张量默认容差。也可单独覆盖 `atol` 或 `rtol`。CPU 参考用于解释已发现的偏差。
+[完整 JSON 示例](../assets/three-level-alignment.example.json)指定 C-Eval 的两个子集各最多 100 题，另测 GSM8K。C-Eval GPU 总分 0.80 允许下降 0.01。NPU 总分达到 0.79 即可通过这一项；会计分项和 GSM8K 总分各自判断。未声明 GPU 总分范围时在报告中注明。
 
 将 `MIGRATION_SKILL_ROOT` 设为完整 Skill 的安装目录，在存有 `task.json` 的包外目录执行以下静态检查。合法输入返回 `status=not_run`。
 
@@ -126,7 +71,7 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 
 ### prompt 补齐数据集字段
 
-仍使用 `prompt_fields["accuracy.datasets"]` 列表，不接受 `accuracy.datasets.0.limit` 等索引路径。JSON 与 prompt 都提供列表时，name 序列必须完全一致，包括数量和顺序；增加、删除、改名或重排集中报告选择冲突。每个 prompt 条目必须有 name，不修改的项只写 name，不能省掉该项。
+仍使用 `prompt_fields["accuracy.datasets"]` 列表，不接受 `accuracy.datasets.0.limit` 等索引路径。JSON 与 prompt 都提供列表时，name 序列必须完全一致，包括数量和顺序；增加、删除、改名或重排集中报告选择冲突。prompt 给出完整新清单时每项包含 name、evaluator。补充 JSON 已选条目时，名称唯一可只写 name；同名多工具须明确 evaluator。
 
 在对应条目内逐字段处理 path、subset_list、limit：一边缺失/null/整数 -1、另一边明确时采用明确值；双方明确且相同则接受，不同则报告含数据集名称和字段的冲突。prompt 未指定项不清空 JSON 的明确要求。subset_list 是一个完整字段，不拼接、求并集或重排；空列表及非法显式值仍拒绝。校验部分 prompt 条目时可以省略 JSON 已有的自定义数据集路径，但原始 JSON 本身缺少必需路径仍无效，不能靠 prompt 修补。
 
@@ -214,7 +159,7 @@ work-root/run-id/
 
 全部校验后原子重命名整个交付目录，独立 export-manifest.json 标记 ready 后才能 completed。已有同内容三文件可幂等复用；不同内容拒绝覆盖。写入失败不交付半套；若目录已发布但回执失败，不能宣告成功，续接导出重新核验并补成独立回执。
 
-`--resume` 绑定原 task.json、run-id 与原回执。通常要求输入文件摘要一致。可在原路径补填、移除或修改 `accuracy.tensor_alignment` 的容差，并更新 `context.task_source` 摘要。已交付三文件且已有单题 Token 报告时，可按[第三遍续接约定](../skills/vllm-precision-align/references/tensor.md#续接与报告)复用上游证据。重新执行 Token 比较时，遇到双端首差会现场复算 CPU。
+`--resume` 绑定原 task.json、run-id 与原回执。通常要求输入文件摘要一致。可在原路径补填、移除或修改 `accuracy.tensor_alignment` 的容差，并更新 `context.task_source` 摘要。已交付三文件且已有单题 Token 报告时，可复用已核验的上游报告并刷新诊断请求。同一题的首差证据可用于生成新的 NPU/CPU 诊断请求。
 
 进入常规准备时，已准备文件重新核对摘要，已执行配方冻结，环境继承原选择。每次有效正式准备仍调用安装脚本，安装前后核对实际 Python 与 EvalScope 版本绑定。迁移和评测原始引用均保留；有效评测通过公开 analyze 只读复核后复用。导出重试不部署、不重新评测；发布前仍重新核验完整来源。
 

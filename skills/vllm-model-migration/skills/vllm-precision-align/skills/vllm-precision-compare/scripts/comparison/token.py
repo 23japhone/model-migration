@@ -160,5 +160,6 @@ def run(req, request_ref):
                   status="completed", sample_id=sample.get("sample_id"), subset=(case or sample).get("subset"),
                   validity="not_evaluated" if incomplete else "valid",
                   evidence={"request": request_ref, **places}, evidence_kind=kinds)
-    report["cpu_check"] = verify_cpu(req, devices, report, limits)
+    if any(key in req for key in ("cpu_model", "cpu_model_error", "cpu")):
+        report["cpu_check"] = verify_cpu(req, devices, report, limits)
     return report

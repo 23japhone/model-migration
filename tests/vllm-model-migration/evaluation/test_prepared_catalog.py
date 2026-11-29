@@ -53,8 +53,8 @@ class PreparedCatalogTests(unittest.TestCase):
             root = Path(folder).resolve()
             reference = {'path': str(root / 'receipt.json'), 'sha256': 'a' * 64}
             prepared = {'asset': {'path': str(root)}}
-            task = {'model': {'model_name': 'model'}, 'accuracy': {'evaluator': 'evalscope'}}
-            job = {'id': 'dataset-0-0', 'dataset': {'name': 'ceval', 'path': '/source',
+            task = {'model': {'model_name': 'model'}}
+            job = {'id': 'dataset-0-0', 'dataset': {'name': 'ceval', 'evaluator': 'evalscope', 'path': '/source',
                    'subset_list': ['accountant'], 'limit': 15},
                    'subset': {'name': 'accountant', 'split': 'val', 'source_file': 'val/accountant_val.csv',
                               'max_prompt_tokens': 99999}, 'catalog': {'local_path': '/source'}}
@@ -64,6 +64,7 @@ class PreparedCatalogTests(unittest.TestCase):
             def operation(session, key, owner, request, work_root, **kwargs):
                 self.assertEqual(request['dataset_manifest'], reference)
                 self.assertEqual(request['dataset']['path'], '/source')
+                self.assertNotIn('evaluator', request['dataset'])
                 self.assertEqual(owner, 'verify-agent-plus')
                 self.assertEqual(kwargs['entry'], 'catalog.py')
                 return {'inputs': request, 'dataset_manifest': reference, 'local_path': str(root),
@@ -85,7 +86,7 @@ class PreparedCatalogTests(unittest.TestCase):
                                 'max_prompt_tokens': 99999}]}
         observations = {'datasets': {'ceval': catalog}}
         for backend in ('evalscope', 'aisbench'):
-            task = {'accuracy': {'datasets': [dataset], 'evaluator': backend}}
+            task = {'accuracy': {'datasets': [{**dataset, 'evaluator': backend}]}}
             with patch.object(assets, 'native_catalog', return_value={}):
                 job = assets.dataset_jobs(task, observations)[0]
             self.assertEqual(job['request'].get('layout', 'raw'), 'evalscope' if backend == 'evalscope' else 'raw')

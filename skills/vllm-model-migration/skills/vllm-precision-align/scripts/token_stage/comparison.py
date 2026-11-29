@@ -10,16 +10,14 @@ from .selection import case_key
 RESULTS = {'aligned', 'mismatch', 'early_stop', 'stop_reason_mismatch', 'input_mismatch', 'insufficient_evidence'}
 
 
-def compare_case(directory, entries, tolerances, cpu_inputs):
+def compare_case(directory, entries, tolerances):
     request = {'case': {k: entries['gpu'][k] for k in ('subset', 'sample_id')},
-               'token_alignment': tolerances, 'gpu': entries['gpu']['record'], 'npu': entries['npu']['record'],
-               **cpu_inputs}
+               'token_alignment': tolerances, 'gpu': entries['gpu']['record'], 'npu': entries['npu']['record']}
     path = directory / 'request.json'
     output = directory / 'comparison.json'
     write(path, request)
     cli = release_skill('vllm-precision-compare') / 'scripts/compare.py'
     args = [sys.executable, '-B', str(cli), '--action', 'token', '--request', str(path), '--output', str(output)]
-    # CPU 复算独享四小时的子进程预算，外层还须读取双端预测并交付最终回执。
     code, message = call(args, 15000, directory, 'compare')
     if code:
         raise ValueError('公开 Token 比较失败：' + safe(message[:400]))
@@ -43,7 +41,7 @@ def verify_case_identity(report, key, kinds):
             raise ValueError('预测包与记录的实际/模拟来源不符：' + side)
 
 
-def process_case(case, index, indexed, directory, request, cpu_inputs):
+def process_case(case, index, indexed, directory, request):
     key = case_key(case)
     entries = {device: indexed.get((device, key)) for device in ('gpu', 'npu')}
     row = {**case, 'result': 'insufficient_evidence', 'first_anomalous_token': None, 'validity': 'not_evaluated',
@@ -56,7 +54,7 @@ def process_case(case, index, indexed, directory, request, cpu_inputs):
     child = directory / f'case-{index}'
     child.mkdir()
     try:
-        report, source = compare_case(child, entries, request['token_alignment'], cpu_inputs)
+        report, source = compare_case(child, entries, request['token_alignment'])
         verify_case_identity(report, key, row['evidence_kind'])
         row.update({k: report[k] for k in ('result', 'reason', 'validity', 'first_anomalous_token', 'first_missing_token',
                                            'stop_after_tokens', 'covered_tokens', 'cpu_check') if k in report})

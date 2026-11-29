@@ -31,7 +31,8 @@ def failing_rows(report):
 
 
 def checked_failed_rows(report):
-    rows = [row for row in report['scores'] if row.get('precision_target') == 'fail']
+    rows = [row for row in report['scores'] if row.get('precision_target') == 'fail'
+            and row.get('comparability') == 'pass']
     dataset = report['baseline']['dataset']
     declared = report['next_action']
     expected = {(dataset, row['subset'], row['metric']) for row in rows}
@@ -58,13 +59,19 @@ def reported_pairs(row):
         key = case_key(item)
         if key in result or row['subset'] not in (None, key[0]):
             raise ValueError('首轮逐题记录重复或与分项不匹配')
-        result[key] = (item['gpu_score'], item['npu_score'])
+        result[key] = item
     return result
 
 
 def cases_for_score(native, row):
     pairs = reported_pairs(row)
-    cases = [key for key, scores in pairs.items() if degraded(*scores, row['direction'])]
+    cases = [key for key, item in pairs.items() if (
+        item['precision_target'] == 'fail' if 'precision_target' in item
+        else degraded(item['gpu_score'], item['npu_score'], row['direction']))]
+    if native.ordinary:
+        rosters = {name: set(native.roster(name)) for name, _ in cases}
+        if any(identifier not in rosters[name] for name, identifier in cases):
+            raise ValueError('退化题不在首轮普通评测的冻结名册内')
     if not cases and row['subset'] is not None:
         return [(row['subset'], identifier) for identifier in native.roster(row['subset'])], 'failed_subset_roster'
     return cases, 'regressed_sample'
@@ -78,7 +85,7 @@ def select_rows(rows, native, quality_ref, dataset):
         scope = {'metric': row['metric'], 'subset': row['subset']}
         try:
             cases, source = cases_for_score(native, row)
-        except (ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError) as error:
             pending.append({**scope, 'reason': str(error)})
             continue
         if not cases:

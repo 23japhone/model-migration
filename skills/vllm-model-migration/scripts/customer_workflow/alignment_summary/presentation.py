@@ -5,13 +5,13 @@ from .token import DIFFERENCES
 
 LABEL = {'not_requested': '本次未要求', 'not_triggered': '未触发', 'not_run': '尚未执行', 'pending': '任务执行中，待汇总',
          'aligned': '本次范围内已对齐', 'mismatch': '已发现差异', 'simulated': '模拟对照',
-         'insufficient_evidence': '证据不足'}
+         'insufficient_evidence': '证据不足', 'awaiting_collection': '等待 NPU/CPU 采集'}
 
 
 def bucket(row):
     if row['result'] in DIFFERENCES:
         return 'mismatch'
-    if row['result'] in ('aligned', 'input_mismatch'):
+    if row['result'] in ('aligned', 'input_mismatch', 'awaiting_collection'):
         return row['result']
     return 'insufficient_evidence'
 
@@ -39,6 +39,8 @@ def verdict(by_kind, incomplete):
 def direct_verdict(totals, incomplete):
     if totals['mismatch']:
         return 'mismatch'
+    if totals['awaiting_collection']:
+        return 'awaiting_collection'
     if incomplete:
         return 'insufficient_evidence'
     return 'aligned' if totals['aligned'] else 'not_triggered'
@@ -52,6 +54,9 @@ def case_gap(row, direct):
     unassessed = [f"{call['call']}.{slot}" for call in row.get('calls', []) for slot in call['unassessed']]
     if unassessed:
         return '尚无判定的槽位 ' + '、'.join(unassessed)
+    if row.get('module_report'):
+        from .npu_cpu import coverage_gap
+        return coverage_gap(row)
     if row.get('capture_status') == 'incomplete' or row.get('scope_uncovered'):
         return '部分计划槽位缺失或调用尚未配对'
     return None
@@ -68,6 +73,9 @@ def finding(row):
         return prefix + str(row.get('reason', '预测出现差异'))
     first = row.get('first_exceedance') or {}
     where = f"第 {row['position']} 个输出位置"
+    if row.get('module_report'):
+        names = '、'.join(dict.fromkeys(mod['module_path'] for mod in row['failed_modules']))
+        return f"{prefix}{where}，模块 {names} 超限，已确认超限 API {len(row['failed_apis'])} 项，CPU 或 acc_check 未覆盖的 API {len(row['uncovered_apis'])} 项"
     if first:
         return f"{prefix}{where}，调用 {first['call']} 的 {first['slot']} 首先超限"
     failures = [f"{c['call']}.{slot}" for c in row.get('calls', []) for slot in c['failed']]
@@ -86,7 +94,7 @@ def gap_text(gaps):
 
 def coverage_text(coverage):
     parts = [f"已定界 {coverage['known']} 题"]
-    labels = {'aligned': '对齐', 'mismatch': '差异', 'input_mismatch': '输入不可比', 'insufficient_evidence': '缺证'}
+    labels = {'aligned': '对齐', 'mismatch': '差异', 'input_mismatch': '输入不可比', 'insufficient_evidence': '缺证', 'awaiting_collection': '等待 NPU/CPU 采集'}
     for kind, tally in coverage['by_evidence_kind'].items():
         for outcome, count in tally.items():
             label = labels[outcome]
@@ -139,6 +147,10 @@ class Layer:
         coverage = {'expected': None if unknown else len(self.cases), 'known': len(self.cases),
                     'cases_with_gaps': len(gaps) - len(self.gaps), 'by_result': totals, 'by_evidence_kind': by_kind}
         result = inactive or (direct_verdict(totals, gaps) if direct else verdict(by_kind, bool(gaps)))
+        if (direct and result in ('aligned', 'mismatch') and any(row.get('module_report')
+                and row.get('evidence_kind') == 'synthetic' for row in self.cases)
+                and not by_kind.get('runtime', {}).get('mismatch')):
+            result = 'simulated'
         summary = diagnostic_text(self, result, coverage, gaps)
         return {'result': result, 'summary': summary, 'coverage': coverage, 'cases': self.cases,
                 'gaps': gaps, 'reports': self.reports}

@@ -28,5 +28,7 @@ def prepare_capture(verification, directory):
 
 def attach(session, task, verification):
     verification['npu']['allocation'] = session.value['steps']['allocation']['receipt']
-    if any(key in task.get('accuracy', {}) for key in ('token_alignment', 'tensor_alignment')):
+    accuracy = task.get('accuracy', {})
+    baselines = {row['dataset'] for row in accuracy.get('gpu_baselines', [])}
+    if any(row['evaluator'] == 'evalscope' and row['name'] in baselines for row in accuracy.get('datasets', [])):
         prepare_capture(verification, session.parent / 'token-worker-capture')

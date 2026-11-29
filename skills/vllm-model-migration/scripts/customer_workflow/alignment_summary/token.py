@@ -51,13 +51,20 @@ def scope_cases(manifest, source, layer, policy):
     entry = one_entry(manifest, 'token_alignment', source['report'])
     report = stage_report(manifest, entry, 'token')
     scope['token_report'] = entry['token_report']
+    if 'tolerance_sources' in report:
+        from ..token_alignment import resolve
+        effective, origins = resolve(policy)
+        if report['tolerance_sources']:
+            require((report['token_alignment'], report['tolerance_sources']) == (effective, origins),
+                    '二遍容差或来源与本次声明不符')
+            policy = effective
     selection = sources.bound(report['selection'])
     require((selection.get('format'), selection.get('quality_report'), selection.get('dataset')) ==
             ('token-case-selection-v1', source['report'], source['dataset']), '选题清单不属于本份质量报告')
     if entry.get('selection'):
         require(entry['selection'] == report['selection'], '选题清单引用不符')
     layer.reports.append({**scope, 'selection': report['selection'], 'scope_coverage': selection.get('scope_coverage', []),
-                          'uncovered': report.get('uncovered', [])})
+                          'uncovered': report.get('uncovered', []), **fields(report, ('token_alignment', 'tolerance_sources'))})
     selected = indexed(selection['cases'], layer, scope)
     compared = indexed(report['cases'], layer, scope)
     for pending in records(selection['pending_scopes']):

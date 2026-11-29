@@ -68,9 +68,10 @@ def locate(index, identity):
     return matches[0]
 
 
-def paired(identity, declaration, npu_index, kind):
+def paired(identity, declaration, npu_index, kind, gpu_value):
     matched_key, measured = locate(npu_index, identity)
-    gpu = sample_score(declaration.get("score"), kind)
+    value = declaration.get("score")
+    gpu = sample_score(gpu_value(value) if gpu_value else value, kind)
     npu = sample_score(measured.get("score"), kind)
     row = {"subset": matched_key[0], "sample_id": matched_key[1], "gpu_score": gpu, "npu_score": npu,
            "npu_minus_gpu": npu - gpu}
@@ -79,7 +80,7 @@ def paired(identity, declaration, npu_index, kind):
     return row
 
 
-def compare_samples(declared, npu):
+def compare_samples(declared, npu, *, gpu_value=None):
     parent = declared.get("subset")
     entries = sample_index(declared["sample_results"], parent)
     npu_index = lookup(npu.get("samples", []), parent)
@@ -89,7 +90,7 @@ def compare_samples(declared, npu):
         try:
             if len(group) != 1:
                 raise ValueError("客户逐题基线含重复记录")
-            rows.append(paired(identity, group[0], npu_index, npu["sample_kind"]))
+            rows.append(paired(identity, group[0], npu_index, npu["sample_kind"], gpu_value))
         except ValueError as error:
             unmatched.append({"subset": identity[0], "sample_id": identity[1], "reason": str(error)})
     matched = reject_collisions(rows, unmatched, parent)

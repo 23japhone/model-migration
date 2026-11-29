@@ -86,3 +86,30 @@ def collect_npu(request, selection, selection_ref, indexed, output, run_id, firs
         raise
     except (*DATA_ERRORS, RuntimeError) as error:
         return {'status': 'unavailable', 'selection': selection_ref, 'reason': safe(error)}
+
+
+def collect_measurements(request, selected, selection_ref, indexed, output, run_id, native, report):
+    refs = report.get('evidence', {})
+    if 'ordinary_sources' not in refs:
+        result = collect_npu(request, selected, selection_ref, indexed, output, run_id, native.npu.get('protocol'))
+        return [result] if result else []
+    from .native import ordinary_requests
+    try:
+        requests = ordinary_requests(refs)
+    except DATA_ERRORS as exc:
+        return [{'status': 'unavailable', 'reason': safe(exc)}]
+    results = []
+    for index, (subset, spec) in enumerate(requests.items()):
+        cases = [row for row in selected['cases'] if row['subset'] == subset]
+        if not cases or not any(indexed.get(('gpu', case_key(row))) for row in cases):
+            continue
+        directory = output / f'npu-{index}'
+        directory.mkdir()
+        selection = {**selected, 'cases': cases}
+        path = directory / 'frozen-selection.json'
+        write(path, selection)
+        result = collect_npu({**request, 'native_request': spec}, selection, ref(path), indexed,
+                             directory, run_id, spec['protocol'])
+        if result:
+            results.append({'subset': subset, **result})
+    return results

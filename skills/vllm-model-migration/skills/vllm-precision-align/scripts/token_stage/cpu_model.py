@@ -2,9 +2,8 @@
 import hashlib
 import json
 
-from alignment.evidence import bound, safe
+from alignment.evidence import bound
 from alignment.request import reference
-from .bundles import DATA_ERRORS
 
 
 def plain_server(overrides):
@@ -73,10 +72,3 @@ def model_binding(request, report, projection):
         raise ValueError('CPU 模型文件清单与首轮测量的模型身份不符')
     return {**{key: model[key] for key in ('root', 'files', 'weight_files')},
             'model_identity': identity, 'plain_greedy': plain_greedy(projection)}
-
-
-def optional_model(request, report, native):
-    try:
-        return {'cpu_model': model_binding(request, report, native.npu)}
-    except DATA_ERRORS as error:
-        return {'cpu_model_error': '不能由部署交接确定 CPU 复算模型：' + safe(error)}

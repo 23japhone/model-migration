@@ -10,7 +10,11 @@ def read_plan(path, digest, hardware='npu'):
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError('定向采集计划摘要已变化')
     plan = json.loads(raw)
-    validate(plan, hardware)
+    if hardware == 'npu' and isinstance(plan,dict) and plan.get('format') == 'npu-cpu-worker-plan-v1':
+        from ..diagnostic.plan import validate as validate_diagnostic
+        validate_diagnostic(plan)
+    else:
+        validate(plan, hardware)
     return raw, plan
 
 

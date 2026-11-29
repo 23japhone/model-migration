@@ -38,8 +38,8 @@ python3 /完整资源/skills/vllm-model-migration/skills/vllm-precision-align/sc
 
 客户流程可为 evaluation 提供 `blocked_reason` 保存未就绪项，并让其他独立项继续；也可提供 `result` 引用复用同一完整输入的有效原 run。复用前委托 verify-agent-plus 的公开 analyze 核验，再保留原 run 引用，不生成新测量。结果/来源变化阻塞该项；契约见 references/contract.md。
 
-客户声明 GPU 基线或总入口查到完整的公开基线时，使用阶段的 `--action quality`。先按冻结的测量条件复核候选，再按需运行 EvalScope。将有效的 NPU 原生分数、逐题评分与客户声明或经过核验的公开 GPU 分数交给 [vllm-precision-compare](skills/vllm-precision-compare/SKILL.md)。单题验收使用专用单题题库，分别记录首次测量的正式请求数和第二次复用所引用的原回执。字段与输出路径见[阶段契约](references/contract.md#任务质量对齐)。
+客户声明 GPU 基线后，阶段通过 `--action quality` 复核本次普通 EvalScope 回执，比较双方已有的总分、子集或逐题交集。零可比项时报告未评估，第一层新增正式推理请求数为零。[任务质量请求与报告](references/contract.md#任务质量对齐)
 
-任务质量报告出现可比较的未达标项时，可用 `--action token` 导出退化题或失败学科的候选清单，并比较双端同轮逐 Token 预测。按题目查看首个异常 Token、缺失证据、CPU 核验及第二遍评分是否复现原退化。[Token 阶段请求与回执](references/contract.md#token-预测对齐)
+任务质量报告含已确认未达标项时，客户流程自动调用 `--action token`。根据退化题或失败学科的名册，比较 GPU 与 NPU 的同题同前文预测，报告首差和证据缺口。[Token 请求与回执](references/contract.md#token-预测对齐)
 
-二遍选出首异常后使用 `--action tensor` 比较客户 GPU 证据和 NPU 诊断结果，按需重放单题。两端复用一份共同范围和当前异常位置。[三遍采集与衔接](references/tensor.md)
+同前文首差触发 `--action tensor` 的客户 NPU/CPU 诊断交接。阶段消费该请求，用 msProbe 采集模块并计算同输入 CPU 参考，只对超限调用采集 L1 并执行 acc_check。独立张量比较工具可处理已有的 GPU/NPU 采集包。[张量交接与独立比较](references/tensor.md)

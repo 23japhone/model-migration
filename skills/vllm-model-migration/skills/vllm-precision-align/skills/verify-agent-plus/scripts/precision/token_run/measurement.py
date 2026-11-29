@@ -100,6 +100,8 @@ def measure_case(folder, request, source, selected, task, index):
     end = {'operation': 'seal', 'source': source, 'trace_id': trace, 'http': pair}
     if 'tensor_plan' in selected:
         seal = invoke(folder, end, partial_tensor=True)
+        if selected.get('diagnostic_capture') is True:
+            return seal['receipt'], review
         from .tensor import sealed
         return sealed(seal, selected['tensor_plan']), review
     record = invoke(folder, end)['token_sample']

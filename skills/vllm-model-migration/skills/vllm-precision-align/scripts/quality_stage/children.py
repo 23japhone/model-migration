@@ -59,10 +59,12 @@ class Children:
             raise ValueError(detail[:800] or f'GPU 原生归档复核退出 {code}')
         return parse(stdout)
 
-    def compare(self, baseline, measured, gpu, basis='customer_provided'):
+    def compare(self, baseline, measured, gpu, basis='customer_provided', *, uncovered=None):
         path = self.attempt / 'compare.request.json'
-        request = {key: measured[key]['path'] for key in ('measurement', 'receipt', 'verification')}
+        request = {key: measured[key]['path'] for key in ('measurement', 'receipt', 'verification') if key in measured}
         request.update(baseline=baseline, source=measured['source'], baseline_source=basis)
+        if 'ordinary_sources' in measured:
+            request.update(ordinary_sources=measured['ordinary_sources'], uncovered=uncovered or [])
         if gpu:
             request['gpu_evidence'] = gpu['path']
         write(path, request)
@@ -74,7 +76,7 @@ class Children:
             raise ValueError('质量比较未交付报告，详见 compare.stderr.log')
         evidence = read(report)['evidence']
         for key in ('receipt', 'verification', 'measurement'):
-            if evidence.get(key) != measured[key]:
+            if evidence.get(key) != measured.get(key):
                 raise ValueError('比较报告的证据与经过阶段核验的测量不同：' + key)
         if gpu and evidence.get('gpu_evidence') not in (None, gpu):
             raise ValueError('GPU 发布文件在核验与出报告之间发生变化')

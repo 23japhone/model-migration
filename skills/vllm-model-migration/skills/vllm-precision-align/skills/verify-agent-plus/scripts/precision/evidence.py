@@ -78,7 +78,7 @@ def finish(manifest, status):
     manifest.update(status=status, finished_at=now())
     conclusions = manifest['conclusions']
     manifest['success'] = (status=='completed' and conclusions['evaluation_validity']=='pass'
-                           and (not manifest['inputs'].get('targets') or conclusions['precision_target']=='pass'))
+                           and (manifest['operation']=='npu-cpu-capture' or not manifest['inputs'].get('targets') or conclusions['precision_target']=='pass'))
     manifest['summary'] = ('精度测试完成；目标结论：'+conclusions['precision_target']
                            if status=='completed' else '精度测试未完成，详见诊断及保留证据')
     write(manifest['report_path'], manifest)

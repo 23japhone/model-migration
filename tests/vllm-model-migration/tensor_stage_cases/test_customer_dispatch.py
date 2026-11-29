@@ -54,22 +54,23 @@ class CustomerDispatch(CustomerEntryFixture):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
         self.raw = json.loads((SKILL / 'assets/three-level-alignment.example.json').read_text())
-        self.baseline = self.raw['accuracy']['gpu_baselines'][0]
+        self.raw['accuracy']['datasets'] = self.raw['accuracy']['datasets'][:1]
+        self.baseline = {'dataset': 'ceval', 'scores': [{'subset': 'accountant', 'metric': 'accuracy', 'gpu_score': 0.75}]}
+        self.raw['accuracy']['gpu_baselines'] = [self.baseline]
         self.quality = quality_fixture(self.root, self.baseline)
         self.gpu, self.npu = [token_bundle(self.root, self.quality, side) for side in ('gpu', 'npu')]
 
-    def measured(self, session, task, observed, supplied, root, candidate, index):
-        self.assertEqual(candidate['baseline'], self.baseline)
+    def measured(self, session, baseline, root, index):
+        self.assertEqual(baseline, self.baseline)
         session.step(f'quality-{index}', 'completed')
         return {'quality_report': self.quality}
 
     def test_one_sided_token_evidence_survives_resume_without_tensor(self):
-        del self.raw['accuracy']['tensor_alignment']
         first = self.invoke([self.npu])
         first_report = get(first['token_alignment'][0]['token_report'])
         self.assertEqual(first_report['cases'][0]['result'], 'insufficient_evidence')
         self.assertEqual(first['alignment_summary']['token_prediction']['result'], 'insufficient_evidence')
-        second = self.invoke([self.gpu], previous=first)
+        second = self.invoke([self.gpu], previous=first, tensor_only=True)
         token = get(second['token_alignment'][0]['stage'])
         self.assertCountEqual(token['inputs']['bundles'], [self.gpu, self.npu])
         self.assertEqual(token['inputs']['quality_report'], self.quality)
@@ -81,25 +82,37 @@ class CustomerDispatch(CustomerEntryFixture):
         self.assertEqual(tensor['inputs']['token_report'], token['token_report'])
 
     def test_tensor_empty_policy_dispatches_using_the_same_token_and_quality_reports(self):
-        receipt = self.invoke([self.gpu, self.npu, common_scope(self.root)])
+        self.raw['accuracy']['token_alignment'] = {'raw_logits': {'atol': 0}}
+        receipt = self.invoke([self.gpu, self.npu])
         token = get(receipt['token_alignment'][0]['stage'])
         tensor = get(receipt['tensor_alignment'][0]['stage'])
-        self.assertEqual(token['inputs']['token_alignment'], self.raw['accuracy']['token_alignment'])
+        self.assertEqual(token['inputs']['token_alignment'], {'raw_logits': {'atol': 0}, 'processed_scores': {'atol': 0.001}})
+        self.assertEqual(token['inputs']['tolerance_sources'], {'raw_logits':'customer', 'processed_scores':'default'})
         self.assertEqual(tensor['inputs']['tensor_alignment'], {})
         self.assertEqual(token['inputs']['quality_report'], self.quality)
         self.assertEqual(tensor['inputs']['quality_report'], self.quality)
         self.assertEqual(tensor['inputs']['token_report'], token['token_report'])
-        self.assertEqual(get(tensor['tensor_report'])['cases'][0]['result'], 'awaiting_gpu')
+        row = get(tensor['tensor_report'])['cases'][0]
+        self.assertEqual(row['result'], 'awaiting_collection', row)
+        request = get(row['diagnostic_request'])
+        self.assertEqual(request['format'], 'npu-cpu-diagnostic-request-v1')
+        self.assertEqual((request['position'], request['prompt_token_ids'], request['prefix_token_ids']), (2, [1, 0], [1, 0, 1]))
+        self.assertEqual(request['quality_report'], self.quality)
+        self.assertEqual(request['token_report'], token['token_report'])
+        self.assertEqual(request['predictions']['npu'], get(self.npu)['cases'][0]['record'])
         summary = receipt['alignment_summary']
         self.assertEqual(summary['token_prediction']['cases'][0]['first_anomalous_token'], 2)
-        self.assertEqual(summary['operator_tensor']['result'], 'insufficient_evidence')
-        self.assertIn('GPU 张量包', summary['operator_tensor']['summary'])
+        self.assertEqual(summary['operator_tensor']['result'], 'awaiting_collection')
+        self.assertEqual(summary['operator_tensor']['target_status'], 'not_evaluated')
+        self.assertIn('NPU/CPU', summary['operator_tensor']['summary'])
 
-    def test_rerunning_tokens_creates_a_fresh_comparison_even_with_tensor_policy(self):
+    def test_retrying_pending_capture_preserves_frozen_prediction_comparison(self):
         first = self.invoke([self.gpu, self.npu])
-        next_run = self.invoke([self.gpu, self.npu], previous=first)
-        old, fresh = [get(item['token_alignment'][0]['token_report']) for item in (first, next_run)]
-        self.assertNotEqual(old['cases'][0]['comparison'], fresh['cases'][0]['comparison'])
+        next_run = self.invoke([self.gpu, self.npu], previous=first, tensor_only=True)
+        self.assertEqual(first['token_alignment'], next_run['token_alignment'])
+        self.assertEqual(first['task_quality'], next_run['task_quality'])
+        self.assertEqual(first['tensor_alignment'][0]['diagnostic_requests'], next_run['tensor_alignment'][0]['diagnostic_requests'])
+        self.assertNotEqual(first['tensor_alignment'][0]['tensor_report'], next_run['tensor_alignment'][0]['tensor_report'])
 
     def test_default_tensor_dispatch_only_submits_scopes_with_a_paired_first_difference(self):
         from types import SimpleNamespace
@@ -117,11 +130,10 @@ class CustomerDispatch(CustomerEntryFixture):
         self.assertEqual(len(session.value['tensor_alignment']), len(rows))
 
     def test_current_prediction_bundles_can_replace_an_unreadable_old_comparison(self):
-        del self.raw['accuracy']['tensor_alignment']
         first = self.invoke([self.npu])
         old_report = first['token_alignment'][0]['token_report']
         Path(old_report['path']).write_text('{}')
-        second = self.invoke([self.gpu, self.npu], previous=first)
+        second = self.invoke([self.gpu, self.npu], previous=first, tensor_only=True)
         token = get(second['token_alignment'][0]['token_report'])
         self.assertEqual(token['cases'][0]['first_anomalous_token'], 2)
 
@@ -131,20 +143,19 @@ class CustomerDispatch(CustomerEntryFixture):
         Path(source['path']).write_text('{}')
         self.assertFalse(handoff_only({}, {'evidence': [source]}))
 
-    def test_tensor_enabled_by_prompt_accepts_damaged_handoff_as_a_local_diagnostic(self):
-        del self.raw['accuracy']['tensor_alignment']
-        prompt = {'accuracy.tensor_alignment': {}}
-        old = self.invoke([self.gpu, self.npu, common_scope(self.root)], prompt=prompt)
+    def test_only_tensor_threshold_changes_preserve_published_delivery_and_token_report(self):
+        old = self.invoke([self.gpu, self.npu])
         files = {name: put(self.root / (name + '.json'), {})
                  for name in ('benchmark_plan', 'accuracy_plan', 'deployment')}
         export = put(self.root / 'export.json', {'status': 'ready', 'deliverables': files})
         old.update(status='completed', deliverables=files, export_manifest=export['path'])
         old['steps']['delivery'] = {'status': 'completed', 'receipt': export}
         put(Path(old['evidence']['manifest']), old)
-        damaged = put(self.root / 'gpu-handoff.json', {'format': 'tensor-bundle-v1'})
-        put(Path(damaged['path']), {'format': 'tensor-bundle-v1', 'truncated': True})
-        resumed = self.invoke([damaged], previous=old, prompt=prompt, published=True)
+        self.raw['accuracy']['tensor_alignment'] = {'rtol': 0}
+        resumed = self.invoke([], previous=old, published=True)
         self.assertEqual(resumed['deliverables'], files)
         self.assertEqual(resumed['token_alignment'], old['token_alignment'])
-        issues = get(resumed['tensor_alignment'][0]['tensor_report'])['uncovered']
-        self.assertIn(damaged, [issue['source'] for issue in issues])
+        prior, latest = (r['tensor_alignment'][0]['diagnostic_requests'][0] for r in (old, resumed))
+        self.assertNotEqual(prior, latest)
+        self.assertEqual(get(latest)['tensor_tolerances']['floating_overrides'], {'rtol': 0})
+        self.assertEqual(get(prior)['tensor_tolerances']['floating_overrides'], {})

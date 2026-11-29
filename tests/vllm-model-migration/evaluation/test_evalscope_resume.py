@@ -58,7 +58,7 @@ class ResumeInstallationTests(unittest.TestCase):
         plan = self.plan(options)
         with patch.object(effects, 'operation', side_effect=self.operation) as operation, \
                 patch.object(probe.subprocess, 'run', return_value=self.observe()) as inspect:
-            result = effects.evaluator(self.session, self.task, self.root / 'runs', plan)
+            result = effects.evaluator(self.session, 'evalscope', self.root / 'runs', plan)
         return result, operation, inspect
 
     def first(self, **options):
@@ -84,7 +84,7 @@ class ResumeInstallationTests(unittest.TestCase):
         plan = self.plan({'venv': str(self.venv), 'version': '1.2.3', 'upgrade': True})
         with patch.object(effects, 'operation', side_effect=ValueError('pip failed')):
             with self.assertRaisesRegex(ValueError, 'pip failed'):
-                effects.evaluator(self.session, self.task, self.root, plan)
+                effects.evaluator(self.session, 'evalscope', self.root, plan)
         self.assertNotIn('evalscope_environment', self.session.value)
         resumed = Session(self.root / 'runs', self.source, self.task, 'resume', self.session.path)
         self.assertEqual(resumed.value['evalscope_install_selection'], self.session.value['evalscope_install_selection'])
@@ -99,14 +99,14 @@ class ResumeInstallationTests(unittest.TestCase):
         for options in ({'venv': str(self.root / 'other')}, {'version': '2.0.0'}, {'python': str(alternate)}):
             with self.subTest(options=options), patch.object(effects, 'operation') as operation:
                 with self.assertRaisesRegex(ValueError, '新 run-id'):
-                    effects.evaluator(self.session, self.task, self.root, self.plan(options))
+                    effects.evaluator(self.session, 'evalscope', self.root, self.plan(options))
                 operation.assert_not_called()
                 self.assertEqual(self.session.value['evalscope_environment'], binding)
 
     def test_first_failed_unpinned_requirement_cannot_change_on_resume(self):
         with patch.object(effects, 'operation', side_effect=ValueError('failed')):
             with self.assertRaises(ValueError):
-                effects.evaluator(self.session, self.task, self.root, self.plan({'venv': str(self.venv)}))
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan({'venv': str(self.venv)}))
         self.assertIsNotNone(self.plan({'version': '1.2.3'}).problem)
 
     def test_actual_drift_is_rejected_before_install_and_stays_invalidated(self):
@@ -115,7 +115,7 @@ class ResumeInstallationTests(unittest.TestCase):
         with patch.object(probe.subprocess, 'run', return_value=self.observe(version='2.0.0')), \
                 patch.object(effects, 'operation') as operation:
             with self.assertRaisesRegex(ValueError, '新 run-id'):
-                effects.evaluator(self.session, self.task, self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
         operation.assert_not_called()
         self.assertTrue(self.session.value['evalscope_environment']['invalidated'])
         with patch.object(effects, 'operation') as operation:
@@ -128,7 +128,7 @@ class ResumeInstallationTests(unittest.TestCase):
         (self.venv / 'bin/python').unlink()
         with patch.object(effects, 'operation') as operation:
             with self.assertRaisesRegex(ValueError, '新 run-id'):
-                effects.evaluator(self.session, self.task, self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
         operation.assert_not_called()
         self.assertTrue(self.session.value['evalscope_environment']['invalidated'])
 
@@ -143,7 +143,7 @@ class ResumeInstallationTests(unittest.TestCase):
                 with patch.object(probe.subprocess, 'run', side_effect=outcome if isinstance(outcome, Exception) else None,
                                   return_value=outcome) as inspect, patch.object(effects, 'operation') as operation:
                     with self.assertRaises((ValueError, OSError, RuntimeError)):
-                        effects.evaluator(self.session, self.task, self.root, self.plan())
+                        effects.evaluator(self.session, 'evalscope', self.root, self.plan())
                 self.assertEqual(inspect.call_args.kwargs['timeout'], 30)
                 operation.assert_not_called()
                 self.assertEqual(self.session.value['evalscope_environment'], binding)
@@ -155,7 +155,7 @@ class ResumeInstallationTests(unittest.TestCase):
         with patch.object(probe.subprocess, 'run', return_value=self.observe(prefix='/elsewhere')), \
                 patch.object(effects, 'operation') as operation:
             with self.assertRaisesRegex(ValueError, '新 run-id'):
-                effects.evaluator(self.session, self.task, self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
         operation.assert_not_called()
         self.assertTrue(self.session.value['evalscope_environment']['invalidated'])
 
@@ -166,7 +166,7 @@ class ResumeInstallationTests(unittest.TestCase):
                 patch.object(effects, 'operation', return_value={'python': str(self.venv / 'bin/python'),
                                                                'versions': {'evalscope': '2.0.0'}}) as operation:
             with self.assertRaisesRegex(ValueError, '新 run-id'):
-                effects.evaluator(self.session, self.task, self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
         operation.assert_called_once()
         self.assertTrue(self.session.value['evalscope_environment']['invalidated'])
 
@@ -210,7 +210,7 @@ class ResumeInstallationTests(unittest.TestCase):
         del self.session.value['steps']['environment']['request']
         with patch.object(effects, 'operation') as operation:
             with self.assertRaisesRegex(ValueError, '新 run-id'):
-                effects.evaluator(self.session, self.task, self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
         operation.assert_not_called()
 
     def test_no_context_resume_keeps_selection(self):
@@ -248,7 +248,7 @@ class ResumeInstallationTests(unittest.TestCase):
         with patch.object(probe.subprocess, 'run', side_effect=[self.observe(), self.observe(version='2.0.0')]), \
                 patch.object(effects, 'operation', side_effect=ValueError('installer rejected changed version')):
             with self.assertRaises(ValueError):
-                effects.evaluator(self.session, self.task, self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
         self.assertTrue(self.session.value['evalscope_environment'].get('invalidated'))
 
     def test_inherited_venv_symlink_redirection_is_actual_drift(self):
@@ -258,7 +258,7 @@ class ResumeInstallationTests(unittest.TestCase):
         self.venv.symlink_to(moved, target_is_directory=True)
         with patch.object(effects, 'operation') as operation:
             with self.assertRaises(ValueError):
-                effects.evaluator(self.session, self.task, self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
         operation.assert_not_called()
         self.assertTrue(self.session.value['evalscope_environment'].get('invalidated'))
 
@@ -279,7 +279,7 @@ class ResumeInstallationTests(unittest.TestCase):
         self.first()
         with patch.object(effects, 'operation') as operation:
             with self.assertRaisesRegex(ValueError, '新 run-id'):
-                effects.evaluator(self.session, self.task, self.root,
+                effects.evaluator(self.session, 'evalscope', self.root,
                                   self.plan({'python': str(self.root / 'missing-python')}))
         operation.assert_not_called()
         self.assertNotIn('invalidated', self.session.value['evalscope_environment'])
@@ -306,7 +306,7 @@ class ResumeInstallationTests(unittest.TestCase):
                 self.session.value['steps']['environment'] = row
                 with patch.object(effects, 'operation') as operation:
                     with self.assertRaisesRegex(ValueError, '新 run-id'):
-                        effects.evaluator(self.session, self.task, self.root, self.plan())
+                        effects.evaluator(self.session, 'evalscope', self.root, self.plan())
                 operation.assert_not_called()
 
 

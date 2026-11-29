@@ -1,0 +1,166 @@
+"""在指定前向按模块进入和返回采集，仅将失败调用内的 API 交给 msProbe 原生写盘。"""
+from collections import Counter
+from contextlib import ExitStack, contextmanager
+from functools import partial
+from threading import get_ident
+import os
+
+from ..alignment.gate import module_path, replace
+from .reference import hint, ordinary_forward, type_name
+from .snapshots import Snapshots, input_digest
+
+
+def autocast(torch):
+    try:
+        return any(torch.is_autocast_enabled(device) for device in ('cpu',torch._C._get_privateuse1_backend_name())
+                   if device != 'privateuseone')
+    except (AttributeError, TypeError, RuntimeError):
+        return True
+
+
+class ModuleGate:
+    def __init__(self, plan, folder, rank, model, *, coverage=None):
+        self.rank = rank
+        self.level = plan['level']
+        self.targets = {(t['module_path'],t['occurrence']):t for t in plan['targets'] if t['rank'] == rank}
+        self.names = {id(module):name for name,module in model.named_modules() if name}
+        self.coverage = coverage
+        self.eligible = (coverage.original_forward if coverage else
+                         {id(m) for m in model.modules() if ordinary_forward(m)})
+        self.counts = Counter()
+        self.pending = {}
+        self.api = {}
+        self.ordinal = 0
+        self.rows = []
+        self.errors = []
+        self.snap = Snapshots(folder)
+
+    @contextmanager
+    def intercept(self, collector):
+        with ExitStack() as stack:
+            if self.coverage:
+                self.coverage.start()
+                stack.callback(self.check_coverage)
+            replace(stack, collector, 'should_collect', lambda name,pid: pid == os.getpid() and name in self.api)
+            for side in ('input','output'):
+                method = f'forward_{side}_data_collect'
+                native = getattr(collector, method)
+                replace(stack, collector, method, partial(self.observe, side, native, collector.module_processor))
+            yield
+        if self.api:
+            self.errors.append({'rank':self.rank,'reason':'API 缺少对应的返回回调','apis':sorted(self.api)})
+        for row in self.pending.values():
+            self.errors.append({**self.identity(row), 'reason':'模块回调未返回'})
+        observed = {(r['module_path'],r['occurrence']) for r in self.rows}
+        for key, target in self.targets.items():
+            if key not in observed:
+                self.errors.append({**target, 'reason':'目标模块调用未取得完整、输入相同的进出回调'})
+
+    def check_coverage(self):
+        actual = self.coverage.finish()['modules']
+        seen = Counter(actual['begin'])
+        completed = Counter(actual['end'])
+        for name in sorted(seen.keys() | self.counts.keys()):
+            if self.counts[name] != seen[name] or completed[name] != seen[name]:
+                self.errors.append({'rank':self.rank,'module_path':name,'reason':'实际 forward 与 msProbe 回调数量不同'})
+
+    @staticmethod
+    def identity(row):
+        return {k:row[k] for k in ('module_path','rank','occurrence','ordinal')}
+
+    def observe(self, side, native, processor, name, module, pid, module_input_output):
+        if pid != os.getpid():
+            return
+        path = module_path(name)
+        if path is None:
+            return self.observe_api(side, native, processor, name, module, pid, module_input_output)
+        if self.names.get(id(module)) != path:
+            self.errors.append({'rank':self.rank,'module_path':path,'reason':'msProbe 模块路径与执行的模型对象不符'})
+            return
+        if side == 'input':
+            self.begin(name, path, module, module_input_output)
+        else:
+            self.end(name, module_input_output)
+            if self.level == 'L1':
+                try:
+                    native(name, module, pid, module_input_output)
+                except (AttributeError, OSError, ValueError, RuntimeError, TypeError) as error:
+                    self.errors.append({'rank':self.rank,'module_path':path,'reason':str(error)})
+
+    def begin(self, name, path, module, io):
+        index = self.counts[path]
+        self.counts[path] += 1
+        self.ordinal += 1
+        target = self.targets.get((path,index))
+        persist = self.level == 'L0'
+        if not persist and target is None:
+            return
+        row = {'module_path':path,'occurrence':index,'rank':self.rank,'ordinal':self.ordinal,
+               'native_name':name,'module_type':type_name(module)}
+        try:
+            args = self.snap.tree(io.args, persist)
+            kwargs = self.snap.tree(io.kwargs or {}, persist)
+            row['input_sha256'] = input_digest(args, kwargs)
+            if target and row['input_sha256'] != target['input_sha256']:
+                raise ValueError('L1 模块实际输入未复现 L0 失败调用')
+            if persist:
+                row.update(args=args, kwargs=kwargs, **self.module_state(module))
+            else:
+                row['api_names'] = []
+            self.pending[name] = row
+        except (AttributeError, ValueError, RuntimeError, TypeError, OSError) as error:
+            self.errors.append({**self.identity(row), 'reason':str(error)})
+
+    def module_state(self, module):
+        import torch
+        def values(named):
+            recursive = reference['kind'] == 'torch.nn.Sequential'
+            return {key:self.snap.tensor(val, True) for key,val in named(recurse=recursive, remove_duplicate=False)}
+        try:
+            reference = {'kind':'unresolved'} if autocast(torch) else hint(module, self.eligible)
+        except AttributeError:
+            reference = {'kind':'unresolved'}
+        return {'parameters':values(module.named_parameters), 'buffers':values(module.named_buffers),
+                'training':module.training,'reference_hint':reference}
+
+    def end(self, name, io):
+        row = self.pending.pop(name, None)
+        if row is None:
+            return
+        try:
+            if self.level == 'L0':
+                row['output'] = self.snap.output(io.output)
+            self.rows.append(row)
+        except (ValueError, RuntimeError, TypeError, OSError) as error:
+            self.errors.append({**self.identity(row),'reason':str(error)})
+
+    def selected_ancestors(self, processor):
+        node = processor.api_parent_node.get(get_ident())
+        seen, selected = set(), []
+        while node and node not in seen:
+            if node in self.pending:
+                selected.append(self.pending[node])
+            seen.add(node)
+            node = getattr(processor,'module_node',{}).get(node)
+        return selected
+
+    def observe_api(self, side, native, processor, name, module, pid, io):
+        if self.level != 'L1':
+            return
+        if side == 'input':
+            if not self.pending:
+                return
+            owners = self.selected_ancestors(processor)
+            if not owners:
+                return
+            self.api[name] = True
+            for row in owners:
+                row['api_names'].append(name)
+        if name in self.api:
+            try:
+                native(name, module, pid, io)
+            except (AttributeError, OSError, ValueError, RuntimeError, TypeError) as error:
+                self.errors.append({'rank':self.rank,'api':name,'reason':str(error)})
+            finally:
+                if side == 'output':
+                    self.api.pop(name, None)

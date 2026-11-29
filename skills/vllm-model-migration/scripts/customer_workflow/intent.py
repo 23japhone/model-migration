@@ -1,4 +1,5 @@
 """Agent 对客户意图的结构化结论；脚本不做关键词式自然语言分类。"""
+from collections import Counter
 import copy
 
 from coordination.request import fields
@@ -37,25 +38,40 @@ def parameters(interpreted):
     return validate_task(value)
 
 
+def merge_dataset_options(row, selected, index):
+    differences = []
+    for key in ('path', 'subset_list', 'limit'):
+        requested = selected.get(key)
+        if unspecified(requested):
+            continue
+        current = row.get(key)
+        if unspecified(current):
+            row[key] = copy.deepcopy(requested)
+        elif type(current) is not type(requested) or current != requested:
+            differences.append(f"accuracy.datasets[{index}].{key} ({row['name']})")
+    return differences
+
+
 def dataset_values(actual, expected):
     """名称序列固定后补齐叶子；子集列表本身不合并、不重排。"""
     if unspecified(expected):
         return copy.deepcopy(actual), []
     if unspecified(actual):
         return copy.deepcopy(expected), []
-    if [row['name'] for row in actual] != [row['name'] for row in expected]:
+    names = [row['name'] for row in actual]
+    if names != [row['name'] for row in expected]:
         return copy.deepcopy(actual), ['accuracy.datasets (数据集名称、数量或顺序)']
+    counts = Counter(names)
     rows, differences = copy.deepcopy(actual), []
     for index, (row, selected) in enumerate(zip(rows, expected)):
-        for key in ('path', 'subset_list', 'limit'):
-            requested = selected.get(key)
-            if unspecified(requested):
-                continue
-            current = row.get(key)
-            if unspecified(current):
-                row[key] = copy.deepcopy(requested)
-            elif type(current) is not type(requested) or current != requested:
-                differences.append(f"accuracy.datasets[{index}].{key} ({row['name']})")
+        backend = selected.get('evaluator')
+        if unspecified(backend) and counts[row['name']] > 1:
+            differences.append(f"accuracy.datasets[{index}].evaluator ({row['name']} 同名多工具)")
+            continue
+        if not unspecified(backend) and backend.lower() != row['evaluator'].lower():
+            differences.append(f"accuracy.datasets[{index}].evaluator ({row['name']})")
+            continue
+        differences.extend(merge_dataset_options(row, selected, index))
     return rows, differences
 
 

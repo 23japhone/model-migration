@@ -19,8 +19,8 @@ class DefaultContractTests(unittest.TestCase):
         expected = normalize(empty)
         self.assertEqual(expected['model']['model_name'], -1)
         self.assertEqual(expected['environment']['available_npu_devices'], -1)
-        self.assertEqual(expected['accuracy'], {'evaluator': 'evalscope', 'datasets': [
-            {'name': name, 'path': '/data/' + name, 'subset_list': -1, 'limit': None}
+        self.assertEqual(expected['accuracy'], {'datasets': [
+            {'name': name, 'evaluator': 'evalscope', 'path': '/data/' + name, 'subset_list': -1, 'limit': None}
             for name in ('ceval', 'gsm8k')]})
         from customer_workflow.contract import FIELDS
         for marker in (None, -1):
@@ -48,11 +48,11 @@ class DefaultContractTests(unittest.TestCase):
     def test_explicit_dataset_selection_and_leaf_defaults(self):
         from customer_workflow.contract import normalize
         raw = customer()
-        raw['accuracy']['datasets'] = [{'name': 'gsm8k'}]
+        raw['accuracy']['datasets'] = [{'name': 'gsm8k', 'evaluator': 'evalscope'}]
         row = normalize(raw)['accuracy']['datasets']
-        self.assertEqual(row, [{'name': 'gsm8k', 'path': '/data/gsm8k', 'subset_list': -1, 'limit': None}])
+        self.assertEqual(row, [{'name': 'gsm8k', 'evaluator': 'evalscope', 'path': '/data/gsm8k', 'subset_list': -1, 'limit': None}])
         for marker in (None, -1):
-            raw['accuracy']['datasets'] = [{'name': 'gsm8k', 'path': marker, 'subset_list': marker, 'limit': marker}]
+            raw['accuracy']['datasets'] = [{'name': 'gsm8k', 'evaluator': 'evalscope', 'path': marker, 'subset_list': marker, 'limit': marker}]
             self.assertEqual(normalize(raw)['accuracy']['datasets'], row)
         for bad in ([{}], [{'name': None}], [{'name': -1}], [{'name': 'custom'}], []):
             raw['accuracy']['datasets'] = bad
@@ -64,7 +64,7 @@ class DefaultContractTests(unittest.TestCase):
         for group, keys in FIELDS.items():
             for key in keys:
                 invalid_list = [{}] if key == 'gpu_baselines' else []
-                invalid_object = {'unknown': 0} if key == 'tensor_alignment' else {}
+                invalid_object = {'unknown': 0} if key in ('token_alignment', 'tensor_alignment') else {}
                 for bad in ('', '  ', '-1', -1.0, True, False, invalid_list, invalid_object):
                     raw = customer()
                     raw[group][key] = bad
@@ -125,14 +125,16 @@ class DefaultContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             source = root / 'task.json'
-            source.write_text(json.dumps(customer()))
+            raw = customer()
+            del raw['accuracy']['datasets']
+            source.write_text(json.dumps(raw))
             path = root / 'context.json'
             path.write_text(json.dumps({'schema_version': '1.0', 'task_source': ref(source),
                 'intent': {'deployment': True, 'accuracy': True, 'performance': False, 'conflicts': []},
-                'observations': {}, 'evidence': [], 'prompt_fields': {'accuracy.evaluator': 'aisbench'}}))
+                'observations': {}, 'evidence': [], 'prompt_fields': {'accuracy.datasets': [{'name': 'ceval', 'evaluator': 'aisbench'}]}}))
             args = SimpleNamespace(context=path, work_root=Path('/data'), run_id='r', resume=None)
             with patch('customer_workflow.state.Session') as session:
-                context.start(args, source, customer(), root / 'runs')
+                context.start(args, source, raw, root / 'runs')
             session.assert_called_once()
 
     def test_prompt_asset_boundary_checked_before_manifest_creation(self):
@@ -142,16 +144,18 @@ class DefaultContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             source = root / 'task.json'
-            source.write_text(json.dumps(customer()))
+            raw = customer()
+            del raw['accuracy']['datasets']
+            source.write_text(json.dumps(raw))
             path = root / 'context.json'
             parent = root / 'weights/run'
             path.write_text(json.dumps({'schema_version': '1.0', 'task_source': ref(source),
                 'intent': {'deployment': True, 'accuracy': True, 'performance': False, 'conflicts': []},
                 'observations': {}, 'evidence': [], 'prompt_fields': {
-                    'accuracy.evaluator': 'aisbench', 'model.path': str(root / 'weights')}}))
+                    'accuracy.datasets': [{'name': 'ceval', 'evaluator': 'aisbench'}], 'model.path': str(root / 'weights')}}))
             args = SimpleNamespace(context=path, work_root=root / 'weights', run_id='r', resume=None)
             with self.assertRaises(ValueError):
-                context.start(args, source, customer(), parent)
+                context.start(args, source, raw, parent)
             self.assertFalse(parent.exists())
 
     def test_resume_uses_frozen_effective_backend(self):
@@ -164,12 +168,12 @@ class DefaultContractTests(unittest.TestCase):
             raw = normalize(customer())
             first = Session(root / 'runs', source, raw, 'r')
             effective = copy.deepcopy(raw)
-            effective['accuracy']['evaluator'] = 'aisbench'
+            effective['accuracy']['datasets'][0]['evaluator'] = 'aisbench'
             first.value['declared_inputs'] = effective
             receipt = first.artifact('environment-result', {'result': {'versions': {'ais-bench-benchmark': '1.0.0'}}})
             first.step('environment', 'completed', receipt=receipt)
             again = Session(root / 'runs', source, raw, 'r', first.path)
-            self.assertEqual(again.previous['declared_inputs']['accuracy']['evaluator'], 'aisbench')
+            self.assertEqual(again.previous['declared_inputs']['accuracy']['datasets'][0]['evaluator'], 'aisbench')
 
     def test_replaced_default_dataset_path_does_not_guard_unused_location(self):
         from coordination.runtime.sources import ref
@@ -184,8 +188,7 @@ class DefaultContractTests(unittest.TestCase):
             path = root / 'context.json'
             path.write_text(json.dumps({'schema_version': '1.0', 'task_source': ref(source),
                 'intent': {'deployment': True, 'accuracy': True, 'performance': False, 'conflicts': []},
-                'observations': {}, 'evidence': [], 'prompt_fields': {'accuracy.evaluator': 'aisbench',
-                    'accuracy.datasets': [{'name': 'ceval', 'path': str(root / 'actual-data')}]}}))
+                'observations': {}, 'evidence': [], 'prompt_fields': {'accuracy.datasets': [{'name': 'ceval', 'evaluator': 'aisbench', 'path': str(root / 'actual-data')}]}}))
             args = SimpleNamespace(context=path, work_root=Path('/data/ceval/runs'), run_id='r', resume=None)
             # 只验证路径判定；绝不向真实 /data 写入台账。
             with patch('pathlib.Path.mkdir'), patch('customer_workflow.state.Session.save'):

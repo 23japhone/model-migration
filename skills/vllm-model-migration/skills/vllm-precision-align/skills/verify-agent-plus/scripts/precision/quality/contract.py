@@ -83,6 +83,9 @@ def run_request(value):
 def validate(value, action):
     if action == 'quality-run':
         return run_request(value)
+    if 'ordinary_sources' in value:
+        from . import ordinary
+        return ordinary.validate(value)
     contract.object_fields(value, ('source',), ('schema_version', 'expected'))
     if value.get('schema_version', '1.0') != '1.0':
         raise ValueError('不支持的质量分析版本')

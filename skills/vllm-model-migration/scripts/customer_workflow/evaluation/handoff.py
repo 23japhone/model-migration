@@ -4,7 +4,7 @@ from pathlib import Path
 from coordination.request import fields, reference
 from coordination.runtime import sources
 from ..contract import normalize
-from . import history
+from . import history, routing
 
 
 def request(value):
@@ -53,7 +53,7 @@ def customer_identity(manifest, run_id):
     if normalize(sources.bound(manifest['task_source'])) != manifest.get('inputs'):
         raise ValueError('客户输入快照与原始 task 不一致')
     effective = manifest.get('effective_inputs', manifest.get('declared_inputs', manifest['inputs']))
-    if effective['accuracy']['evaluator'] != 'evalscope':
+    if not routing.delivery_supported(effective):
         raise ValueError('最终评测后端不是 EvalScope，不能交接此环境')
 
 

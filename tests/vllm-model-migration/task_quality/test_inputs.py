@@ -11,8 +11,8 @@ from customer_workflow.contract import normalize
 
 def raw():
     return {'model': {}, 'environment': {}, 'accuracy': {'gpu_baselines': [
-        {'evaluator': 'evalscope', 'dataset': 'ceval', 'scores': [
-            {'metric': 'accuracy', 'gpu_score': 0, 'target': {'max_drop': 0}}]}]}}
+        {'dataset': 'ceval', 'scores': [
+            {'metric': 'accuracy', 'gpu_score': 0, 'max_drop': 0}]}]}}
 
 
 class QualityContractTests(unittest.TestCase):
@@ -27,20 +27,30 @@ class QualityContractTests(unittest.TestCase):
     def test_optional_fields_and_zero_values(self):
         original = raw()
         baseline = normalize(original)['accuracy']['gpu_baselines'][0]
-        self.assertEqual(baseline['scores'][0]['target'], {'max_drop': 0})
+        self.assertEqual(baseline['scores'][0]['max_drop'], 0)
         self.assertEqual(baseline['scores'][0]['gpu_score'], 0)
-        for key in ('subset_list', 'evaluator_version'):
+        for key in ('subset_list',):
             for missing in (None, -1):
                 task = copy.deepcopy(original)
                 task['accuracy']['gpu_baselines'][0][key] = missing
                 self.assertEqual(normalize(task)['accuracy']['gpu_baselines'][0], baseline)
         self.assertEqual(original, raw())
 
+    def test_sample_only_scores_and_missing_measurements(self):
+        task = raw()
+        row = task['accuracy']['gpu_baselines'][0]['scores'][0]
+        del row['gpu_score']
+        row['sample_results'] = [{'sample_id': 'original', 'score': False}]
+        self.assertEqual(normalize(task)['accuracy']['gpu_baselines'][0]['scores'], [row])
+        row['sample_results'] = []
+        with self.assertRaises(ValueError):
+            normalize(task)
+
     def test_invalid_inputs(self):
         bad = [{'evaluator_version': 'latest'}, {'subset_list': []}, {'prompt_config': {'enable_thinking': 1}},
                {'generation_config': {'max_tokens': True}}, {'scores': []},
                {'scores': [{'metric': 'accuracy', 'gpu_score': True}]},
-               {'scores': [{'metric': 'accuracy', 'gpu_score': 1, 'target': {'max_drop': -0.1}}]},
+               {'scores': [{'metric': 'accuracy', 'gpu_score': 1, 'max_drop': -0.1}]},
                {'scores': [{'metric': 'accuracy', 'gpu_score': 1, 'target': {'relative': 1}}]},
                {'scores': [{'metric': 'accuracy', 'gpu_score': 1, 'sample_results': True}]}]
         for update in bad:
