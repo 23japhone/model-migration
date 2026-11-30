@@ -54,7 +54,9 @@ def arguments(argv):
     parser.add_argument('--work-root', type=Path, required=True, help='包外证据根；计划不会创建目录')
     parser.add_argument('--run-id', required=True, help='本次运行标识')
     parser.add_argument('--action', choices=('run', 'analyze'), default='run', help='计划描述的操作')
-    parser.add_argument('--plan', action='store_true', help='只读取顶层请求，输出路由和缺口')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--check-context', action='store_true', help='只读检查客户任务及已提供的 Agent 观察')
+    modes.add_argument('--plan', action='store_true', help='只读取顶层请求，输出路由和缺口')
     return parser.parse_args(argv)
 
 
@@ -63,7 +65,7 @@ def main(argv=None):
     if args.task is not None:
         from customer_workflow.cli import main as customer_main
         return customer_main(args)
-    if args.context is not None or args.resume is not None:
+    if args.context is not None or args.resume is not None or args.check_context:
         print('--context/--resume 仅用于客户 --task。', file=sys.stderr)
         return 2
     try:

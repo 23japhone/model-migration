@@ -95,7 +95,7 @@ def material(record, base):
     return sanitized(record), safe_text(raw.decode('utf-8-sig'))
 
 
-def review_versions(request, base, attempt):
+def review_versions(request, base, attempt, local_image=None):
     records, errors = [], []
     for index, record in enumerate(request['version_review']):
         try:
@@ -107,11 +107,11 @@ def review_versions(request, base, attempt):
         # 必需证据写入失败向上报告，不能当作资料待复核而掩盖。
         write_json(frozen, {'record': checked, 'content': content})
         records.append({**checked, 'snapshot': str(frozen)})
-    conclusion, reason = version_conclusion(request, records, errors)
+    conclusion, reason = version_conclusion(request, records, errors, local_image)
     return conclusion, records, reason
 
 
-def version_conclusion(request, records, errors):
+def version_conclusion(request, records, errors, local_image=None):
     required = request['purpose'] != 'assets' or request['tasks'].get('image', {}).get('required', False)
     topics = {r['topic'] for r in records}
     if any(r['conclusion'] == 'fail' for r in records):
@@ -119,6 +119,9 @@ def version_conclusion(request, records, errors):
     if errors:
         return 'review_required', '；'.join(errors)
     if required and ('target' not in request or topics != {'version_pair', 'hardware', 'software_stack'}):
+        from migration_contracts.local_image import missing_materials
+        if missing_materials(request, records, local_image):
+            return 'not_evaluated', '固定本地镜像缺少完整官方配套资料，兼容性待运行验证'
         return 'review_required', '缺少 target 或版本搭配、硬件、软件栈的必需复核记录'
     if records and 'target' not in request:
         return 'review_required', '资料复核必须关联明确的 target'

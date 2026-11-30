@@ -31,7 +31,7 @@
 
 原始 inputs 保持调用者内容，实际探测到的工具、版本和选择来源写入 detailed_report.conditions 的 evaluator_backend/evaluator_version/evaluator_resolution。尝试目录的 evaluator-version.json 记录策略、实际版本、时间、查询地址和索引摘要；latest 查询原文保存为 evaluator-index.json，成功探测时两者纳入配置文件摘要。选择来源及最新查询时间不参与可比性；实际工具版本、源码和依赖仍必须一致。来源的版本字段必须是实际版本，并与已保存的工具依赖条目一致；不能把 latest 写成历史实际版本。历史 AISBench 条件只在内存中补充可推导的工具身份，不改写来源文件，不联网核验当前 latest。`--plan` 不加载环境、执行配置或查询版本。
 
-客户 --task 的环境准备由准备公开入口每次调用原版安装脚本完成，见[安装契约](../../../../../references/evalscope-installation.md)。validator 使用安装回执的实际 Python 和明确版本，不另查 latest；安装 perf 帮助检查不代替实际 TaskConfig、数据适配器、tokenizer、服务与原生结果核验。旧 --request 和历史 analyze 语义不变。
+客户 --task 的环境准备首次由准备公开入口调用原版安装脚本，成功续接时只读核验环境，见[安装契约](../../../../../references/evalscope-installation.md)。validator 使用安装回执的实际 Python 和明确版本，不另查 latest；安装 perf 帮助检查不代替实际 TaskConfig、数据适配器、tokenizer、服务与原生结果核验。旧 --request 和历史 analyze 语义不变。
 
 EvalScope 要求 Native/openai_api、明确 model/model_id/api_url、dataset_args 的 subset_list/eval_split（local_path 可省略并从回执绑定）、可选 limit（正整数上限；省略或 null 为全量）、judge.strategy=rule、model_args.max_retries=0，以及 generation_config 中显式 stream=false、n=1、retries=1、正整数 max_tokens。配置校验不静默改动生成参数；拒绝未知 TaskConfig/dataset_args 字段，以及原生 OpenAI 接口不生效的 generation_config 字段。示例中的参数由实际任务确认。SDK 由指定解释器的隔离模式加载，不使用调用方 PYTHONPATH 或用户 site-packages。新测量禁止 use_cache、rerun_review、重复生成和 ignore_errors；本轮不支持 AgentLoop、sandbox、LLM judge、多模态或自定义推理主流程。
 

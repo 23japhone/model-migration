@@ -1,9 +1,12 @@
 """部署、模型和数据身份绑定；不承担服务启动或下载。"""
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 from .evidence import bound, sha256
+sys.path.insert(0, str(Path(__file__).resolve().parents[6] / 'scripts'))
+from task_assets import sha256 as asset_digest
 
 VERIFY_REQUIRED = {'inputs','runtime','registration','workers','functional_protocol','semantic','lifecycle'}
 
@@ -44,13 +47,13 @@ def checked_file(root, relative, expected):
     path=Path(root)/relative
     if Path(relative).is_absolute() or '..' in Path(relative).parts or path.resolve()!=path or not path.is_relative_to(root):
         raise ValueError('资产路径越界或经过符号链接')
-    if sha256(path)!=expected:raise ValueError('实际资产内容与交接不一致：'+relative)
+    if asset_digest(path)!=expected:raise ValueError('实际资产内容与交接不一致：'+relative)
 
 
 def checked_model_file(root, relative, expected):
     from model_cache import checked
-    path = checked(root, relative)
-    if sha256(path) != expected:
+    checked(root, relative)
+    if asset_digest(Path(root) / relative) != expected:
         raise ValueError('实际模型内容与交接不一致：' + relative)
 
 

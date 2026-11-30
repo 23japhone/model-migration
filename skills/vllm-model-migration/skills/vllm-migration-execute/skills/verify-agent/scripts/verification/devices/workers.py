@@ -1,6 +1,6 @@
 """全设备进程筛选和启动环境取证；不能只检查选中卡。"""
 from pathlib import Path
-import hashlib
+from task_assets import sha256
 
 from device_contract import SELECTORS, require
 
@@ -13,11 +13,7 @@ def verify_library(pid, expected):
             paths.add(parts[5])
     require(paths == {expected['path']}, '实际 worker 加载的 CANN 库路径与映射探针不同')
     path = Path('/proc', str(pid), 'root') / expected['path'].lstrip('/')
-    digest = hashlib.sha256()
-    with path.open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(block)
-    require(digest.hexdigest() == expected['sha256'], '实际 worker CANN 库内容变化')
+    require(sha256(path) == expected['sha256'], '实际 worker CANN 库内容变化')
 
 
 def select_workers(observed, devices, same_owner, *, shared=False):

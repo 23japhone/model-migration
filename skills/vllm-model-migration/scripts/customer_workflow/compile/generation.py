@@ -2,6 +2,7 @@
 import copy
 from pathlib import Path
 
+from task_assets import sha256
 from coordination.runtime import sources
 from model_cache import checked
 
@@ -10,10 +11,14 @@ QUESTION = '请计算 17 + 25，并简短回答。'
 EXPECTED_ANSWERS = ('42', '42。', '四十二', '四十二。', '17 + 25 = 42', '17+25=42')
 
 
+TEMPLATE_OPTIONS = {'tokenizer', 'tokenizer_revision', 'tokenizer_mode', 'chat_template', 'chat_template_content_format',
+                 'default_chat_template_kwargs', 'hf_overrides', 'trust_remote_code'}
+
+
 def model_files(asset):
     root = Path(asset['path'])
     weights = set(asset['weights']['files'])
-    actual = {p.relative_to(root).as_posix(): sources.ref(checked(root, p.relative_to(root)))['sha256']
+    actual = {p.relative_to(root).as_posix(): sha256(checked(root, p.relative_to(root)))
               for p in root.rglob('*') if p.is_file() and p.relative_to(root).as_posix() not in weights}
     expected = {row['path']: row['sha256'] for row in asset['files'] if row['path'] not in weights}
     if any(actual.get(name) != digest for name, digest in expected.items()):
@@ -22,9 +27,7 @@ def model_files(asset):
 
 
 def observation_request(task, asset, recipe):
-    overrides = {'tokenizer', 'tokenizer_revision', 'tokenizer_mode', 'chat_template', 'chat_template_content_format',
-                 'default_chat_template_kwargs', 'hf_overrides', 'trust_remote_code'}
-    if overrides & recipe.get('server_options', {}).keys():
+    if TEMPLATE_OPTIONS.intersection(key.replace('-', '_') for key in recipe.get('server_options', {})):
         raise ValueError('功能输入观察需绑定服务实际 tokenizer/模板；当前只支持模型原生模板，不能忽略启动覆盖参数')
     weights = set(asset['weights']['files'])
     files = model_files(asset)
@@ -39,7 +42,7 @@ def bind(observed, request, recipe):
     if names - set(request['weight_files']) != set(request['files']):
         raise ValueError('功能输入观察的模型/tokenizer 文件集合已变化')
     for name, digest in request['files'].items():
-        if sources.ref(checked(Path(request['model_path']), name))['sha256'] != digest:
+        if sha256(checked(Path(request['model_path']), name)) != digest:
             raise ValueError('功能输入观察的模型/tokenizer 文件已变化')
     kwargs = observed.get('chat_template_kwargs')
     if kwargs not in ({}, {'enable_thinking': False}):

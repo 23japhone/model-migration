@@ -3,7 +3,9 @@ import hashlib
 import importlib.metadata
 from pathlib import Path
 
-from ..evidence import sha256
+from task_assets import sha256
+from task_assets.store import load, save
+from task_assets.environment import native
 from model_cache import checked
 
 
@@ -54,6 +56,10 @@ def inspect(request, attempt):
     except ImportError as error:
         raise ValueError('功能输入观察需要已有 Transformers 环境，不自动安装') from error
     before = snapshot(request)
+    entry = native('functional-inputs-v1', request)
+    cached = load(entry)
+    if cached is not None:
+        return cached
     tokenizer = AutoTokenizer.from_pretrained(request['model_path'], local_files_only=True, trust_remote_code=False)
     try:
         result = render(tokenizer, request['messages'])
@@ -61,4 +67,6 @@ def inspect(request, attempt):
         raise ValueError('原生聊天模板渲染失败：' + str(error)) from error
     if snapshot(request) != before:
         raise ValueError('模型/tokenizer 在观察期间变化')
-    return {**result, 'inputs': request, 'transformers_version': importlib.metadata.version('transformers')}
+    observation = {**result, 'inputs': request, 'transformers_version': importlib.metadata.version('transformers')}
+    save(entry, observation)
+    return observation

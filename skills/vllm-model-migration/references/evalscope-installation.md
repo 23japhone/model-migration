@@ -27,7 +27,7 @@ venv 不得与完整 Skill、task/context、模型、数据集或运行证据重
 
 ## 每次执行、结果与恢复
 
-每次新任务或续接通过安装前核验、进入正式准备阶段，都调用安装脚本。既有 venv 也执行 pip；默认不传 --upgrade，只有本次显式 upgrade=true 才开启。移除自动发现、候选能力探测、条件安装、EvalScope latest 解析和旧 selection 复用流程；资产 SDK 与 AISBench 的隔离安装保留。
+新任务首次正式准备调用随包安装脚本。同一任务续接已有成功回执时只核对解释器、venv、实际 EvalScope 版本及可执行 CLI。显式 upgrade=true 继续使用原安装脚本，help 和 dry_run 使用原预览入口。
 
 | 参数 | 首次正式准备 | 同一任务续接省略时 |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ venv 不得与完整 Skill、task/context、模型、数据集或运行证据重
 
 正式安装已经开始后，显式改变基础 Python、venv 或版本要求须新 run-id。成功后只允许相同实际版本，upgrade=true 也同时传入这个精确版本；固定 EvalScope 不等于锁定所有依赖。本次选择冲突在安装前报告原值和本次值，不调用脚本、不使原绑定失效。
 
-已有成功绑定时，先用绑定 Python 做 30 秒只读核验，检查启动路径、sys.prefix 与实际 EvalScope 版本，保存 stdout、stderr、argv、退出状态及超时信息。Python 启动路径原样保留，不将其符号链接解析成系统解释器。确认环境消失、venv 路径被重定向或身份变化时永久标记绑定 invalidated，要求新任务，不先重建或恢复原版本来掩盖变化。超时、权限不足、非零退出或异常输出只表示无法核验，保留绑定并阻塞环境，不自动重试。前检通过后仍调用原脚本并做安装后核验。
+已有成功绑定时，先用绑定 Python 做 30 秒只读核验，检查启动路径、sys.prefix 与实际 EvalScope 版本，保存 stdout、stderr、argv、退出状态及超时信息。Python 启动路径原样保留，不将其符号链接解析成系统解释器。确认环境消失、venv 路径被重定向或身份变化时永久标记绑定 invalidated，要求新任务，不先重建或恢复原版本来掩盖变化。超时、权限不足、非零退出或异常输出只表示无法核验，保留绑定并阻塞环境，不自动重试。普通续接使用已核验的环境。显式升级在安装后再次核对绑定。
 
 调用总超时 1800 秒，保存 `evalscope-install.stdout.log`、`evalscope-install.stderr.log`、`evalscope-install.process.json`（argv、退出码及超时/取消信息）；沿用现有敏感文本处理。stdout 允许前置 pip 日志，只解析末尾完整 JSON。退出码 0、status=success、实际版本有效且返回 venv/Python/CLI/package 与配置一致才准备完成。返回 python、venv、evalscope_executable、evalscope_version，并适配 `versions.evalscope`。精度请求与 catalog 使用同一 Python 和实际版本，不额外查询 latest。
 

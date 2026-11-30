@@ -12,7 +12,8 @@ def file_inventory(root, expected, model_cache=False):
         path = root / name
         try:
             check_inventory_path(root, name, model_cache)
-            observed = sha256(path)
+            from task_assets import sha256 as asset_sha256
+            observed = asset_sha256(path) if model_cache else sha256(path)
             result['files'][name] = {'sha256': observed, 'bytes': path.stat().st_size, 'match': observed == digest}
             if observed != digest:raise ValueError('SHA256 不一致')
         except (OSError, ValueError) as error:
@@ -79,12 +80,18 @@ def receipt_fields(receipt):
 
 def precheck_identity(receipt, request):
     details = receipt.get('details', {})
-    if details.get('route') not in ('supported_candidate', 'registration_required', 'adaptation_required'):
+    if details.get('route') not in ('supported_candidate', 'registration_required', 'adaptation_required', 'runtime_trial'):
         raise ValueError('预检路线不允许进入部署')
     expected = request['model']['files'][request['model']['config']]
     if details.get('model', {}).get('config_sha256') != expected:
         raise ValueError('预检与实际原始模型配置身份不一致')
-    if receipt['conclusions'].get('version_materials') != 'pass':raise ValueError('预检版本资料未通过')
+    from migration_contracts.local_image import matches
+    materials = receipt['conclusions'].get('version_materials')
+    if details['route'] == 'runtime_trial':
+        if not matches(receipt, request) or materials not in ('pass', 'not_evaluated'):
+            raise ValueError('实测路线的本地镜像身份不一致')
+    elif materials != 'pass':
+        raise ValueError('预检版本资料未通过')
     target = receipt['inputs'].get('target', {})
     wanted = target.get('vllm')
     actual = request['runtime']['versions'].get('vllm')

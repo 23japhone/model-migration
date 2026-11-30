@@ -72,7 +72,6 @@ def validate_judgment(case, judgment):
             or judgment['verdict'] not in ('pass', 'fail') or not str(judgment['reason']).strip()
             or judgment['response_sha256'] != case['response']['sha256']):
         raise ValueError('语义判断缺少有效结论、理由或响应身份')
-    response_evidence(case)
 
 
 def review(request, target, run_id):
@@ -85,6 +84,9 @@ def review(request, target, run_id):
     manifest['evidence'] = {**source['evidence'], 'source': request['source']['path']}
     manifest['detailed_report'] = {'review': request['cases'], 'source_sha256': request['source']['sha256'],
                                    'service_state': '沿用原报告交接快照；本操作未启停服务'}
+    if accepted:
+        from migration_contracts.review import snapshot
+        manifest['detailed_report']['evidence_binding'] = snapshot(source, request['cases'])
     return lifecycle.complete(manifest, 'completed')
 
 

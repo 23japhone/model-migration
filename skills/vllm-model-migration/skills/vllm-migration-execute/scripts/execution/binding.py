@@ -7,7 +7,9 @@ from .receipts import completed,common
 
 def preparation(reference,precheck,verify):
     value = completed(reference,'vllm-migration-prepare','preparation')
-    if any(value['conclusions'].get(k)!='pass' for k in ['assets','version_materials']):raise ValueError('准备资产或版本材料不完整')
+    from migration_contracts.local_image import preparation_ready
+    if value['conclusions'].get('assets') != 'pass' or not preparation_ready(value, verify):
+        raise ValueError('准备资产或版本材料不完整')
     assets = {}
     for name in ['model','image']:
         item = value['tasks'][name]
@@ -29,12 +31,18 @@ def preparation(reference,precheck,verify):
 
 def selected(precheck,verify):
     details = precheck['details'];route = details['route']
-    if route not in ('supported_candidate','registration_required','adaptation_required','blocked'):raise ValueError('未知预检路线')
+    if route not in ('supported_candidate','registration_required','adaptation_required','runtime_trial','blocked'):raise ValueError('未知预检路线')
     if route=='blocked':return route
     architecture = details['selected_architecture']
     rows = [r for r in details['support_matrix'] if r['architecture']==architecture]
     if not architecture or len(rows)!=1 or rows[0]['route']!=route:raise ValueError('预检选中候选与矩阵不一致')
-    if precheck['conclusions'].get('version_materials')!='pass':raise ValueError('预检版本证据未通过')
+    from migration_contracts.local_image import matches
+    materials = precheck['conclusions'].get('version_materials')
+    if route == 'runtime_trial':
+        if not matches(precheck, verify) or materials not in ('pass', 'not_evaluated'):
+            raise ValueError('固定镜像实测路线与实际载体不符')
+    elif materials != 'pass':
+        raise ValueError('预检版本证据未通过')
     expected = verify['model']['files'][verify['model']['config']]
     if details['model']['config_sha256']!=expected:raise ValueError('预检与运行config身份不一致')
     return route

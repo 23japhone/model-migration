@@ -3,7 +3,7 @@ import ast
 import hashlib
 from pathlib import Path
 
-from .evidence import file_record, identity, read_bytes
+from .evidence import read_bytes
 from .registry_safety import reject_dynamic_updates
 
 
@@ -115,22 +115,8 @@ def validate_mapping(mapping):
 def source_inventory(source):
     from .source_identity import projection
     root = Path(source['path'])
-    if not root.is_dir():
-        raise ValueError('源码目录不存在')
-    files = []
-    for path in sorted(root.rglob('*.py')):
-        if any(part in {'.git', '__pycache__', '.venv'} for part in path.relative_to(root).parts):
-            continue
-        if path.is_symlink() or not path.resolve().is_relative_to(root):
-            raise ValueError('源码包含越界符号链接')
-        if len(files) >= 10000:
-            raise ValueError('源码文件数量超过预检上限')
-        record = file_record(path)
-        record['path'] = path.relative_to(root).as_posix()
-        files.append(record)
-    if not files:
-        raise ValueError('源码目录没有可核对的 Python 文件')
-    digest = identity(files)
+    from task_assets.source_tree import snapshot
+    files, digest = snapshot(root)
     if source.get('expected_identity', digest) != digest:
         raise ValueError('源码内容身份不符合 expected_identity')
     return {'path': str(root), **projection(source), 'identity_format': 'precheck-python-file-list-v1',

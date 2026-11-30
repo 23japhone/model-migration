@@ -9,14 +9,13 @@ from .request import RECIPES,relative
 
 
 def file_hash(path):
-    hashed=hashlib.sha256()
-    with path.open('rb') as stream:
-        for block in iter(lambda:stream.read(1024*1024),b''):hashed.update(block)
-    return hashed.hexdigest()
+    from task_assets import sha256
+    return sha256(path)
 
 
 def state(path):
-    info=path.stat();return info.st_size,info.st_mtime_ns,info.st_ino
+    info = path.stat()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def checked_files(root):
@@ -91,14 +90,27 @@ def complete_entries(root,base,entries,request):
     return entries
 
 
+def file_row(path, base, request, split, subject):
+    from task_assets.store import location, load, save
+    if not path.is_file() or path.is_symlink():
+        raise ValueError('配方所需数据文件缺失或不安全')
+    digest = file_hash(path)
+    options = [request.get(key) for key in ('recipe', 'format', 'csv_header', 'required_fields')]
+    entry = location('dataset-rows', [digest, split, options])
+    count = load(entry)
+    if count is None:
+        count = row_count(path, request, split) if split else 0
+        save(entry, count)
+    return {'path': path.relative_to(base).as_posix(), 'size': path.stat().st_size,
+            'sha256': digest, 'rows': count, 'split': split, 'subject': subject}
+
+
 def inspect_dataset(request,path=None):
     root=dataset_root(path or request['path'],request['recipe']);base,entries=layout(root,request)
     if not entries:raise ValueError('未找到本次格式的必需数据文件')
     entries=complete_entries(root,base,entries,request)
-    roster=checked_files(root);before={str(p):state(p) for p in roster};rows=[]
-    for path,split,subject in entries:
-        if not path.is_file() or path.is_symlink():raise ValueError('配方所需数据文件缺失或不安全')
-        rows.append({'path':path.relative_to(base).as_posix(),'size':path.stat().st_size,'sha256':file_hash(path),'rows':row_count(path,request,split) if split else 0,'split':split,'subject':subject})
+    roster=checked_files(root);before={str(p):state(p) for p in roster}
+    rows = [file_row(path, base, request, split, subject) for path, split, subject in entries]
     content=[{k:row[k] for k in ('path','size','sha256')} for row in sorted(rows,key=lambda r:r['path'])]
     identity={'format':'vllm-dataset-file-list-v1','sha256':hashlib.sha256(json.dumps(content,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()}
     if request.get('expected_identity') and request['expected_identity']!=identity:raise ValueError('数据集内容身份与预期不一致')

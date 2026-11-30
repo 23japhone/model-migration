@@ -1,4 +1,5 @@
 """固定允许的交接字段；独立评测仅受其显式依赖影响。"""
+from migration_contracts.review import service_receipt
 import copy
 
 from . import sources
@@ -44,7 +45,7 @@ def available(field, key, manifest):
         return None
     value = sources.bound(row['receipt'])
     if field == 'deployment':
-        return value.get('review_revalidated', value['tasks']['verify']['receipt'])
+        return service_receipt(value)
     task = value['tasks'].get('dataset', {})
     if task.get('status') != 'completed' or task.get('conclusions', {}).get('assets') != 'pass':
         return None

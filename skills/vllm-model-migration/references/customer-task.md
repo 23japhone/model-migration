@@ -114,7 +114,7 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 
 ### EvalScope 环境准备
 
-客户 JSON 不增加安装配置。每次新任务或续接进入准备时，由公开准备操作调用随包原版 install_evalscope.py，默认安装到主机共享 /data/evalscope-venv。Agent 可在可选 context.evalscope_install 中传 python、venv、version、upgrade、dry_run、help；完整参数、来源摘要和依赖见[共用环境安装契约](evalscope-installation.md)。AISBench 与该对象同时提供时拒绝，不切换后端。
+客户 JSON 不增加安装配置。新任务首次正式准备或显式升级时，由公开准备操作调用随包原版 install_evalscope.py，默认安装到主机共享 /data/evalscope-venv。Agent 可在可选 context.evalscope_install 中传 python、venv、version、upgrade、dry_run、help；完整参数、来源摘要和依赖见[共用环境安装契约](evalscope-installation.md)。AISBench 与该对象同时提供时拒绝，不切换后端。
 
 只有退出码 0、success 且返回环境与配置一致才就绪；记录实际 Python、EvalScope 版本和 CLI，精度请求不另查 latest。帮助或预览返回 not_run 并停止业务执行。超时、失败或结果不一致保留日志，不自动重试或清理部分安装，独立资产步骤继续。
 
@@ -161,7 +161,7 @@ work-root/run-id/
 
 `--resume` 绑定原 task.json、run-id 与原回执。通常要求输入文件摘要一致。可在原路径补填、移除或修改 `accuracy.tensor_alignment` 的容差，并更新 `context.task_source` 摘要。已交付三文件且已有单题 Token 报告时，可复用已核验的上游报告并刷新诊断请求。同一题的首差证据可用于生成新的 NPU/CPU 诊断请求。
 
-进入常规准备时，已准备文件重新核对摘要，已执行配方冻结，环境继承原选择。每次有效正式准备仍调用安装脚本，安装前后核对实际 Python 与 EvalScope 版本绑定。迁移和评测原始引用均保留；有效评测通过公开 analyze 只读复核后复用。导出重试不部署、不重新评测；发布前仍重新核验完整来源。
+进入常规准备时，已准备文件重新核对摘要，已执行配方冻结，环境继承原选择。已有成功安装回执的普通续接只核对实际 Python、CLI 和 EvalScope 版本绑定。迁移和评测原始引用均保留；有效评测通过公开 analyze 只读复核后复用。导出重试不部署、不重新评测；发布前仍重新核验完整来源。
 
 退出码：0=计划/安装帮助/安装预览有效或完整交付完成；2=客户字段/顶层引用错误；3=依赖、人工决策、语义复核、AISBench 交付边界或其他未完成；1=执行/证据失败或取消。以 status、steps 和独立回执共同判断，计划 not_run 不表示执行成功。资源状态以原始 verify 回执及本次观察为准，历史 retained 不等于当前存活。
 

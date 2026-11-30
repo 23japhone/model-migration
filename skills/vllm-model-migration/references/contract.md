@@ -125,7 +125,7 @@ run/analyze 不带 --plan：缺顶层必需输入退出 3，返回静态缺口�
 
 复用准备结果时，用其固定输入通过原准备入口复核现有资产；复用迁移结果时校验原始准备、迁移输入、任务、部署交接及 finalize 的原始待复核来源、批准 review 和本次 revalidated review；独立精度任务仍核对当前服务和权重。历史分析只能报告来源时的观察。服务状态记录观察时间和来源，不能将旧 retained 写成当前仍在运行。
 
-适配缺口及 semantic_review_required 保留原阶段 next_action。migration.request 可显式提交 adapt-agent check 的完成交接，仍由迁移阶段核验适配范围。语义复核后提交 execute finalize 的 migration.result；精度消费 review_revalidated，不重新部署。旧 owned 结果的复用不会将服务所有权转移给本次总入口。总入口不写适配代码、不替代人工语义结论，不自动恢复或重试。
+适配缺口及 semantic_review_required 保留原阶段 next_action。migration.request 可显式提交 adapt-agent check 的完成交接，仍由迁移阶段核验适配范围。语义复核后提交 execute finalize 的 migration.result；精度消费 review_bound 或历史 review_revalidated，不重新部署。旧 owned 结果的复用不会将服务所有权转移给本次总入口。总入口不写适配代码、不替代人工语义结论，不自动恢复或重试。
 
 局部失败只阻塞真实消费者；独立成功产物保留。显式取消、共享证据无法保存或继续不安全时停止后续效果。取消先通知自有阶段 CLI 收敛，清理未确认时不能报告资源已释放。
 

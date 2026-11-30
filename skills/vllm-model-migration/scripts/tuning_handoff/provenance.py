@@ -1,4 +1,5 @@
 """绑定完整总入口、原始部署和有效基线；不重新执行任务。"""
+from migration_contracts.review import service_receipt
 from pathlib import Path
 
 from coordination.request import validate as entry_request
@@ -103,7 +104,7 @@ def match_deployment(actual, expected):
 
 def baselines(value, stages):
     migration = stages['migration']
-    expected = migration.get('review_revalidated', migration['tasks']['verify']['receipt'])
+    expected = service_receipt(migration)
     bindings = value['inputs']['stages']['precision'].get('bindings', {})
     selected = [row['id'] for row in stages['precision']['inputs']['evaluations']
                 if bindings.get(row['id'], {}).get('deployment') == 'migration']

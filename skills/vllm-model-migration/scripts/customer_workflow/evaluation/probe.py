@@ -1,5 +1,7 @@
 """仅观察已绑定 venv；绝不安装、重建、降级或寻找替代环境。"""
 from pathlib import Path
+import os
+import shutil
 import stat
 import subprocess
 import uuid
@@ -77,3 +79,11 @@ def check(session, options, binding):
     if (value['python'] != binding['python'] or value['prefix'] != options['venv']
             or value['version'] != binding['version']):
         raise Changed('实际 Python、venv 归属或 EvalScope 版本已变化')
+
+def cli(result, options, binding):
+    path = Path(result['evalscope_executable'])
+    if (path.parent != Path(binding['python']).parent or result['venv'] != options['venv']
+            or result['python'] != binding['python'] or result['versions']['evalscope'] != binding['version']
+            or shutil.which('evalscope', path=str(path.parent)) != str(path)
+            or path != path.resolve() or not os.access(path, os.X_OK)):
+        raise ValueError('EvalScope 可执行文件或环境绑定已变化')

@@ -9,6 +9,8 @@ from allocation_contract import MEMORY_OVERRIDES, POLICY
 
 HOST = '127.0.0.1'
 START_PORT = 8000
+RESERVED_OPTIONS = {'model', 'served_model_name', 'host', 'port', 'tensor_parallel_size', 'max_model_len',
+                    'gpu_memory_utilization', 'dtype', 'enforce_eager', 'max_num_seqs'} | MEMORY_OVERRIDES
 
 
 def allocation_request(task, observed, spec):
@@ -43,9 +45,12 @@ def precheck(asset, observations):
     optional = recipe.get('precheck_optional', {})
     if optional.keys() - {'implementation', 'adaptation'}:
         raise ValueError('预检扩展不得覆盖模型、版本或来源身份')
-    return {'model': {'path': asset['path'], 'task': 'chat', 'modalities': ['text'],
+    from migration_contracts.local_image import installed_sources, pinned
+    image = pinned(observations.get('image_request', {}))
+    trial = {'local_trial_image_id': image} if image and installed_sources(recipe['sources'], image) else {}
+    return {**trial, 'model': {'path': asset['path'], 'task': 'chat', 'modalities': ['text'],
                       'dtype': recipe['dtype'], 'quantization': (config.get('quantization_config') or {}).get('quant_method')},
-            'target': observations['target'], 'sources': source_projection(recipe['sources'])['precheck'], 'reviews': recipe['reviews'],
+            'target': observations['target'], 'sources': source_projection(recipe['sources'])['precheck'], 'reviews': recipe.get('reviews', []),
             'features': ['eager'], **optional}
 
 
@@ -90,9 +95,7 @@ def extensions(recipe):
 def command(task, asset, recipe, allocation, port, context):
     check_allocation(task, allocation)
     options = copy.deepcopy(recipe.get('server_options', {}))
-    reserved = {'model', 'served_model_name', 'host', 'port', 'tensor_parallel_size', 'max_model_len',
-                'gpu_memory_utilization', 'dtype', 'enforce_eager', 'max_num_seqs'}
-    if (reserved | MEMORY_OVERRIDES) & options.keys():
+    if RESERVED_OPTIONS.intersection(key.replace('-', '_') for key in options):
         raise ValueError('版本配方不得覆盖客户字段或资源规划参数')
     options.update(model=recipe['runtime_model_path'], served_model_name=task['model']['model_name'],
                    host=HOST, port=port, dtype=recipe['dtype'], enforce_eager=True,

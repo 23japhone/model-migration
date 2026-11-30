@@ -69,6 +69,16 @@ print(json.dumps(result))
 '''
 
 
+CLI_PROBE = '''import subprocess
+try:
+ checked=subprocess.run([sys.executable,"-B","-c",cli_program],capture_output=True,text=True,timeout=25)
+ rows=[line.split("=",1)[1] for line in checked.stdout.splitlines() if line.startswith("VLLM_SERVER_ARGUMENTS=")]
+ result["server_options"]=json.loads(rows[0]) if checked.returncode==0 and len(rows)==1 else None
+except (OSError,ValueError,subprocess.TimeoutExpired):
+ result["server_options"]=None
+'''
+
+
 def inspect(request, attempt):
     image = request['image_id']
     if not re.fullmatch('sha256:[a-f0-9]{64}', image):
@@ -76,8 +86,13 @@ def inspect(request, attempt):
     local_daemon(attempt)
     python = request.get('python', 'python3')
     nonce = uuid.uuid4().hex
+    program = PROBE
+    if request.get('inspect_cli') is True:
+        probe_code = Path(__file__).with_name('server_cli.py').read_text()
+        program = program.replace('print(json.dumps(result))', CLI_PROBE + '\nprint(json.dumps(result))')
+        program = 'cli_program = ' + repr(probe_code) + '\n' + program
     cid = run(['docker', 'create', '--network', 'none', '--read-only', '--label', 'vllm.verify.probe=' + nonce,
-               '--entrypoint', python, image, '-B', '-c', PROBE], attempt / 'probe-create', timeout=60).strip()
+               '--entrypoint', python, image, '-B', '-c', program], attempt / 'probe-create', timeout=60).strip()
     write_json(attempt / 'probe-resource.json', {'container_id': cid, 'image_id': image, 'nonce': nonce})
     try:
         result = json.loads(run(['docker', 'start', '-a', cid], attempt / 'probe-run', timeout=60))

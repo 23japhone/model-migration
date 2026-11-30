@@ -1,6 +1,6 @@
 """续接选择、人工决策与已有部署身份；不重新执行服务或评分。"""
 from pathlib import Path
-import hashlib
+from task_assets import sha256
 
 from coordination.runtime import sources, receipts, continuation
 from .effects import operation, OperationBlocked
@@ -89,15 +89,12 @@ def asset_files(asset, model=False):
     from model_cache import checked
     root = Path(asset['path'])
     for row in asset['files']:
-        path = checked(root, row['path']) if model else root / row['path']
+        path = root / row['path']
+        if model:
+            checked(root, row['path'])
         if not model and (path.resolve() != path or not path.is_relative_to(root)):
             raise ValueError('续接数据路径不安全')
-        before = path.stat()
-        digest = hashlib.sha256()
-        with path.open('rb') as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-                digest.update(chunk)
-        if before != path.stat() or digest.hexdigest() != row['sha256']:
+        if sha256(path) != row['sha256']:
             raise ValueError('已准备资产发生变化，不能复用旧回执：' + row['path'])
 
 

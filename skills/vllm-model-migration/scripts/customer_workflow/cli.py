@@ -1,10 +1,11 @@
 """客户入口适配；自然语言理解与外部资料复核属于 Agent。"""
 import json
-from pathlib import Path
 import sys
 
 from coordination.cli import read_request
 from coordination.request import output
+from . import context, preflight
+from coordination.runtime import sources
 from .contract import FILES, normalize, validate
 from .defaults.policy import pending
 from .evaluation.routing import delivery_supported
@@ -37,13 +38,31 @@ def main(args):
         if args.plan:
             print(json.dumps(plan(normalize(raw), parent), ensure_ascii=False))
             return 0
+        if getattr(args, 'check_context', False):
+            return check_context(args, source, raw, parent)
         from .runner import run
         code, result = run(args, source, raw, parent)
         print(json.dumps(result, ensure_ascii=False))
         return code
+    except preflight.Invalid as error:
+        print(json.dumps({'status': 'invalid_input', 'reason': str(error), 'issues': error.issues}, ensure_ascii=False))
+        return 2
     except ValueError as error:
         print(json.dumps({'status': 'invalid_input', 'reason': str(error)}, ensure_ascii=False))
         return 2
     except (OSError, KeyError, TypeError, RuntimeError, RecursionError):
         print('客户流程输入或证据不可读；未确认交付成功。', file=sys.stderr)
         return 1
+
+
+def check_context(args, source, raw, parent):
+    from task_assets import scope
+    task_source = sources.ref(source)
+    with scope(parent, task_source, preview=True):
+        supplied = context.load(args.context, task_source)
+        effective, conflicts = context.declaration(supplied, raw)
+        result = preflight.check(effective, supplied)
+        waiting = bool(conflicts or result['pending_observations'])
+        print(json.dumps({**result, 'status': 'blocked' if waiting else 'not_run', 'conflicts': conflicts},
+                         ensure_ascii=False))
+        return 3 if waiting else 0

@@ -95,7 +95,8 @@ def verify_source(digests, request):
     source_repo = repository(ref)
     if expected and source_repo + '@' + expected not in digests:
         raise ValueError('实际 repository digest 与预期不一致')
-    return verify_origin(digests, request['recipe']['source_ref'])
+    origin = request['recipe']['source_ref']
+    return repository(origin).endswith('/vllm-ascend') and verify_origin(digests, origin)
 
 
 def verify_origin(digests, source_ref):

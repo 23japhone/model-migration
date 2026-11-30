@@ -43,7 +43,7 @@
 - vLLM 模型注册的 `mode=plugin` 是业务能力，不等于 Agent 宿主插件，不能按名称删除。
 - 默认 EvalScope，兼容显式 AISBench、旧配置和显式版本；历史 `analyze` 不联网核验 latest、不新增推理或评分。示例值不得成为本次默认模型、设备、负载或阈值。
 - 执行完成、功能通过、测量有效、GPU/NPU 可比、目标达标分别判断。完整流程还需三个 JSON 的独立导出回执；交接成功不代表性能优化完成。
-- 运行资产、请求和证据放在明确的技能资源外位置。外部操作依照本次授权；客户 EvalScope 每次新任务或续接准备均调用原版安装脚本，默认共享 /data/evalscope-venv，可由内部 context 传安装选项；AISBench 与资产 SDK 保留任务隔离流程，详见[安装契约](skills/vllm-model-migration/references/evalscope-installation.md)。代码开发授权不包含真实安装或设备运行授权；不擅自占用设备、重试、回滚或清理他人资源。凭据不得复制到新文档、请求、日志、报告或记忆。
+- 运行资产、请求和证据放在明确的技能资源外位置。外部操作依照本次授权；客户 EvalScope 在新任务首次准备或显式升级时调用原版安装脚本，成功续接只读核验已有环境，默认共享 /data/evalscope-venv，可由内部 context 传安装选项；AISBench 与资产 SDK 保留任务隔离流程，详见[安装契约](skills/vllm-model-migration/references/evalscope-installation.md)。代码开发授权不包含真实安装或设备运行授权；不擅自占用设备、重试、回滚或清理他人资源。凭据不得复制到新文档、请求、日志、报告或记忆。
 
 ## 验证与交付
 

@@ -47,7 +47,7 @@ GSM8K 派生目录生成默认 main 配置并将 README 纳入摘要，default/m
 
 - 客户输入保留 model、environment、accuracy 三组；组内按字段支持缺失、null、整数 -1。模型名、容器名、设备候选池和数据选择按证据解析、冻结；明确 prompt 先于默认值合成，数据集保持名称序列并逐字段补值。
 - 数据路径缺失时，Agent 查官方来源及有依据的默认本地位置，通过内部 default_local 先尝试读取；默认位置明确不存在或官方未提供默认位置时下载到客户指定路径，坏数据保留并报错。评测继续绑定准备回执路径；默认目录复用与下载分支的证据仍为离线回归，详见[默认目录契约](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md#指定路径缺失时的来源选择)。
-- 客户 EvalScope 每次有效正式准备调用原版安装脚本，首次默认共享 venv；续接继承基础 Python/venv，成功后固定实际 EvalScope 版本，操作开关每次明确指定。配置冲突和实际漂移在安装前核验。AISBench 与资产 SDK 保持各自准备流程。
+- 客户 EvalScope 首次正式准备或显式升级时调用原版安装脚本，首次默认共享 venv；续接继承基础 Python/venv，成功后固定实际 EvalScope 版本，操作开关每次明确指定。配置冲突和实际漂移在安装前核验。AISBench 与资产 SDK 保持各自准备流程。
 - 客户新部署通过公开只读观察生成原生模板输入，按模板能力关闭 thinking，功能与普通精度测试共用 8192 输出预算。部署容量纳入两者最大输入长度。三种功能接口须完整结束、真实输入用量一致。固定算术题逐条匹配预设完整答案，未命中的回答交给 Agent 复核。见[功能输入契约](../skills/vllm-model-migration/references/customer-observations.md#功能输入与生成预算)。
 - 完整 EvalScope 流程要求部署功能、全部必需精度项及三个 JSON 的独立 ready 导出回执。性能启动前通过 check_evalscope_handoff.py 核验并显式传递 Python、venv、CLI、版本及本次 PATH；核验 ready 表示环境可交接，两端共用仍须实际进程证据。
 

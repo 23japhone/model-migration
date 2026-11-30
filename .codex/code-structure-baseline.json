@@ -761,7 +761,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/recovery.py": {
         "kind": "source",
-        "lines": 135
+        "lines": 132
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py": {
         "kind": "source",
@@ -833,7 +833,7 @@
       },
       "skills/vllm-model-migration/scripts/skill_paths.py": {
         "kind": "source",
-        "lines": 228
+        "lines": 225
       },
       "skills/vllm-model-migration/scripts/tuning_handoff/__init__.py": {
         "kind": "source",
@@ -1053,7 +1053,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/devices/workers.py": {
         "kind": "source",
-        "lines": 60
+        "lines": 56
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/evidence.py": {
         "kind": "source",
@@ -1745,7 +1745,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry.py": {
         "kind": "source",
-        "lines": 209
+        "lines": 195
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry_safety.py": {
         "kind": "source",
@@ -1969,7 +1969,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/inventory.py": {
         "kind": "source",
-        "lines": 113
+        "lines": 103
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/providers.py": {
         "kind": "source",
@@ -4083,11 +4083,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/coordination/runtime/continuation.py::finalized": {
-        "branches": 7,
-        "complexity": 14,
+        "branches": 6,
+        "complexity": 13,
         "line": 29,
         "path": "skills/vllm-model-migration/scripts/coordination/runtime/continuation.py",
-        "statements": 25
+        "statements": 23
       },
       "skills/vllm-model-migration/scripts/coordination/runtime/continuation.py::migration_inputs": {
         "branches": 3,
@@ -5214,7 +5214,7 @@
         "complexity": 3,
         "line": 90,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/deployment.py",
-        "statements": 11
+        "statements": 10
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/deployment.py::extensions": {
         "branches": 1,
@@ -5298,7 +5298,7 @@
         "complexity": 2,
         "line": 23,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/generation.py",
-        "statements": 6
+        "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::declaration": {
         "branches": 2,
@@ -5315,11 +5315,11 @@
         "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::load": {
-        "branches": 7,
-        "complexity": 10,
+        "branches": 4,
+        "complexity": 6,
         "line": 18,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/context.py",
-        "statements": 19
+        "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::next_actions": {
         "branches": 0,
@@ -5337,14 +5337,14 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::start": {
         "branches": 6,
-        "complexity": 15,
+        "complexity": 14,
         "line": 41,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/context.py",
         "statements": 21
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::verify_evidence": {
-        "branches": 2,
-        "complexity": 3,
+        "branches": 1,
+        "complexity": 2,
         "line": 12,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/context.py",
         "statements": 3
@@ -5701,10 +5701,10 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/effects.py::precheck_plan": {
         "branches": 5,
-        "complexity": 6,
+        "complexity": 4,
         "line": 88,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/effects.py",
-        "statements": 23
+        "statements": 22
       },
       "skills/vllm-model-migration/scripts/customer_workflow/effects.py::preview": {
         "branches": 1,
@@ -7023,11 +7023,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/recovery.py::asset_files": {
-        "branches": 6,
-        "complexity": 9,
+        "branches": 4,
+        "complexity": 7,
         "line": 88,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/recovery.py",
-        "statements": 13
+        "statements": 10
       },
       "skills/vllm-model-migration/scripts/customer_workflow/recovery.py::capacity_decision": {
         "branches": 1,
@@ -7828,11 +7828,11 @@
         "statements": 6
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::resource_snapshot": {
-        "branches": 4,
-        "complexity": 4,
+        "branches": 3,
+        "complexity": 3,
         "line": 196,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
-        "statements": 13
+        "statements": 10
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::shared_resource": {
         "branches": 0,
@@ -8591,11 +8591,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/runner.py::finalize": {
-        "branches": 10,
-        "complexity": 14,
+        "branches": 9,
+        "complexity": 13,
         "line": 188,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/runner.py",
-        "statements": 36
+        "statements": 33
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/runner.py::finish": {
         "branches": 3,
@@ -9571,11 +9571,11 @@
         "statements": 14
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/devices/workers.py::verify_library": {
-        "branches": 3,
-        "complexity": 5,
+        "branches": 2,
+        "complexity": 4,
         "line": 8,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/devices/workers.py",
-        "statements": 12
+        "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/evidence.py::begin": {
         "branches": 0,
@@ -10604,7 +10604,7 @@
         "complexity": 5,
         "line": 70,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/review.py",
-        "statements": 3
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/review.py::verify_review": {
         "branches": 4,
@@ -16698,7 +16698,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/registration.py::check": {
         "branches": 4,
-        "complexity": 8,
+        "complexity": 5,
         "line": 64,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/registration.py",
         "statements": 12
@@ -16711,11 +16711,11 @@
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/registration.py::stage": {
-        "branches": 6,
-        "complexity": 7,
+        "branches": 1,
+        "complexity": 3,
         "line": 29,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/registration.py",
-        "statements": 30
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py::observe": {
         "branches": 4,
@@ -16998,11 +16998,11 @@
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry.py::source_inventory": {
-        "branches": 7,
-        "complexity": 10,
+        "branches": 1,
+        "complexity": 2,
         "line": 115,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry.py",
-        "statements": 21
+        "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry.py::validate_mapping": {
         "branches": 4,
@@ -18405,11 +18405,11 @@
         "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py::file_hash": {
-        "branches": 1,
-        "complexity": 2,
+        "branches": 0,
+        "complexity": 1,
         "line": 11,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py",
-        "statements": 5
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py::generic_layout": {
         "branches": 3,
@@ -18419,11 +18419,11 @@
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py::inspect_dataset": {
-        "branches": 7,
-        "complexity": 15,
+        "branches": 3,
+        "complexity": 12,
         "line": 94,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py",
-        "statements": 20
+        "statements": 16
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py::layout": {
         "branches": 3,
@@ -18503,7 +18503,7 @@
         "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/native_layout.py::prepare_asset": {
-        "branches": 7,
+        "branches": 5,
         "complexity": 9,
         "line": 51,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/native_layout.py",
@@ -18979,11 +18979,11 @@
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-image-prepare/scripts/image_prepare/request.py::validate_recipe": {
-        "branches": 8,
-        "complexity": 14,
+        "branches": 5,
+        "complexity": 10,
         "line": 32,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-image-prepare/scripts/image_prepare/request.py",
-        "statements": 17
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-image-prepare/scripts/image_prepare/results.py::begin_attempt": {
         "branches": 0,
@@ -19210,11 +19210,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/inventory.py::hash_file": {
-        "branches": 2,
-        "complexity": 4,
+        "branches": 0,
+        "complexity": 1,
         "line": 72,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/inventory.py",
-        "statements": 13
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/inventory.py::ignored": {
         "branches": 0,
@@ -23323,7 +23323,7 @@
         "complexity": 8,
         "line": 115,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py",
-        "statements": 29
+        "statements": 22
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py::subset_samples": {
         "branches": 4,
