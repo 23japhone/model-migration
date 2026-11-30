@@ -5,7 +5,7 @@ from coordination.request import fields, reference
 from . import intent
 from .contract import normalize as normalize_task
 from evalscope_installation import validate, protect
-from .evaluation import selection
+from .evaluation import routing, selection
 from .tensor_alignment.continuation import can_resume
 
 
@@ -87,7 +87,7 @@ def preflight(supplied, effective, args, parent, previous=None):
 
 
 def installation(supplied, task, previous=None):
-    if task['accuracy']['evaluator'] != 'evalscope':
+    if 'evalscope' not in routing.backends(task):
         if 'evalscope_install' in supplied:
             raise ValueError('evalscope_install 不适用于显式 AISBench；不自动切换后端')
         return None

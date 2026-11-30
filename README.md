@@ -54,8 +54,8 @@
 
 填写时注意：
 
-- 支持默认值的字段可以省略、填 `null` 或 JSON 整数 `-1`。显式指定设备、普通评测数据集或子集时，列表须非空。`accuracy.gpu_baselines` 也接受 `[]`，与未提供基线等价。有精度评测意图时，Agent 会按模型查找公开 GPU 基线。[客户字段契约](skills/vllm-model-migration/references/customer-task.md#字段)
-- 三个分组允许空对象；显式数据集列表的每项必须提供 name。模型名可按契约自动确定，ceval/gsm8k 的路径可采用默认值，其他数据集须明确路径。模型、设备、样本范围和资源预算以本次任务为准。
+- 支持默认值的字段可省略、填 `null` 或 JSON 整数 `-1`。客户提供 GPU 的 EvalScope 成绩时填写 `accuracy.gpu_baselines`。基线缺失记录为未评估。[客户字段契约](skills/vllm-model-migration/references/customer-task.md#字段)
+- 三个分组允许空对象。显式数据集必须提供 name 和 evaluator，同一数据集可分别用 EvalScope 和 AISBench 评测。ceval/gsm8k 的路径可采用默认值，其他数据集须明确路径。
 - 数据路径不存在时，Agent 查阅官方来源，优先读取有依据的默认本地位置；可用则复用，默认位置缺失或未提供时下载到客户指定路径。已有坏数据保留并报错，用户无需增加字段；详见[数据来源选择](skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md#指定路径缺失时的来源选择)。
 - `environment` 使用 `image_name`、`container_name`、`available_npu_devices`。设备列表限定允许范围，优先选择满足逐卡预算的全空闲组合；不足时允许共享占用卡，共享组合中每张卡额外预留剩余显存的5%。选卡不要求用满列表，也不代表性能最优 TP，详见[共享部署契约](skills/vllm-model-migration/references/customer-observations.md#空闲优先与共享部署)。EvalScope 默认安装到共享 /data/evalscope-venv，安装选项仅放在可选内部 context，见[共用环境契约](skills/vllm-model-migration/references/evalscope-installation.md)。
 - prompt 与 JSON 显式值有冲突时先澄清。客户无需手写内部阶段请求、评测命令或压测负载。
@@ -98,11 +98,12 @@ flowchart TD
     M --> A[普通原生精度评测]
     D --> A
     A --> H[部署与普通精度满足交付条件时导出三个 JSON]
-    E --> Q[任务质量对齐：选取 GPU 基线，复用或复测 NPU 成绩]
+    A --> Q[将普通 EvalScope 成绩与客户 GPU 成绩按交集比较]
     Q --> R[质量报告或缺项原因]
-    R -. 启用 Token 对齐且有已确认的失败分项 .-> T[选取退化题或失败子集]
+    R -. 有已确认的失败项 .-> T[选取退化题或失败子集]
     T -. 取得双端预测后 .-> C[逐题报告首个异常输出位置]
-    C -. 同一前文已定位双端预测首差 .-> X[按共同清单比较该步的模块和算子张量]
+    C -. 同一前文已定位首差 .-> X[msProbe L0 与同输入 CPU 模块比较]
+    X -. 模块调用超限 .-> Y[定向 L1 采集与 acc_check 前向比较]
 ```
 
 | 层级 | Skill | 职责 |
@@ -114,7 +115,7 @@ flowchart TD
 | ↳ 迁移任务 | `vllm-model-precheck`、`adapt-agent`、`vllm-model-register`、`verify-agent` | 分别负责预检、源码适配、框架注册、部署功能验收；verify-agent 另提供可选运行时采集 |
 | 精度阶段 | `vllm-precision-align` | 组织测量或历史分析，汇总比较与目标结论 |
 | ↳ 精度任务 | `verify-agent-plus` | 执行原生精度评测、复核已有成绩，按选题清单重跑并关联同一请求的评分和预测 |
-| ↳ 精度任务 | `vllm-precision-compare` | 比较总分、分项和逐题评分，定位首个异常 Token，按调用比较 GPU/NPU 张量及适用的 CPU 参考 |
+| ↳ 精度任务 | `vllm-precision-compare` | 比较总分、分项和逐题评分，定位首个异常 Token，用同输入 CPU 参考复核 NPU 模块与 API。独立入口也支持 GPU/NPU 张量包比较 |
 | ↳ 精度任务 | `three-step-demarcation` | 对普通评测记录的异常请求逐题定界，也可单独提交一条异常 Chat 请求 |
 
 阶段通过公开 CLI 和文件契约调用任务。`verify-agent` 唯一管理模型服务，精度任务只管理自有评测进程，borrowed 服务保持运行。独立步骤失败时保留其他有效成果，仅阻塞其实际消费者。
@@ -144,11 +145,11 @@ flowchart TD
 
 测量有效、GPU/NPU 可比和目标达标分别判断。有效精度测量可能未达到目标，交接成功也不表示性能优化完成。详细规则见[三文件交付契约](skills/vllm-model-migration/references/tuning-handoff.md)。
 
-任务质量结果保存在本次运行的 `customer-manifest.json` 中，其路径见入口输出的 `evidence.manifest`。打开 `task_quality[]` 中的报告引用 `report`，可查看成绩、逐题变化或缺项原因。自动搜索未取得完整 GPU 基线时，该项记为 `not_evaluated`（无法判断是否对齐），流程继续检查三份 JSON 的交付条件。[任务质量对齐契约](skills/vllm-model-migration/references/task-quality.md)
+任务质量结果写入客户回执的 `task_quality[]`。各报告列出总分、共同学科或共同题目的分差、阈值和单端覆盖项。客户没有提供可比 GPU 成绩时记为未评估。第一层只读复核本次普通评测，不重复发起 NPU 评分。[任务质量对齐契约](skills/vllm-model-migration/references/task-quality.md)
 
-需要定位首个异常输出 Token 时，在 `accuracy.token_alignment` 下填写两项绝对容差。按失败分项选题并取得二遍预测包后，查看客户回执中的 `token_alignment[].token_report`。[字段、二遍选择与续接](skills/vllm-model-migration/references/task-quality.md#从未达标分项进入-token-预测对齐)
+第一层失败后自动选题。两端比较同一前文的全词表预测，默认 logits 和处理后概率绝对容差分别为 0.05 和 0.001。缺少 GPU 预测包时，将本次冻结的请求交给用户采集，沿原任务续接。[GPU 采集说明](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)
 
-若 Token 报告已定位同一前文下的预测差异，流程自动对比该步的模块和算子。省略 `accuracy.tensor_alignment` 时按各张量的实际 dtype 补齐容差。在客户回执的 `tensor_alignment[].tensor_report` 中查看超限调用、元素坐标和缺项。当前覆盖单卡、单请求、同步 Eager 文本贪心生成，离线用例使用合成 GPU/NPU 证据。[采集、客户证据和复算](skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
+Token 报告定位到同前文首差后，第三层消费已签发的诊断请求并核对 NPU 重放现场。L0 使用相同输入、模块属性和权重计算 CPU 参考，只对超限调用采集 L1。客户回执列出超限的 API、缺少 CPU 对照的调用和其他覆盖缺口。
 
 ## 支持范围与当前限制
 

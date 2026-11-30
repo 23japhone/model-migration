@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlsplit
 from coordination.runtime import sources
 from coordination.runtime.receipts import VERIFY_KEYS
 from skill_paths import skill_root
-from ..inputs import normalize_one
+from ..inputs import normalize_baseline
 from .publisher import LINK, pointer
 
 
@@ -157,11 +157,17 @@ def declared_scores(report):
 def declaration(report):
     p = report["protocol"]
     scores, missing = declared_scores(report)
+    if not re.fullmatch(r'[0-9][A-Za-z0-9.+!-]*', p['evaluator_version']):
+        raise ValueError('归档须绑定精确的 EvalScope 发行版本')
     raw = {"evaluator": p["evaluator"], "evaluator_version": p["evaluator_version"],
            "dataset": p["dataset"], "subset_list": p["subsets"], "scores": scores}
-    baseline = normalize_one(raw)
-    baseline["scores"].extend(missing)
-    return baseline
+    declared = [dict(row) for row in scores]
+    for row in declared:
+        if 'target' in row:
+            row['max_drop'] = row.pop('target')['max_drop']
+    normalize_baseline({'dataset': p['dataset'], 'subset_list': p['subsets'], 'scores': declared})
+    raw["scores"].extend(missing)
+    return raw
 
 
 def qualify(task, origin, gpu_evidence):

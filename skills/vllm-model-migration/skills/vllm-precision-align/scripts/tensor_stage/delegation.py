@@ -15,19 +15,28 @@ def compare(folder, label, action, request):
     args = [sys.executable, '-B', str(cli), '--action', action, '--request', str(path), '--output', str(result)]
     code, message = call(args, 14400, folder, label)
     if code:
-        raise ValueError('精度比较未交付有效报告：' + safe(message[-400:]))
+        detail = (folder / (label + '.stderr.log')).read_text()
+        raise ValueError('精度比较未交付有效报告：' + safe((detail or message)[-500:]))
     report = read(result)
+    check_comparison(report, action, request, path)
+    return report, ref(result)
+
+
+def check_comparison(report, action, request, path):
     if (report.get('task_id'), report.get('operation')) != ('vllm-precision-compare', action):
         raise ValueError('比较回执任务身份或终态不符')
     if (action == 'token' and report.get('status') != 'completed'
             or action == 'tensor' and report.get('format') != 'tensor-comparison-v1'):
         raise ValueError('公开比较没有返回对应的持久化报告')
+    formats = {'module-cpu': 'npu-cpu-module-report-v1', 'api-cpu': 'npu-cpu-api-report-v1'}
+    if action in formats:
+        if report.get('format') != formats[action] or any(report.get(k) != v for k, v in request.items()):
+            raise ValueError('NPU/CPU 诊断比较范围或来源与请求不符')
     for key in ('gpu', 'npu', 'plan'):
         if key in request and report['evidence'].get(key) != request[key]:
             raise ValueError('比较回执未绑定当前 ' + key)
     if report['evidence'].get('request') != ref(path):
         raise ValueError('比较回执未绑定当前请求')
-    return report, ref(result)
 
 
 def capture(folder, run_id, native, selection, plan):

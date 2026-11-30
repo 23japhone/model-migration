@@ -132,7 +132,7 @@ def run(backend):
             for index, choice in enumerate((['default'], ['main'], -1)):
                 case = root / f'{label}-{index}'; case.mkdir()
                 task = normalize({'model': {'model_name': 'fixture'}, 'environment': {},
-                                  'accuracy': {'datasets': [{'name': 'gsm8k', 'path': str(source),
+                                  'accuracy': {'datasets': [{'name': 'gsm8k', 'evaluator': 'evalscope', 'path': str(source),
                                                             'subset_list': choice, **limit}]}})
                 count, digest = check_case(task, case, expected, backend)
                 identities.add(digest)

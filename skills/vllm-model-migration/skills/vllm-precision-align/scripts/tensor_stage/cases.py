@@ -4,19 +4,31 @@ from token_stage.bundles import DATA_ERRORS
 
 from . import delegation, reproduction, scope, versions
 from .targets import make_target
+from .topology import TopologyGap
 
 
-def inspected(folder, source, row, plan, policy, side, *, require_complete=False):
+def usable_for_measurement(report, coverage):
+    if report['capture_status'] == 'complete':
+        return True
+    return coverage.get('global_prediction_verified') is True and coverage['verified_slots'] > 0
+
+
+def inspected(folder, source, row, plan, policy, side, *, require_usable=False):
     request = {'plan': row['plan'], side: source, 'tensor_alignment': policy}
     data = bound(source)
     reproduction.check_prefix(data, plan, side)
     report, row[side + '_preflight'] = delegation.compare(folder, side + '-preflight', 'tensor', request)
-    if require_complete and report['capture_status'] != 'complete':
-        row[side + '_capture_status'] = report['capture_status']
+    coverage = report['coverage'][side]
+    row[side + '_capture_status'] = report['capture_status']
+    if coverage.get('global_prediction_verified') is False:
+        raise ValueError(side + ' 缺少已接受的目标前向及唯一输出 rank 的全局预测')
+    usable = usable_for_measurement(report, coverage)
+    if require_usable and not usable:
         return None
     prediction = reproduction.sample(folder, plan, source, data)
     row[side + '_prediction_replay'] = reproduction.check_single(folder, plan, prediction, side)
-    row[side + '_capture_status'] = report['capture_status']
+    if side == 'gpu':
+        row['gpu_usable_for_measurement'] = usable
     return prediction
 
 
@@ -46,7 +58,7 @@ def inspect_npu(folder, row, source, plan, policy):
     return inspected(folder, source, row, plan, policy, 'npu')
 
 
-def choose_npu(context, case, folder, row, plan, supplied, gpu_complete):
+def choose_npu(context, case, folder, row, plan, supplied, gpu_usable):
     policy = context['request'].get('tensor_alignment', {})
     fallback = None
     if supplied:
@@ -58,7 +70,7 @@ def choose_npu(context, case, folder, row, plan, supplied, gpu_complete):
             row['npu_import_issue'] = safe(exc)
         if row.get('npu_capture_status') == 'complete' or not context['request'].get('native_request'):
             return fallback
-    if not gpu_complete:
+    if not gpu_usable:
         return fallback
     # 本次用户已给原生复测请求时，仅对这一题补无效或缺少的 NPU 证据。
     try:
@@ -95,12 +107,12 @@ def evaluate(context, case, folder, row):
     row.update(result='invalid_gpu', gpu=gpu)
     row['evidence_kind']['gpu'] = bound(gpu).get('evidence_kind')
     npu, _ = sources.bundle(plan_ref, plan, 'npu')
-    gpu_sample = inspected(folder, gpu, row, plan, policy, 'gpu', require_complete=not npu)
+    gpu_sample = inspected(folder, gpu, row, plan, policy, 'gpu', require_usable=not npu)
     if gpu_sample is None:
-        row['reason'] = 'GPU 张量包没有覆盖计划中的完整有效槽位'
+        row['reason'] = 'GPU 张量包没有满足本次 NPU 复测的有效槽位要求'
         return
     row['result'] = 'invalid_npu'
-    npu_sample = choose_npu(context, case, folder, row, plan, npu, row['gpu_capture_status'] == 'complete')
+    npu_sample = choose_npu(context, case, folder, row, plan, npu, row['gpu_usable_for_measurement'])
     if not npu_sample:
         return
     row['reproduction'] = reproduction.check(folder, plan, gpu_sample, npu_sample)
@@ -124,7 +136,7 @@ def process(context, original, selected, folder):
     try:
         if original.get('triggers') != selected['triggers']:
             raise ValueError('二遍的退化题来源与选题清单不符')
-        target = make_target((context['quality'], context['request']), case, original)
+        target = make_target((context['quality'], context['request'], context['sources']), case, original)
         selection = folder / 'target.json'
         write(selection, target)
         row.update(target=ref(selection), position=target['position'], comparison_token=original['comparison'])
@@ -137,6 +149,8 @@ def process(context, original, selected, folder):
         raise
     except reproduction.ReplayMismatch as exc:
         row.update(result='not_reproduced', reason=safe(exc), reproduction=exc.details)
+    except TopologyGap as exc:
+        row.update(topology=exc.topology, reason=str(exc))
     except (*DATA_ERRORS, RuntimeError, IndexError) as exc:
         row['reason'] = safe(exc)
     return row

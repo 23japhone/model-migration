@@ -103,3 +103,25 @@ def gpu_evidence(path):
         if evidence.value.get("protocol") != measured["protocol"]:
             raise ValueError("GPU 投影与原始回执绑定的评测协议不同")
     return measured, {**refs, "gpu_evidence": evidence.ref, "gpu_manifest": original.ref}
+
+
+def ordinary_evidence(req):
+    checked = read(req['verification'])
+    receipt(checked, 'npu', {'quality-analyze'})
+    measured = projection(checked, 'npu')
+    sources = req['ordinary_sources']
+    if (not sources or sources != checked.value['detailed_report']['ordinary_sources']
+            or sources != measured.value['ordinary_sources'] or measured.ref['path'] != req['measurement']):
+        raise ValueError('普通评测成绩或子集范围与复核回执不一致')
+    refs = {'verification':checked.ref, 'measurement':measured.ref, 'ordinary_sources':sources}
+    for subset, source in sources.items():
+        if checked.value['inputs']['ordinary_sources'].get(subset) != source:
+            raise ValueError('子集没有绑定到本次原始评测输入')
+        origin = bound(source)
+        receipt(origin, 'npu', {'run'})
+    if 'receipt' in req:
+        ref = read(req['receipt']).ref
+        if list(sources.values()) != [ref]:
+            raise ValueError('普通精度来源不唯一或不匹配')
+        refs['receipt'] = ref
+    return measured.value, refs

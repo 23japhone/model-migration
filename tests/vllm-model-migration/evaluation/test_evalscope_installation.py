@@ -180,10 +180,10 @@ class ContextTests(unittest.TestCase):
         from customer_workflow.contract import normalize
         task = normalize(customer())
         self.assertEqual(context.installation({}, task).options['venv'], '/data/evalscope-venv')
-        for backend in ('evalscope', -1):
+        for backend in ('evalscope', 'EvalScope'):
             value = customer()
-            value['accuracy']['evaluator'] = backend
-            self.assertEqual(normalize(value)['accuracy']['evaluator'], 'evalscope')
+            value['accuracy']['datasets'][0]['evaluator'] = backend
+            self.assertEqual(normalize(value)['accuracy']['datasets'][0]['evaluator'], 'evalscope')
         for group in ('environment', 'accuracy'):
             value = customer()
             value[group]['evalscope_install'] = {}
@@ -194,7 +194,7 @@ class ContextTests(unittest.TestCase):
         from customer_workflow.context import installation
         from customer_workflow.contract import normalize
         task = customer()
-        task['accuracy']['evaluator'] = 'AISBench'
+        task['accuracy']['datasets'][0]['evaluator'] = 'AISBench'
         task = normalize(task)
         self.assertIsNone(installation({}, task))
         for options in ({}, {'help': True}, {'upgrade': False}):
@@ -235,16 +235,15 @@ class FlowTests(unittest.TestCase):
         from evalscope_installation import normalize
         session = Mock(value={'steps': {}})
         result = {**installed(Path('/shared')), 'versions': {'evalscope': '1.2.3'}}
-        task = {'accuracy': {'evaluator': 'evalscope'}}
         install = Plan(normalize({'venv': '/shared', 'upgrade': True}))
         with patch.object(effects, 'operation', return_value=result) as operation, patch.object(probe, 'check'):
-            effects.evaluator(session, task, Path('/runs'), install)
-            effects.evaluator(session, task, Path('/runs'), install)
+            effects.evaluator(session, 'evalscope', Path('/runs'), install)
+            effects.evaluator(session, 'evalscope', Path('/runs'), install)
             self.assertEqual(operation.call_count, 2)
             self.assertEqual(operation.call_args.args[3], {'operation': 'evalscope_environment', 'install': install.options})
             result['versions']['evalscope'] = '2.0.0'
             with self.assertRaisesRegex(ValueError, '新.*run-id'):
-                effects.evaluator(session, task, Path('/runs'), install)
+                effects.evaluator(session, 'evalscope', Path('/runs'), install)
             self.assertEqual(session.value['evalscope_environment']['version'], '1.2.3')
             self.assertTrue(session.value['evalscope_environment']['invalidated'])
 

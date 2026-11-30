@@ -13,7 +13,7 @@ class Sources:
         for source in references:
             try:
                 value = bound(source)
-                if value.get('format') in ('tensor-bundle-v1', 'tensor-plan-v1'):
+                if value.get('format') in ('tensor-bundle-v1', 'tensor-capture-package-v2', 'tensor-plan-v1'):
                     case_key(value.get('case'))
                 if not any(old == source for old, _ in self.items):
                     self.items.append((source, value))
@@ -26,7 +26,8 @@ class Sources:
 
     def bundle(self, plan_ref, plan, side):
         matches = []
-        for source, value in self.find('tensor-bundle-v1', plan_sha256=plan_ref['sha256'], hardware=side):
+        fmt = 'tensor-capture-package-v2' if 'ranks' in plan else 'tensor-bundle-v1'
+        for source, value in self.find(fmt, plan_sha256=plan_ref['sha256'], hardware=side):
             fields = [key for key in ('case', 'position', 'model_identity') if value.get(key) != plan[key]]
             if fields:
                 self.issues.append({'source': source, 'reason': side + ' 张量包与采集计划不符：' + '、'.join(fields)})
@@ -81,6 +82,9 @@ def boundary(item):
 
 def common_slot(key, gpu, npu):
     slot = {'id': key[0], 'role': key[1], 'gpu': gpu['path'], 'npu': npu['path']}
+    layouts = {side: item['tp_layout'] for side, item in (('gpu', gpu), ('npu', npu)) if 'tp_layout' in item}
+    if layouts:
+        slot['tp_layout'] = layouts
     sources = {name: item['fp8_scale_source'] for name, item in (('gpu',gpu),('npu',npu)) if 'fp8_scale_source' in item}
     if sources:
         slot['fp8_scale_source'] = sources
@@ -111,13 +115,15 @@ def common_call(gpu, npu, issues):
 
 def inventoried(sources, model):
     inventory = []
+    issues = []
     for side in ('gpu', 'npu'):
         _, value = unique(sources.find('tensor-inventory-v1', hardware=side, model_identity=model), side + ' 调用清单')
         if value is None:
             return [], ['缺少 ' + side + ' 实际调用清单或已核对的双端映射']
+        issues.extend(str(item) for item in value.get('uncovered', []))
         inventory.append(by_key(value['calls'], call_key))
     gpu, npu = inventory
-    calls, issues = [], []
+    calls = []
     for key in dict.fromkeys([*gpu, *npu]):
         item = common_call(gpu[key], npu[key], issues) if key in gpu and key in npu else None
         if item:
@@ -152,18 +158,54 @@ def check_calls(calls):
                     raise ValueError('槽位选择路径必须是列表')
 
 
+def has_ranked_mapping(calls):
+    for call in calls:
+        for slot in call['slots']:
+            layouts = slot.get('tp_layout')
+            if isinstance(layouts, dict) and any(isinstance(parts,list) and len(parts)>1 for parts in layouts.values()):
+                return True
+    return False
+
+
+def ranked_calls(calls, size, issues):
+    complete = []
+    for call in calls:
+        slots = []
+        for slot in call['slots']:
+            layout = slot.get('tp_layout') or {}
+            if not isinstance(layout, dict):
+                layout = {}
+            if all(isinstance(layout.get(side), list) and len(layout[side]) == size and
+                   all(isinstance(part, dict) and part.get('kind') in ('replicated','shard','partial','heads','packed_qkv')
+                       for part in layout[side]) for side in ('gpu','npu')):
+                slots.append(slot)
+            else:
+                issues.append(f"{call['id']}.{slot['id']} 缺少已核对的双端逐 rank 逻辑映射")
+        if slots:
+            item = {**call, 'slots':slots}
+            if slots != call['slots']:
+                item.pop('cpu_reference',None)
+                item['unpaired_slots'] = [s['id'] for s in call['slots'] if s not in slots]
+            complete.append(item)
+    return complete
+
+
 def prepare(sources, target, directory):
     model = target['model_identity']
     prior_ref, prior = persisted_plan(sources, target)
     _, scope = unique(sources.find('tensor-scope-v1', model_identity=model), '已核对的双端映射')
     if scope:
-        calls, issues = scope['calls'], []
+        calls, issues = scope['calls'], list(scope.get('uncovered', scope.get('scope_uncovered', [])))
     elif sources.find('tensor-inventory-v1', model_identity=model) or not prior:
         calls, issues = inventoried(sources, model)
     else:
         calls, issues = prior['calls'], prior.get('scope_uncovered', [])
+    if 'ranks' in target:
+        calls = ranked_calls(calls, len(target['ranks']), issues)
+    elif has_ranked_mapping(calls):
+        return None, [*issues, '多 rank 逻辑映射缺少已确认的两端 TP 大小和设备顺序']
     frozen = versions.pair(sources, target, scope, prior)
-    gaps = versions.missing(frozen)
+    gaps = versions.missing(frozen, ('gpu','npu') if 'ranks' in target else ())
     if not calls or gaps:
         return None, [*issues, *gaps]
     check_calls(calls)

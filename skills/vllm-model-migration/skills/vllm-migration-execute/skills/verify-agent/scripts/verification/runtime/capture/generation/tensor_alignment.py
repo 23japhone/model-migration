@@ -22,27 +22,38 @@ def validate_selection(request):
         raise ValueError('tensor_plan 路径或摘要无效')
 
 
-def snapshot_plan(request, folder):
+def snapshot_plan(request, folder, ready):
     ref = request['tensor_plan']
     raw, plan = read_plan(ref['path'], ref['sha256'])
+    from ..adapters.alignment.plan import validate_topology
+    if plan['format'] == 'npu-cpu-worker-plan-v1':
+        from ..diagnostic.authority import verify
+        verify(plan,ready)
+    devices = [member.get('physical_id') for member in ready.get('rank_workers', [ready])]
+    validate_topology(plan, 'npu', devices)
     if plan['case']['sample_id'] != request['sample_key']:
         raise ValueError('计划的样本身份与 arm 操作不一致')
+    if 'topology' in plan and 'rank_workers' not in ready:
+        write_json(folder / 'target-worker.json', {'pid':ready['pid'], 'rank':ready['rank'], 'device':str(devices[0])})
     # Save the exact bound bytes on the capture mount shared by the worker.
     (folder / 'tensor-plan.json').write_bytes(raw)
 
 
 def verify_worker(ready):
+    if 'rank_workers' in ready:
+        from ..parallel.precision import verify_workers
+        return verify_workers(ready, 'tensor_alignment')
     expected = {'tensor_alignment': True, 'synchronous': True, 'rank': 0, 'mode': 'eager'}
-    if any(type(ready.get(k)) is not type(v) or ready[k] != v for k, v in expected.items()) or 'rank_workers' in ready:
+    if any(type(ready.get(k)) is not type(v) or ready[k] != v for k, v in expected.items()):
         raise ValueError('定向张量采集需要已适配的单卡同步 Eager worker')
 
 
-def target_prediction(folder, mapped, tokens, plan, size):
+def target_prediction(folder, mapped, tokens, plan, size, *, request_folder=None):
     idx = plan['position'] - 1
     if idx >= len(tokens):
         raise ValueError('请求在目标输出前结束')
     frame = read(folder / f'prediction-{idx}.json')
-    accepted = read(folder / f'accepted-{idx}.json')
+    accepted = read((request_folder or folder) / f'accepted-{idx}.json')
     if not frame.get('versions') or frame['versions'] != plan.get('runtime_versions', {}).get('npu'):
         raise ValueError('实际前向的软件版本与冻结的 NPU 计划不同')
     if not frame.get('targeted') or frame.get('profile') != 'tensor_alignment':
@@ -96,11 +107,13 @@ def audit(folder, plan, frame):
     return rows, missing
 
 
-def native_index(folder, bundle, frame, ready):
+def native_index(folder, bundle, frame, ready, *, origin=None):
     execution = {key: frame[key] for key in ('internal_id', 'output_index', 'positions', 'input_ids', 'logits_indices', 'versions')}
     execution.update(trace_id=bundle['trace_id'], phase=bundle['phase'], rank=ready['rank'], mode=ready['mode'],
-                     synchronous=ready['synchronous'], world_size=1, batch_size=1)
-    path = folder / (frame['forward_id'] + '.json')
+                     synchronous=ready['synchronous'], world_size=ready.get('world_size', 1), batch_size=1)
+    if 'physical_id' in ready:
+        execution['device'] = str(ready['physical_id'])
+    path = origin or folder / (frame['forward_id'] + '.json')
     ref = {**file_ref(path, folder), 'path': path.name}
     return write_native_index(folder, 'npu', bundle['plan_sha256'], frame['forward_id'], execution, bundle['tensors'], ref)
 
@@ -109,14 +122,14 @@ def payload_paths(folder, suffixes):
     return {str(p.relative_to(folder)) for p in folder.rglob('*') if p.suffix in suffixes}
 
 
-def audit_payload_files(folder, frame, prediction):
-    vectors = {prediction[key]['path'] for key in ('raw_logits', 'processed_probs')}
+def audit_payload_files(folder, frame, prediction, *, request_folder=None, rank=0):
+    vectors = {prediction[key]['path'] for key in ('raw_logits', 'processed_probs')} if prediction else set()
     if payload_paths(folder, {'.bin'}) != vectors:
         raise ValueError('目标预测向量与实际二进制文件集合不一致')
     step = frame['native_step']
     if type(step) is not int or step < 0:
         raise ValueError('缺少实际 msProbe 前向步')
-    native = folder.parent / 'dump' / 'native' / f'step{step}' / 'rank0'
+    native = (request_folder or folder).parent / 'dump' / 'native' / f'step{step}' / f'rank{rank}'
     if not native.is_dir() or payload_paths(native, {'.pt', '.npy', '.npz', '.pth', '.bin', '.safetensors'}):
         raise ValueError('定向模式的 msProbe 输出目录缺失或意外写入原生 Tensor')
 
@@ -128,12 +141,22 @@ def seal(request, authority, handoff, folder, intent, ready):
     if errors:
         raise ValueError(read(errors[0])['error'])
     mapped, engine, _ = bound_generation(folder, request)
-    completed_forwards(folder)
     digest = intent['tensor_plan']['sha256']
     _, plan = read_plan(folder / 'tensor-plan.json', digest)
+    if plan['format'] == 'npu-cpu-worker-plan-v1':
+        from ..diagnostic.seal import seal_bundle
+        dest = seal_bundle(folder, intent, ready, mapped, engine['token_ids'], plan)
+        return receipt(request, authority, handoff, folder, intent, dest, 'completed')
+    if 'rank_workers' in ready:
+        from ..parallel.target_tensors import seal_bundle
+        dest, status = seal_bundle(folder, intent, ready, mapped, engine['token_ids'], plan)
+        return receipt(request, authority, handoff, folder, intent, dest, status)
+    completed_forwards(folder)
     if read(folder / 'target-frame.json')['plan_sha256'] != digest:
         raise ValueError('前向绑定的采集计划已变化')
     frame, prediction = target_prediction(folder, mapped, engine['token_ids'], plan, ready['vocab_size'])
+    if 'topology' in plan and frame.get('device') != str(ready['physical_id']):
+        raise ValueError('目标前向与实际单卡 worker 的物理设备不同')
     rows, missing = audit(folder, plan, frame)
     audit_payload_files(folder, frame, prediction)
     status = 'incomplete' if missing or frame['tensor_errors'] else 'completed'
@@ -147,6 +170,10 @@ def seal(request, authority, handoff, folder, intent, ready):
     bundle['native_index'] = native_index(folder, bundle, frame, ready)
     dest = folder / 'tensor-bundle.json'
     write_json(dest, bundle)
+    return receipt(request, authority, handoff, folder, intent, dest, status)
+
+
+def receipt(request, authority, handoff, folder, intent, dest, status):
     receipt = {'profile':'tensor_alignment', 'tensor_bundle':file_ref(dest, folder), 'source':authority['source'],
                'http':request['http'], 'native_id':intent['native_id'], 'trace_id':intent['trace_id'],
                'sample_key':intent['sample_key'], 'plan':file_ref(folder / 'tensor-plan.json', folder),

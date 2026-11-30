@@ -76,17 +76,17 @@ class CustomerConclusionTests(unittest.TestCase):
         self.report('gsm8k', 'pass', [self.score(None, 'pass')])
         result = self.result()
         self.assertEqual(result['precision_target'], 'pass')
-        self.assertTrue(result['summary'].startswith('任务已完成，本次约定的任务质量目标均已达标。'))
+        self.assertTrue(result['summary'].startswith('任务已完成，已比较的任务质量指标均已达标。'))
 
-    def test_missing_or_changed_report_prevents_pass(self):
+    def test_changed_report_is_a_gap_while_valid_peer_passes(self):
         self.report('gsm8k', 'pass', [self.score(None, 'pass')])
         ref = self.report('ceval', 'pass', [self.score(None, 'pass')])
         Path(ref['path']).write_text('{}')
         result = self.result()
-        self.assertEqual(result['precision_target'], 'not_evaluated')
+        self.assertEqual(result['precision_target'], 'pass')
         self.assertIn('SHA256', result['summary'])
 
-    def test_partial_legacy_list_cannot_pass_all_declared_baselines(self):
+    def test_partial_legacy_list_retains_pass_and_missing_dataset(self):
         task = dict(self.session.value['inputs'])
         task['accuracy'] = {'datasets': [], 'gpu_baselines': [{'dataset': 'ceval'}, {'dataset': 'gsm8k'}]}
         self.session = Session(self.root / 'runs', self.root / 'task.json', self.session.value['inputs'],
@@ -94,7 +94,7 @@ class CustomerConclusionTests(unittest.TestCase):
         self.session.value['task_quality'] = []
         self.report('ceval', 'pass', [self.score('math', 'pass')])
         result = self.result()
-        self.assertEqual(result['precision_target'], 'not_evaluated')
+        self.assertEqual(result['precision_target'], 'pass')
         self.assertIn('gsm8k', result['summary'])
         self.assertIn('math acc 已达标', result['summary'])
 
@@ -127,10 +127,10 @@ class CustomerConclusionTests(unittest.TestCase):
         self.assertTrue(result['reports'][1]['missing'])
 
     def test_inconsistent_native_pass_cannot_accept_an_unverified_target(self):
-        self.report('ceval', 'pass', [self.score('math', 'pass'), self.score('physics', 'not_evaluated')])
+        self.report('ceval', 'pass', [self.score('math', 'pass'), self.score('physics', 'fail')])
         result = self.result()
         self.assertEqual(result['precision_target'], 'not_evaluated')
-        self.assertIn('约定目标', result['summary'])
+        self.assertIn('已判定评分项', result['summary'])
 
     def test_cancellation_keeps_completed_report_and_unvisited_baseline(self):
         ref = self.report('gsm8k', 'fail', [self.score(None, 'fail')])
@@ -193,7 +193,11 @@ class CustomerConclusionTests(unittest.TestCase):
         self.assertEqual((code, receipt['status'], receipt['success']), (0, 'completed', True))
         summary = receipt['alignment_summary']
         self.assertEqual(summary['task_quality'], receipt['task_quality_conclusion'])
-        self.assertEqual(summary['operator_tensor']['result'], 'not_requested')
+        if task['accuracy'].get('token_alignment'):
+            self.assertEqual(summary['token_prediction']['result'], 'insufficient_evidence')
+            self.assertEqual(summary['operator_tensor']['result'], 'insufficient_evidence')
+        else:
+            self.assertEqual(summary['operator_tensor']['result'], 'not_requested')
         self.assertIn('Token', summary['summary'])
         self.assertEqual(set(receipt['deliverables']), {'accuracy_plan', 'benchmark_plan', 'deployment'})
         for cfg in receipt['deliverables'].values():
@@ -209,8 +213,11 @@ class CustomerConclusionTests(unittest.TestCase):
         score = dict(self.score(None, 'fail'), drop=.8 - .78, npu_minus_gpu=.78 - .8)
         source = self.report('ceval', 'fail', [score])
         task = customer()
-        task['accuracy']['gpu_baselines'] = [{'dataset': 'ceval', 'evaluator': 'evalscope',
-            'scores': [{'metric': 'acc', 'gpu_score': .8, 'target': {'max_drop': .01}}]}]
+        task['environment']['available_npu_devices'] = [4, 5]
+        task['accuracy']['token_alignment'] = {'raw_logits':{'atol':0}, 'processed_scores':{'atol':0}}
+        task['accuracy']['tensor_alignment'] = {}
+        task['accuracy']['gpu_baselines'] = [{'dataset': 'ceval',
+            'scores': [{'metric': 'acc', 'gpu_score': .8, 'max_drop': .01}]}]
 
         def quality_stage(session, *_):
             value = {'operation': 'quality', 'quality_report': source}

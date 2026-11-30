@@ -7,7 +7,7 @@ description: 接收客户 prompt 与 task.json，完成 vLLM-Ascend 模型准备
 
 总入口负责范围、依赖和交接，任务实现仍归各阶段和任务所有。当前支持三个阶段的完整依赖链、显式续接和最终服务策略。 不将静态计划通过描述为部署、精度或整个流程已完成。
 
-交付或搬迁时保留完整总 Skill 目录及嵌套的 `skills/`、`scripts/`、`references/` 和 `assets/`。路径支持从自身位置读取 `references/skill-layout.json`，按[静态资源路径契约](references/contract.md#静态资源路径契约)枚举当前资源并记录实际摘要，不需要构建或刷新资源清单。运行公开 CLI 不依赖仓库目录、Git、调用时 cwd 或额外 PYTHONPATH；单独复制某个子 Skill 不构成完整运行资源。客户 GPU worker 若直接导入张量采集适配器，需按[采集说明](skills/vllm-precision-align/references/tensor.md#客户-gpu-采集与交付)配置该进程的模块搜索路径。请求、资产和证据放在完整总 Skill 根之外。
+交付或搬迁时保留完整总 Skill 目录及嵌套的 `skills/`、`scripts/`、`references/` 和 `assets/`。路径支持从自身位置读取 `references/skill-layout.json`，按[静态资源路径契约](references/contract.md#静态资源路径契约)枚举当前资源并记录实际摘要，不需要构建或刷新资源清单。运行公开 CLI 不依赖仓库目录、Git、调用时 cwd 或额外 PYTHONPATH；单独复制某个子 Skill 不构成完整运行资源。独立 GPU/NPU 张量比较的 GPU worker 若直接导入采集适配器，需按[采集说明](skills/vllm-precision-align/references/tensor.md#客户-gpu-采集与交付)配置该进程的模块搜索路径。请求、资产和证据放在完整总 Skill 根之外。
 
 EvalScope 输出达到已配置上限时，由 [verify-agent-plus](skills/vllm-precision-align/skills/verify-agent-plus/SKILL.md) 保留原生评分并记录截断，其他有效性检查通过即可完成该项评测；总入口不另加“零截断”门槛。原始基线与历史失败结论保持不变，不能用新规则补造旧流程的 completed 回执。
 
@@ -30,8 +30,8 @@ prompt 对数据集内部补值仍使用 accuracy.datasets 列表：与 JSON 的
 
 客户新部署默认空闲卡优先，逐卡剩余显存满足预算时允许共享占用卡；共享组合每张卡额外预留本次剩余显存的5%。容量不足形成用户更换卡决策，独立准备继续；选卡、两次启动前复核及运行归属规则见[共享部署契约](references/customer-observations.md#空闲优先与共享部署)。
 5. 遇到适配或注册，读对应 Skill，完成公开流程并通过 context 补充交接。遇到 semantic_review_required，读实际响应执行 verify review → execute finalize，把最终迁移引用写入 context.migration_result 后续接；禁止脚本代判通过或重复启动服务。
-6. 普通精度步骤之后，逐份处理客户填写的 GPU 基线。基线未提供且意图包含精度评测时，按模型名或仓库 ID 搜索公开 GPU 基线。证据齐全时复用或重跑 NPU 评测，搜索无结果或公开资料不全时记录 `not_evaluated` 和原因。客户回执 `customer-manifest.json` 的 `task_quality[]` 给出各项状态和报告引用。配置 `accuracy.token_alignment` 后，从可比的未达标分项选题，在 `token_alignment[]` 交付清单和可用的比较结果。发现具有双端预测的首差时，自动将同一质量报告及其 Token 报告交给张量阶段。首个可比异常的位置决定采集哪一题、哪一步，结果见 `tensor_alignment[]`。三个交付 JSON 随后按原有条件独立发布到 `work-root/run-id/deliverables/`。导出失败时续接导出，普通单项评测失败时续接受影响项。服务默认 keep。[质量报告](skills/vllm-precision-align/references/contract.md#任务质量对齐) · [Token 选题、二遍取证和绝对容差](references/task-quality.md#从未达标分项进入-token-预测对齐)
-7. 向客户汇报时使用本次回执的 `alignment_summary`。采用 `summary` 首句说明执行与任务质量结果，再用三行表格分别给出任务质量、Token 预测、算子与张量的结论、检查范围、已确认差异和证据缺口。质量行写清超限指标、下降量和允许值，诊断两行按题号、位置及调用槽位说明。同层有差异又有缺项时两者都写，第三层按双端张量验收，在诊断明细里说明采集来源和可用的 CPU 参考。可直接引用各层中文摘要。[客户回执中的三层对齐摘要](references/task-quality.md#客户回执中的三层对齐摘要)
+6. 逐数据集执行 `accuracy.datasets[].evaluator` 指定的普通评测。普通 EvalScope 的有效结果直接与客户 `gpu_baselines` 中的成绩取交集，无额外 NPU 评分请求。缺少基线时列出缺项，出现失败项时自动进入 Token 诊断。有同题同前文首差时生成 NPU/CPU 诊断请求。见[任务质量和 Token 续接](references/task-quality.md)。
+7. 向客户汇报 `alignment_summary` 中的任务质量、Token 首差、模块与 API 诊断结果及采集缺项。任务质量列出可比范围、分差、阈值和单端缺项。全 EvalScope 任务独立核验三文件交付，混合工具任务保留全部已执行的普通评测结果。
 8. 后续性能启动前，调用 [check_evalscope_handoff.py](scripts/check_evalscope_handoff.py) 核验同一客户任务的环境；具体请求与调用约定见[启动前核验](references/evalscope-installation.md#性能启动前只读核验)。仅使用 ready 返回的 benchmark_python 和 env，以 argv 列表及子进程 env 启动获准的性能入口，保存实际解释器和 EvalScope 命令路径。阻塞时不启动性能，也不安装修复；本仓不代跑性能或修改性能插件。两端实际证据齐备才报告共用成功，版本绑定不等于全部依赖锁定。
 
 ```bash
@@ -90,8 +90,8 @@ Agent 负责意图、适配和语义复核；确定性脚本负责阶段委托�
 
 模型服务生命周期唯一归 verify-agent；需要精度测试的服务先保持 keep，内层 stop 请求无效；顶层显式 service_retention=stop 在消费者结束后委托公开 stop，只作用于本次新迁移拥有的 owned 服务。borrowed 及从 migration.result 复用的服务始终保留，停止失败或归属不可核验时报告 unknown 和失败。总入口不直接操作容器、PID 或 NPU worker。
 
-执行状态与验收结论分开：有效精度结果目标 fail 仍可 completed。客户任务质量按显式、发布者或项目默认阈值判定，双端分数缺项时记录原因。交付真实验收、离线测试、未验证项及服务观察时间。静态计划、历史分析和包结构检查均不证明当前服务存活或模型能力。
+执行状态与验收结论分开：有效精度结果目标 fail 仍可 completed。客户任务质量按显式或项目默认阈值判定，发布者阈值适用于独立质量比较的发布者模式，双端分数缺项时记录原因。交付真实验收、离线测试、未验证项及服务观察时间。静态计划、历史分析和包结构检查均不证明当前服务存活或模型能力。
 
 完整流程以精度 evaluations 的 id 显式声明 bindings；deployment 只能绑定 migration，dataset 只能绑定 dataset_preparation。共享数据准备只选一个 dataset 任务；被注入字段必须在原评测请求及阶段条目中留空。原请求不被改写，冻结副本重新计算摘要。完整示例的 keep 可显式改为 stop；先完成所有消费者再收尾，历史分析禁止 stop。
 
-有双端首差时，在客户台账的 `tensor_alignment[]` 查看逐张量比较结论。客户可以通过 `accuracy.tensor_alignment` 覆盖 dtype 默认容差。有单题首异常时，先交付共同采集清单，校验 GPU 材料后再按需运行本端单题。使用运行时资料，或按当前用户明确的验证目的提供标记为 synthetic 的证据。[GPU 操作说明、启用方式与复算](skills/vllm-precision-align/references/tensor.md)
+有双端首差时，在客户台账的 `tensor_alignment[]` 查看 NPU/CPU 诊断请求。该请求固定模型、题目、目标位置、前文、NPU 重放来源与容差，驱动 msProbe 模块采集和 CPU 参考比较。超限的模块调用继续采集 L1，客户回执分别列出超限 API 和缺少对照的调用。

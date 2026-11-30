@@ -11,7 +11,7 @@ def prior_bundles(session, key, request):
             'vllm-precision-align', 'token', 'completed', session.value['run_id']):
         return []
     inputs = stage['inputs']
-    if any(inputs.get(k) != request.get(k) for k in ('quality_report', 'token_alignment', 'native_request')):
+    if any(inputs.get(k) != request.get(k) for k in ('quality_report', 'native_request')):
         return []
     saved = list(inputs['bundles'])
     try:
@@ -19,15 +19,38 @@ def prior_bundles(session, key, request):
         if report['quality_report'] != inputs['quality_report'] or report['selection'] != stage['selection']:
             return saved
         sources.bound(stage['selection'])
-        measured = report.get('npu_measurement', {}).get('bundle')
-        if measured:
-            saved.append(measured)
+        for measured in report.get('npu_measurements', [report.get('npu_measurement', {})]):
+            if measured.get('bundle'):
+                saved.append(measured['bundle'])
     except sources.ERRORS:
         # 子报告无法复核时重新比较。冻结请求中的预测包仍由公开入口逐包验摘要。
         pass
     return saved
 
 
+def exported_cases(source):
+    try:
+        bundle = sources.bound(source)
+        if bundle.get('format') == 'token-prediction-bundle-v1' and bundle.get('hardware') == 'gpu':
+            issued = bundle['source']['sha256']
+            keys = {(row['subset'], row['sample_id']) for row in bundle['cases']}
+            return issued, keys
+    except sources.ERRORS:
+        pass
+    return None
+
+
 def merge(current, saved):
-    """保留其他设备/题目的整包。重复单题交由二遍现有歧义检查。"""
-    return [*current, *(source for source in saved if source not in current)]
+    """新版同一冻结请求可补齐缺题，保留仍有独立题目或设备的旧包。"""
+    digests = {source['sha256'] for source in current}
+    delivered = [batch for source in current if (batch := exported_cases(source))]
+    results = list(current)
+    for source in saved:
+        if source['sha256'] in digests:
+            continue
+        old = exported_cases(source)
+        if old and any(old[0] == issued and old[1] <= keys for issued, keys in delivered):
+            continue
+        results.append(source)
+        digests.add(source['sha256'])
+    return results

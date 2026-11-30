@@ -7,7 +7,7 @@ description: 比较 GPU/NPU 总分、分项和逐题评分，核对同前文的 
 
 `--action tensor` 按冻结计划校验单端张量包或比较 GPU、NPU 两端的同一调用，并复算有等价 CPU 定义的输出。选定范围、按张量类型确定的数值阈值和覆盖回执见[张量与算子比较契约](references/tensor.md)。
 
-`--action token` 读取已核验的单题预测记录，在首个具有双端预测的异常位置现场复算 CPU，记录两端误差与实际计算精度。CPU 数据缺失时保留 mismatch。最小采集字段、绝对容差及一基位置见 [Token 比较契约](references/token.md)。
+`--action token` 读取已核验的单题预测记录，比较同一前文下两端全词表预测与选词，定位首个双端差异。独立请求可显式提供 CPU 模型复算该位置。最小采集字段、绝对容差及一基位置见 [Token 比较契约](references/token.md)。
 
 ## 任务质量对齐
 
@@ -17,9 +17,15 @@ description: 比较 GPU/NPU 总分、分项和逐题评分，核对同前文的 
 
 默认以客户 `baseline.scores[].gpu_score` 为准，报告 `comparison_basis=customer_provided`。NPU 分数须由已完成、测量有效的 `verify-agent-plus` 回执以路径和摘要绑定，并按数据集、指标和可选子集匹配。按客户声明的 `sample_results` 和 NPU 原生逐题成绩配对，缺失或重复的题号进入 `unmatched`。默认只按同一子集的原始题号配对，省略子集时题号须在所选范围内唯一。
 
-仅依赖公开 GPU 分数时填 `baseline_source=publisher` 并提供已核验的 `gpu_evidence`。客户已提供 GPU 分数时，额外材料可用来取得发布者的对应阈值。`target_source` 分别记录显式客户阈值（`customer`）、适用于同一指标和范围的发布阈值（`publisher`）、GPU 基线的 1%（`default_relative`）或保守零阈值（`default_zero`）。显式零有效。比例类指标沿用原生单位，自定义指标可在原生定义中指定 `scale_type`。零基线允许退化量为零，任意零点的分数默认取零。
+客户质量比较按普通 EvalScope 原生报告与客户 GPU 成绩的交集判定，每条成绩的各自范围汇总与共同题分别应用 `max_drop`，任一项失败即保留退化题号并进入 Token 定界。比例换算和双向还原规则见[客户字段](../../../../references/task-quality.md)。客户 Token 比较使用同前文两端预测。
+
+独立请求仅依赖公开 GPU 分数时填 `baseline_source=publisher` 并提供已核验的 `gpu_evidence`。客户已提供 GPU 分数时，额外材料可用来取得发布者的对应阈值。`target_source` 分别记录显式客户阈值（`customer`）、适用于同一指标和范围的发布阈值（`publisher`）、GPU 基线的 1%（`default_relative`）或保守零阈值（`default_zero`）。显式零有效。比例类指标沿用原生单位，自定义指标可在原生定义中指定 `scale_type`。零基线允许退化量为零，任意零点的分数默认取零。
 
 质量报告为每个有效指标给出 GPU 与 NPU 分数、`npu_minus_gpu`、有方向的 `drop`、`target.max_drop` 和来源。下降量等于阈值时通过。任一已确认超限即报告 `fail`。证据缺项单独列出。完整报告的退出码为 0，请求、NPU 来源或输出无效时退出 2。
+
+## 同输入 CPU 模块和 API 对照
+
+`scripts/compare.py --action module-cpu` 读取包含 `diagnostic_request` 和 `capture` 的请求。每项都是带 SHA256 的文件引用。使用 `--action api-cpu` 时再提供 `module_report`。API 报告分别记录原生数值超限、警告、没有 CPU 对照能力的调用，以及工具执行和数据覆盖缺口。[采集与结果契约](../../references/tensor.md)
 
 ## 导入 GPU 原生 EvalScope 运行
 
@@ -45,4 +51,4 @@ description: 比较 GPU/NPU 总分、分项和逐题评分，核对同前文的 
 
 发布者在同次原始 GPU 运行记录 `source.scores[]` 中可以注明 `metric`、可选 `subset`、`gpu_score` 与 `target: {"max_drop": 0.005}`。阈值采用该指标原生单位。自动发现只采用原记录中与原生指标、范围及评分唯一对应的显式非负数值。比较分项的 `target_evidence.kind=publisher` 和 `source` 引用指向原始发布文件。总分与每个子集分别核对目标，缺少对应发布阈值时采用该指标的默认值。
 
-质量比较按数据集、指标及可选子集匹配分数。GPU 与 NPU 的请求报文、逐步 Token、logits 或内部张量均非本任务输入。某项已约定目标未通过时，报告的 `next_action.failed_scores` 列出适合下一阶段复测的指标与子集，后续采集由下一阶段独立发起。
+质量比较按数据集、指标及可选子集匹配分数。质量比较读取两端的成绩记录。逐步预测和张量分别由 Token 和张量比较动作读取。某项已约定目标未通过时，报告的 `next_action.failed_scores` 列出适合下一阶段复测的指标与子集，后续采集由下一阶段独立发起。

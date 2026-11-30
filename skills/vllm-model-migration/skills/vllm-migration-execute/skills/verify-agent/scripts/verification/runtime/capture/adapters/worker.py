@@ -10,6 +10,7 @@ from . import state
 from .batch import worker as batch_worker
 from .joint import window as joint
 from .alignment import worker as targeted
+from .alignment.inventory_window import observe as observe_inventory
 from .decode_cache.runtime import observe_decode, prepare_worker, selected
 from .coverage import Coverage
 from .eager_calls import EagerCalls
@@ -64,7 +65,7 @@ class Recorder:
         role = 'worker' if self.world_size == 1 else f'worker-rank{self.rank}'
         if self.world_size > 1:
             identity['state_shards'] = tp.shards(model, runner.model_config.hf_text_config, self.world_size)
-        single_eager = self.world_size == 1 and not async_mode
+        target_capable = not async_mode and getattr(runner, 'speculative_config', None) is None
         if self.rank == 0 and not async_mode:
             self.install_sampler()
         self.direct_calls = EagerCalls(model, self)
@@ -77,8 +78,8 @@ class Recorder:
         state.ready(role, **prepare_worker(self, model), **identity, mode='eager', synchronous=not async_mode,
                     batch_identity=batch_capable, batch_joint=batch_capable, vocab_size=self.size, layers=layers,
                     modules=self.modules, architecture=self.architecture, direct_eager_modules=self.direct_calls.paths,
-                    coverage_capability='modules_and_registered_apis', token_prediction=single_eager,
-                    tensor_alignment=single_eager and targeted.can_arm(),
+                    coverage_capability='modules_and_registered_apis', token_prediction=target_capable,
+                    tensor_alignment=target_capable and targeted.can_arm(),
                     hooks=worker_hooks(self.rank, async_mode))
 
     def install_sampler(self):
@@ -285,7 +286,7 @@ def install(cls):
             return forward(self, num_tokens_padded, input_ids, positions, *args, **kwargs)
         rec.observe(rec.start, input_ids, positions)
         window = rec.observing(num_tokens_padded) if hasattr(rec, 'observing') else observe_decode(rec)
-        with window:
+        with window, observe_inventory(rec):
             return forward(self, num_tokens_padded, input_ids, positions, *args, **kwargs)
     def sampled(self, *args, **kwargs):
         rec = getattr(self, '_verify_recorder', None)

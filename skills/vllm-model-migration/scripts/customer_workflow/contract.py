@@ -5,13 +5,13 @@ import re
 
 from .tensor_alignment import validate_policy as tensor_policy
 from .token_alignment import validate_policy
-from .quality.inputs import items as quality_items, normalize_one
+from .quality.inputs import items as quality_items, normalize_baseline
 from .defaults.policy import CONTAINER, DATASETS, REPOSITORY, container_name, unspecified
 
 FIELDS = {
     'model': ('model_repository_id', 'path', 'model_name'),
     'environment': ('image_name', 'container_name', 'available_npu_devices'),
-    'accuracy': ('evaluator', 'datasets', 'gpu_baselines', 'token_alignment', 'tensor_alignment'),
+    'accuracy': ('datasets', 'gpu_baselines', 'token_alignment', 'tensor_alignment'),
 }
 FILES = ('benchmark_plan.json', 'accuracy_plan.json', 'deployment.json')
 
@@ -96,10 +96,14 @@ def environment(value):
 
 def dataset_fields(value):
     """校验条目明确字段；prompt 可以只补其中几项，不提前套用默认。"""
-    value = optional_fields(value, ('name', 'path', 'subset_list', 'limit'), 'accuracy.datasets[]')
+    value = optional_fields(value, ('name', 'evaluator', 'path', 'subset_list', 'limit'), 'accuracy.datasets[]')
     name = text(value['name'], 'accuracy.datasets[].name')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', name):
         raise ValueError('accuracy.datasets[].name 必须为原生评测数据集标识')
+    if not default(value['evaluator']):
+        value['evaluator'] = text(value['evaluator'], 'accuracy.datasets[].evaluator').lower()
+        if value['evaluator'] not in ('evalscope', 'aisbench'):
+            raise ValueError('accuracy.datasets[].evaluator 仅支持 evalscope 或 aisbench')
     if not default(value['path']):
         value['path'] = path(value['path'], 'accuracy.datasets[].path')
     if not default(value['subset_list']):
@@ -111,6 +115,8 @@ def dataset_fields(value):
 
 def dataset(value):
     value = dataset_fields(value)
+    if default(value['evaluator']):
+        raise ValueError('accuracy.datasets[].evaluator 为显式数据集必填字段')
     if default(value['path']) and value['name'] not in DATASETS:
         raise ValueError('accuracy.datasets[].path 必须为绝对路径；该数据集没有默认路径')
     return value
@@ -120,8 +126,8 @@ def dataset_list(items, check):
     if not isinstance(items, list) or not items:
         raise ValueError('accuracy.datasets 必须为非空列表')
     rows = [check(item) for item in items]
-    if len({item['name'] for item in rows}) != len(rows):
-        raise ValueError('accuracy.datasets 数据集名称不得重复')
+    if len({(item['evaluator'], item['name']) for item in rows}) != len(rows):
+        raise ValueError('accuracy.datasets 评测器与数据集的组合不得重复')
     return rows
 
 
@@ -134,13 +140,7 @@ def accuracy(value):
     if baselines == []:
         value['gpu_baselines'] = -1
     elif not unspecified(baselines):
-        value['gpu_baselines'] = [normalize_one(row) for row in quality_items(baselines, 'gpu_baselines')]
-    evaluator = value['evaluator']
-    if not default(evaluator):
-        evaluator = text(evaluator, 'accuracy.evaluator').lower()
-    if not default(evaluator) and evaluator not in ('evalscope', 'aisbench'):
-        raise ValueError('accuracy.evaluator 仅支持 evalscope 或 aisbench')
-    value['evaluator'] = evaluator
+        value['gpu_baselines'] = [normalize_baseline(row) for row in quality_items(baselines, 'gpu_baselines')]
     items = value['datasets']
     if default(items):
         return
@@ -168,10 +168,8 @@ def normalize(raw):
     for key in ('gpu_baselines', 'token_alignment', 'tensor_alignment'):
         if default(accuracy[key]):
             del accuracy[key]
-    if default(accuracy['evaluator']):
-        accuracy['evaluator'] = 'evalscope'
     if default(accuracy['datasets']):
-        accuracy['datasets'] = [dataset({'name': name}) for name in DATASETS]
+        accuracy['datasets'] = [dataset({'name': name, 'evaluator': 'evalscope'}) for name in DATASETS]
     for row in accuracy['datasets']:
         if default(row['path']):
             row['path'] = '/data/' + row['name']

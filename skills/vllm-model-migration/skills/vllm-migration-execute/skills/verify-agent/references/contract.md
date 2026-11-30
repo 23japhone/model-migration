@@ -128,7 +128,7 @@ begin 核验自有 retained 服务、新适配器真实 worker/engine/frontend �
 
 单卡 Eager（同步或显式 `--async-scheduling`）的 `profile="batch_joint"` 在成员回执中增加原生张量切片、logits 和可选的全层缓存状态。`profile="batch_identity"` 只记录真实前向、Token 行和接受结果。两种批次模式都在 arm 的 `requests[]` 中一次登记至少两个成员，每项包含 `sample_key`、`native_id` 和组内唯一的 `trace_id`。随后按成员分别 seal。见[批次身份协议](runtime-capture.md#查询同一次前向中的多个请求)。
 
-单卡同步 Eager 的 arm 可选 `profile="token_prediction"`，按样本导出完整词表预测回执。参数、实际 HTTP 字节约束和可迁移文件布局见[单题预测协议](runtime-capture.md#仅采集单题的-token-预测)。
+单卡或单机纯 TP 同步 Eager 的 arm 可选 `profile="token_prediction"`，按样本导出完整词表预测回执。参数、实际 HTTP 字节约束和可迁移文件布局见[单题预测协议](runtime-capture.md#仅采集单题的-token-预测)。
 
 前端从实际 engine_client.generate 参数取得 external ID，经 InputProcessor 记录 engine internal ID，并记录完整响应 ID 与最终引擎 Token 序列；不会将 Chat 请求套成固定 cmpl 后缀。worker 前向覆盖模型执行至 compute_logits；关闭 debugger 后复制原始全词表 logits，argmax 前复制处理后分数，调度器输出为最终接受依据。每个已开启前向都有 begin/end。seal 核对正式响应、接受序列、前文、所有 Token 前向、实际模块/API 调用与文件后生成 capture-receipt。EOS 短输出允许封存，不伪造第二个 Token。
 
@@ -137,3 +137,11 @@ begin 核验自有 retained 服务、新适配器真实 worker/engine/frontend �
 msProbe 的覆盖范围为实际模块与注册 API；不保证设备 kernel 内部或未注册扩展内部可见。hook 包及目标源码摘要仍须匹配。采集失败不更改普通部署生命周期结论；会话操作自身失败返回 1，输入错误 2，成功 0。end 仅释放本次会话，未完结实际请求保留租约；不停止模型或其他任务。采集回执与查询产物独立于部署交接，后者不回写。
 
 单机多卡的全程采集使用 `capture-session`。封存回执包含一次逻辑前向及所有参与卡的本地逐层原值索引。按输出或 prompt 位置读取时可指定 `rank`。设备、分片及快照预算的语义见[运行时采集](runtime-capture.md#单机张量并行联合采集)。
+
+## NPU/CPU 首差的模块与 API 采集
+
+在已加载本版 worker 适配器的 retained 同步 Eager 服务上，精度任务使用单题 `capture-session` 租约与 `profile="tensor_alignment"`。若 `tensor_plan` 的格式为 `npu-cpu-worker-plan-v1`，worker 会在冻结前文、目标位置和输出行一致时打开 msProbe 窗口。配置沿用已核对的同步 `tensor` / `mix`，L0 与 L1 表示从该窗口选择的模块或 API 边界。普通 `tensor-plan-v1` 继续按清单采集指定槽位。
+
+L0 按实际进入顺序记录每个模块的路径、rank、调用序号、输入参数、输出以及进入时的参数和缓冲区。实物保留原始 dtype 和形状，相同实参提供可跨重放复核的值摘要。L1 单独重放，只将 L0 比较回执列出的失败调用及其内部注册 API 送入原生数据收集器，并再次核对该次调用的输入摘要。每份 `dump.json` 和相邻的 `dump_tensor_data/` 都绑定到原生调用树和当前 worker 的文件。无法封存的操作数、未识别的模块和未注册的融合计算在报告中保留为待定位项。
+
+服务侧回执提供 `tensor_bundle` 和 `receipt` 两个摘要引用。前者指向 `npu-cpu-worker-capture-v1`，后者绑定租约、样本、原始 HTTP 字节、部署和采集计划。单机纯 TP 的每个模块调用保留实际 rank，输出 rank 的原始 logits、处理后概率和已接受 Token 用于核验同端复现。完整用户入口及输出字段见[精度阶段契约](../../../../vllm-precision-align/skills/verify-agent-plus/references/contract.md#npu-cpu-首差定向重放)。

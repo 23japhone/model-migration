@@ -6,8 +6,39 @@ from .selection import case_key
 SOURCE_ERRORS = (OSError, ValueError, TypeError, KeyError)
 
 
+def ordinary_requests(refs):
+    declared = refs.get('ordinary_sources', {})
+    if not declared:
+        return {}
+    receipt = bound(refs['verification'])
+    if ((receipt.get('task_id'), receipt.get('operation'), receipt.get('status')) !=
+            ('verify-agent-plus', 'quality-analyze', 'completed') or
+            receipt['detailed_report'].get('ordinary_sources') != declared or
+            receipt['evidence'].get('quality_evidence') != refs['measurement']):
+        raise ValueError('普通评测的复核回执与首轮来源不符')
+    natives = receipt['detailed_report']['native_requests']
+    if set(natives) != set(declared):
+        raise ValueError('子集复核范围与首轮来源不同')
+    return natives
+
+
+def ordinary_replay(refs, subset, native):
+    source = refs['ordinary_sources'][subset]
+    original = bound(source)
+    if (original.get('task_id'), original.get('operation'), original.get('status')) != (
+            'verify-agent-plus', 'run', 'completed'):
+        raise ValueError('子集重放缺少已完成的普通评测回执')
+    if (native['protocol']['subsets'] != [subset]
+            or native['measurement']['deployment'] != original['inputs']['deployment']):
+        raise ValueError('子集重放请求与冻结的普通评测输入不同')
+    return original
+
+
 def stable_roster(refs, source, checked):
     details = checked['detailed_report']
+    if 'ordinary_sources' in refs:
+        ordinary_requests(refs)
+        return details['stable_samples']
     if source == refs['receipt']:
         return details.get('stable_samples', {})
     if checked.get('operation') != 'quality-analyze' or checked['inputs']['source'] != refs['receipt']:
@@ -43,6 +74,7 @@ class NativeScores:
     def __init__(self, report, needed):
         self.npu = {}
         self.stable = {}
+        self.ordinary = report.get('evidence', {}).get('ordinary_sources', {})
         self.issues = []
         if not needed:
             return
@@ -55,6 +87,8 @@ class NativeScores:
                 self.issues.append('NPU 原生逐题补取失败：' + safe(error))
 
     def roster(self, subset):
+        if self.ordinary:
+            bound(self.ordinary[subset])
         identifiers = self.stable.get(subset, [])
         if not isinstance(identifiers, list):
             raise ValueError('NPU 稳定题号名册格式无效')

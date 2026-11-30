@@ -50,7 +50,7 @@ class PromptResolutionTests(unittest.TestCase):
                 else:
                     raw['environment']['container_name'] = marker
                 code, result, workflow, preflight, _, resolved = self.invoke(raw, {
-                    'environment.container_name': 'vllm_model', 'accuracy.evaluator': 'aisbench'})
+                    'environment.container_name': 'vllm_model'})
                 self.assertEqual(code, 0, result)
                 task = workflow.call_args.args[1]
                 self.assertEqual(task['environment']['container_name'], 'vllm_model')
@@ -84,12 +84,13 @@ class PromptResolutionTests(unittest.TestCase):
 
     def test_effective_backend_controls_installation_guards(self):
         raw = customer()
+        del raw['accuracy']['datasets']
         with patch.object(context, 'protect', wraps=context.protect) as guard:
-            code, result, workflow, _, install, _ = self.invoke(raw, {'accuracy.evaluator': 'aisbench'})
+            code, result, workflow, _, install, _ = self.invoke(raw, {'accuracy.datasets': [{'name': 'ceval', 'evaluator': 'aisbench'}]})
         self.assertEqual(code, 0, result)
         guard.assert_not_called()
         self.assertIs(install.call_args.args[1], workflow.call_args.args[1])
-        code, result, workflow, *_ = self.invoke(raw, {'accuracy.evaluator': 'aisbench'}, evalscope_install={})
+        code, result, workflow, *_ = self.invoke(raw, {'accuracy.datasets': [{'name': 'ceval', 'evaluator': 'aisbench'}]}, evalscope_install={})
         self.assertEqual(code, 2, result)
         self.assertIn('不适用', result['reason'])
         workflow.assert_not_called()
@@ -124,18 +125,18 @@ class PromptResolutionTests(unittest.TestCase):
 
     def test_valid_explicit_conflicts_stop_before_environment_and_business(self):
         raw = customer()
-        raw['accuracy']['evaluator'] = 'evalscope'
-        code, result, workflow, _, install, resolved = self.invoke(raw, {'accuracy.evaluator': 'aisbench'})
+        raw['accuracy']['datasets'][0]['evaluator'] = 'evalscope'
+        code, result, workflow, _, install, resolved = self.invoke(raw, {'accuracy.datasets': [{'name': 'ceval', 'evaluator': 'aisbench'}]})
         self.assertEqual(code, 3, result)
-        self.assertEqual(result['next_action'], {'owner': 'user', 'conflicts': ['accuracy.evaluator']})
+        self.assertEqual(result['next_action'], {'owner': 'user', 'conflicts': ['accuracy.datasets[0].evaluator (ceval)']})
         workflow.assert_not_called()
         install.assert_not_called()
         resolved.assert_called_once()
 
     def test_precision_fields_merge_by_their_customer_contract(self):
-        baseline = [{'dataset': 'ceval', 'evaluator': 'evalscope',
+        baseline = [{'dataset': 'ceval',
                      'scores': [{'metric': 'accuracy', 'gpu_score': 0.75}]}]
-        equivalent = [{**baseline[0], 'evaluator': 'EvalScope', 'task_revision': None}]
+        equivalent = [{**baseline[0], 'subset_list': None}]
         policy = {'raw_logits': {'atol': 0}, 'processed_scores': {'atol': 0.01}}
         for key, declared, prompt, expected in (
                 ('gpu_baselines', [], baseline, baseline), ('gpu_baselines', baseline, [], baseline),
@@ -180,7 +181,7 @@ class PromptResolutionTests(unittest.TestCase):
                 workflow.assert_not_called()
 
     def test_explicit_validation_keeps_unresolved_values_without_defaults(self):
-        raw = {'model': {'model_name': None}, 'environment': {}, 'accuracy': {'evaluator': -1}}
+        raw = {'model': {'model_name': None}, 'environment': {}, 'accuracy': {'datasets': -1}}
         original = copy.deepcopy(raw)
         with patch.object(contract, 'container_name', side_effect=AssertionError('no derived defaults')):
             checked = contract.validate(raw)
@@ -211,7 +212,8 @@ class PromptResolutionTests(unittest.TestCase):
 
     def test_resume_keeps_snapshot_backend_and_frozen_prompt_distinct(self):
         raw = customer()
-        prompt = {'accuracy.evaluator': 'aisbench', 'environment.container_name': 'selected'}
+        del raw['accuracy']['datasets']
+        prompt = {'accuracy.datasets': [{'name': 'ceval', 'evaluator': 'aisbench'}], 'environment.container_name': 'selected'}
         code, first, workflow, *_ = self.invoke(raw, prompt)
         self.assertEqual(code, 0, first)
         session = workflow.call_args.args[0]
@@ -221,8 +223,8 @@ class PromptResolutionTests(unittest.TestCase):
         code, again, _, _, _, resolved = self.invoke(raw, prompt)
         self.assertEqual(code, 0, again)
         self.assertEqual(first['inputs'], again['inputs'])
-        self.assertEqual(again['inputs']['accuracy']['evaluator'], 'evalscope')
-        self.assertEqual(again['declared_inputs']['accuracy']['evaluator'], 'aisbench')
+        self.assertEqual(again['inputs']['accuracy']['datasets'][0]['evaluator'], 'evalscope')
+        self.assertEqual(again['declared_inputs']['accuracy']['datasets'][0]['evaluator'], 'aisbench')
         resolved.assert_called_once()
         code, rejected, workflow, *_ = self.invoke(raw, {**prompt, 'environment.container_name': 'changed'})
         self.assertEqual(code, 2, rejected)
@@ -232,10 +234,10 @@ class PromptResolutionTests(unittest.TestCase):
     def test_plan_is_json_preview_without_context_or_effects(self):
         self.args.plan = True
         with patch.object(context, 'load', side_effect=AssertionError('plan must not load context')):
-            code, result, workflow, _, _, resolved = self.invoke(customer(), {'accuracy.evaluator': 'aisbench'})
+            code, result, workflow, _, _, resolved = self.invoke(customer(), {'accuracy.datasets': [{'name': 'ceval', 'evaluator': 'aisbench'}]})
         self.assertEqual(code, 0, result)
         self.assertEqual(result['status'], 'not_run')
-        self.assertEqual(result['inputs']['accuracy']['evaluator'], 'evalscope')
+        self.assertEqual(result['inputs']['accuracy']['datasets'][0]['evaluator'], 'evalscope')
         self.assertIn('尚未合成 prompt', ' '.join(result['uncovered']))
         self.assertFalse(self.args.work_root.exists())
         workflow.assert_not_called()

@@ -15,6 +15,7 @@ from .defaults import model as default_model, devices as default_devices, state 
 from .defaults import image as default_image
 from .defaults.policy import pending
 from .evaluation.datasets import bind_prepared, reusable_request
+from .evaluation import routing
 
 ERRORS = (ValueError, KeyError, TypeError, OSError, RuntimeError)
 
@@ -48,14 +49,11 @@ def prepare(session, task, observations, work_root):
 def data_jobs(session, task, observations, work_root):
     jobs = []
     for index, dataset in enumerate(task['accuracy']['datasets']):
-        partial = copy.deepcopy(task)
-        partial['accuracy']['datasets'] = [dataset]
-        rows = guarded(session, 'catalog-' + str(index), lambda: assets.dataset_jobs(partial, observations))
+        rows = guarded(session, 'catalog-' + str(index), lambda: assets.dataset_jobs(task, observations, index))
         if rows is None:
             jobs.append({'id': 'dataset-' + str(index) + '-unresolved', 'dataset': dataset,
                          'blocked_reason': '原生数据集目录或官方配置未就绪'})
         for job in rows or []:
-            job['id'] = 'dataset-' + str(index) + '-' + job['id'].rsplit('-', 1)[1]
             value = guarded(session, job['id'], lambda job=job: prepare_dataset(session, job, work_root))
             if value and value.get('status') == 'completed':
                 checked = guarded(session, job['id'] + '-identity', lambda: bind_prepared(
@@ -131,24 +129,16 @@ def precision(session, task, observations, jobs, work_root, reusable):
         raise ValueError('精度等待有效部署与数据集声明')
     handoff = sources.bound(migration['deployment'])
     service_source = migration.get('review_revalidated', migration['tasks']['verify']['receipt'])
-    rows, bindings = [], {}
+    session.value['evaluation_jobs'] = {
+        job['id']: {'evaluator': job['dataset']['evaluator'], 'dataset': job['dataset']['name'],
+                    'subset': job['subset']['name']} for job in jobs if 'subset' in job}
+    session.save()
+    rows = []
     for job in jobs:
-        if 'receipt' not in job:
-            rows.append({'id': job['id'], 'blocked_reason': job.get('blocked_reason', '对应数据准备未完成')})
-            bindings[job['id']] = {'deployment': 'migration'}
-            continue
-        value = guarded(session, job['id'] + '-configuration', lambda: evaluation_request(
-            session, task, job, observations, handoff['endpoint']))
-        if value is None:
-            rows.append({'id': job['id'], 'blocked_reason': '精度配置生成失败，详见客户台账'})
-            bindings[job['id']] = {'deployment': 'migration'}
-            continue
-        row = {'id': job['id'], 'request': session.artifact(job['id'] + '-evaluation', value)}
-        source = reusable.get(job['id'])
-        if source and sources.bound(source)['inputs'] == {**value, 'deployment': service_source}:
-            row['result'] = source
-        rows.append(row)
-        bindings[job['id']] = {'deployment': 'migration'}
+        row = guarded(session, job['id'] + '-configuration', lambda: evaluation_row(
+            session, task, job, observations, handoff['endpoint'], service_source, reusable.get(job['id'])))
+        rows.append(row or {'id': job['id'], 'blocked_reason': '精度配置或复用回执无效，详见客户台账'})
+    bindings = {row['id']: {'deployment': 'migration'} for row in rows}
     request = {'schema_version': '1.0', 'scope': 'deployment_precision', 'stages': {
         'migration': {'result': session.value['steps']['migration']['receipt']},
         'precision': {'request': session.artifact('precision', {'schema_version': '1.0', 'evaluations': rows}),
@@ -156,20 +146,36 @@ def precision(session, task, observations, jobs, work_root, reusable):
     return execute(session, 'entry', 'vllm-model-migration', request, work_root)
 
 
+def evaluation_row(session, task, job, observations, endpoint, service_source, source):
+    if 'receipt' not in job:
+        return {'id': job['id'], 'blocked_reason': job.get('blocked_reason', '对应数据准备未完成')}
+    value = evaluation_request(session, task, job, observations, endpoint)
+    row = {'id': job['id'], 'request': session.artifact(job['id'] + '-evaluation', value)}
+    if source:
+        original = sources.bound(source)
+        if original['inputs'] == {**value, 'deployment': service_source}:
+            if original['status'] != 'completed' or original['conclusions'].get('evaluation_validity') != 'pass':
+                raise ValueError('匹配的精度复用回执未通过原评测有效性核验')
+            row['result'] = source
+    return row
+
+
 def evaluation_request(session, task, job, observations, endpoint):
     if accuracy.context_tokens([job]) > session.value['resolved_deployment']['capacity']['max_model_len']:
         raise ValueError('实际部署上下文不足以容纳该精度项与 8192 输出预算，不截断输入')
-    return accuracy.request(task, job, job['prepared'], observations['evaluator'], endpoint,
+    evaluator = routing.environment(observations, job['dataset']['evaluator'])
+    return accuracy.request(task, job, job['prepared'], evaluator, endpoint,
                             session, observations['deployment']['thinking_supported'])
 
 
 def complete(session, task, observations, supplied, work_root, jobs):
-    if (pending(task) or not all(session.ready(name) for name in ('environment', 'preparation', 'migration', 'entry'))
+    required = [routing.environment_step(name) for name in routing.backends(task)] + ['preparation', 'migration', 'entry']
+    if (pending(task) or not all(session.ready(name) for name in required)
             or not jobs or any('receipt' not in job for job in jobs)):
         return session.finish('blocked', next_action=recovery.pending(session) or context.next_actions(['resolve_failed_steps']))
-    if task['accuracy']['evaluator'] != 'evalscope':
+    if not routing.delivery_supported(task):
         return session.finish('blocked', delivery_supported=False, next_action='aisbench_three_json_unsupported',
-                              uncovered=['AISBench 精度可执行，本轮不交付三个 JSON'])
+                              uncovered=['本轮包含 AISBench，已保留普通精度回执，三个 JSON 仅支持全 EvalScope 普通评测'])
     runtime = supplied.get('runtime_environment')
     if not runtime:
         migration = session.ready('migration')
@@ -180,17 +186,34 @@ def complete(session, task, observations, supplied, work_root, jobs):
     return session.finish('completed', deliverables=result['deliverables'], export_manifest=result['manifest'])
 
 
+def prepare_evaluators(session, task, observations, work_root, install):
+    observations.pop('evaluator', None)
+    observations.pop('evaluators', None)
+    environments = {}
+    backends = routing.backends(task)
+
+    def prepare(backend):
+        options = install if backend == 'evalscope' else None
+        result = effects.evaluator(session, backend, work_root, options)
+        package = 'evalscope' if backend == 'evalscope' else 'ais-bench-benchmark'
+        return {'python': result['python'], 'version': result['versions'][package]}
+
+    for backend in backends:
+        observed = guarded(session, routing.environment_step(backend), lambda: prepare(backend))
+        if observed:
+            environments[backend] = observed
+    if not environments:
+        return
+    observations['evaluators'] = environments
+    if len(backends) == 1:
+        observations['evaluator'] = environments[backends[0]]
+    if 'aisbench' in environments:
+        observations.setdefault('asset_python', environments['aisbench']['python'])
+
+
 def discover(session, task, observations, work_root, install=None):
     """环境、模型与缺省镜像各记台账，单项失败不阻止其他发现。"""
-    observations.pop('evaluator', None)
-    environment = guarded(session, 'environment', lambda: effects.evaluator(
-        session, task, work_root, install))
-    if environment:
-        package = 'evalscope' if task['accuracy']['evaluator'] == 'evalscope' else 'ais-bench-benchmark'
-        observations['evaluator'] = {'python': environment['python'], 'version': environment['versions'][package]}
-        if task['accuracy']['evaluator'] == 'aisbench':
-            # AISBench 使用任务自建环境，其已冻结的 SDK 可供资产准备复用。
-            observations.setdefault('asset_python', environment['python'])
+    prepare_evaluators(session, task, observations, work_root, install)
     if 'model_resolution' not in observations:
         asset_environment = {'python': observations['asset_python']} if observations.get('asset_python') else {}
         resolved = guarded(session, 'model_resolution', lambda: effects.resolve_model(session, task, asset_environment, work_root))
@@ -213,7 +236,7 @@ def previous_observations(session, supplied):
 
 def workflow(session, task, supplied, work_root, install):
     if install is not None and install.is_preview:
-        return effects.preview(session, task, work_root, install)
+        return effects.preview(session, work_root, install)
     from .tensor_alignment.continuation import resume
     resumed = resume(session, task, supplied, work_root, guarded)
     if resumed is not None:
@@ -230,7 +253,7 @@ def workflow(session, task, supplied, work_root, install):
     if prepared and prepared['status'] == 'completed' and not pending(task):
         guarded(session, 'migration', lambda: migrate(session, task, observations, jobs, work_root,
                                                      supplied))
-        if session.ready('environment') and not session.ready('entry'):
+        if observations.get('evaluators') and not session.ready('entry'):
             guarded(session, 'entry', lambda: precision(session, task, observations, jobs, work_root,
                                                        {**recovery.evaluations(session.previous),
                                                         **supplied.get('evaluation_results', {})}))
@@ -251,7 +274,7 @@ def run(args, source, raw, parent):
         return session.finish('blocked', next_action={'owner': 'user', 'conflicts': conflicts})
     default_state.begin(session, task)
     session.value['context_source'] = sources.ref(args.context)
-    session.value['delivery_supported'] = task['accuracy']['evaluator'] == 'evalscope'
+    session.value['delivery_supported'] = routing.delivery_supported(task)
     session.save()
     from coordination.runtime.runner import cancelled
     handlers = {sig: signal.signal(sig, cancelled) for sig in (signal.SIGINT, signal.SIGTERM)}

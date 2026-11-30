@@ -98,3 +98,20 @@ def load(handoff, original=None):
 
 def effective_runtime(handoff, original=None):
     return load(handoff, original)[2]
+
+
+def pure_tp_command(command, size):
+    """部署命令声明的所有并行维度须与观察到的单机 TP 卡数相符。"""
+    dimensions = {'-dp','-pp','-pcp','-dcp','--pipeline-parallel-size','--data-parallel-size',
+                  '--prefill-context-parallel-size','--decode-context-parallel-size','--nnodes'}
+    declared = []
+    for i, arg in enumerate(command):
+        flag, sep, inline = arg.replace('_', '-').partition('=')
+        value = inline if sep else next(iter(command[i + 1:i + 2]), '')
+        if flag in ('--tensor-parallel-size', '-tp'):
+            declared.append(value)
+        if flag in ('--config', '--enable-expert-parallel', '-ep') or flag in dimensions and value != '1':
+            return False
+        if size > 1 and flag == '--distributed-executor-backend' and value != 'mp':
+            return False
+    return (declared or ['1']) == [str(size)]

@@ -29,13 +29,13 @@
 
 成功标准按所选任务判断：资产身份齐备、支持路线有据、适配/注册进入最终载体、真实权重功能通过、原生评测有效，以及适用的比较与目标结论。完整 `deployment_precision/run` 还需独立导出三个交付 JSON。测量有效但目标未达标时，应交付真实 `fail`，不追求把报告改成通过。
 
-任务质量对齐使用 EvalScope 总分、分项和可选逐题成绩，结果写入客户回执的 `task_quality[]`。有精度意图且未提供 GPU 基线时，先按模型检索公开资料，资料不足则记录缺项并继续交付。对未达标分项选定的题目，单卡同步 Eager 文本贪心复测可从同一请求取得原生评分和逐步 Token 预测。若两端在同一前文出现预测差异，可在首个异常位置按调用比较 GPU/NPU 张量，并对具有等价实现的算子做 CPU 复核。[任务质量与 Token 复测契约](../skills/vllm-model-migration/references/task-quality.md#从未达标分项进入-token-预测对齐) · [张量取证与比较契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md)
+客户任务按数据集指定评测工具，允许混合 EvalScope 与 AISBench。第一层只读本次普通 EvalScope 成绩与客户 GPU 基线，比较交集。失败项进入定向 Token 诊断，同前文首差触发 NPU/CPU 采集请求。第三层消费该请求执行 L0 模块 CPU 对照和异常调用的 L1 acc_check 复测，实机结论以对应采集回执为准。[输入与回执契约](../skills/vllm-model-migration/references/task-quality.md)
 
 本仓不承担 SGLang 迁移、框架自动选择、正式性能测试和优化、自动异常修复循环、重新量化、训练、多机调度或宿主插件发布。保留的旧文件契约不改变当前框架范围。
 
 ## 当前状态
 
-2026-11-26，三阶段判定优化经 `f1c1180` 合入本地 `dev`。[客户入口离线验收](TESTING.md#三阶段精度结论与仅补张量的续接)覆盖 CPU 复算失败后的张量达标、超限和证据不足三个出口。此前 Qwen3.5-27B 已完成 NPU 单题重跑和复用验证，真实 GPU/NPU 联合验证仍待完成。[质量验收](TESTING.md#2026-11-25-任务质量对齐单题验收) · [张量验收](TESTING.md#2026-11-25-运行时张量与算子对齐)
+2026-11-30 合入本地 `dev` 的客户流程已通过离线验收。用例覆盖共同题得分触发 Token 选题、用 CPU 重算同输入模块、仅对超限调用下钻 L1。真实 GPU 预测与 NPU 首差的联合复现、对应 L0/L1 设备采集仍待验收。[任务质量与选题](TESTING.md#第一层成绩与-token-选题) · [模块与 API 诊断](TESTING.md#npucpu-第三层诊断) · [已有单机 TP 实测范围](TESTING.md#单卡与单机纯-tp-的三层对齐)
 
 截至 2026-11-26，`verify-agent` 可独立采集 msProbe 张量并通过 mindie-debugger 观察已适配层的缓存状态。普通注意力和 GDN 的单机同步 Eager 采集按所选物理卡数工作。Llama 和 Qwen 的单卡、双卡已有 NPU 实测，四卡和八卡已通过离线验证。单卡还分别验收了 Llama 和 Qwen 的 ACLGraph 文本请求，以及 DeepSeek-V2-Lite-Chat 的 Eager MLA 缓存。单卡同步文本批次已有双模型全程数值对照。异步批次已有 Llama 共享前向的请求归属和双模型单前向数值证据，双模型多请求全程联合验收待完成。[使用契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md) · [按模型和模式查看实测证据](MSPROBE_RUNTIME_CAPTURE.md)
 

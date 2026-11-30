@@ -41,13 +41,32 @@ def first_measurement(report):
     return original
 
 
+def replay_measurement(report, request, cases):
+    first = first_measurement(report)
+    refs = report['evidence']
+    native = request['native_request']
+    if 'ordinary_sources' not in refs:
+        if first['protocol'] != native['protocol']:
+            raise ValueError('定向重跑与原始质量测量协议不同')
+        return first
+    receipt = bound(refs['verification'])
+    details = receipt['detailed_report']
+    subsets = {row['subset'] for row in cases}
+    if len(subsets) != 1:
+        raise ValueError('普通评测的定向重跑须绑定同一子集')
+    subset = subsets.pop()
+    if (details['native_requests'].get(subset) != native
+            or details['ordinary_sources'][subset] != refs['ordinary_sources'][subset]):
+        raise ValueError('重跑输入与该子集的首轮只读复核不同')
+    bound(refs['ordinary_sources'][subset])
+    return {**first, 'protocol': native['protocol'], 'static_conditions': details['static_by_subset'][subset]}
+
+
 def selection(request):
     selected = bound(request['selection'])
     report = bound(request['quality_report'])
     protocol = request['native_request']['protocol']
-    first = first_measurement(report)
-    if first['protocol'] != protocol:
-        raise ValueError('定向重跑与原始质量测量协议不同')
+    first = replay_measurement(report, request, selected['cases'])
     if selected['quality_report'] != request['quality_report'] or selected['dataset'] != protocol['dataset']:
         raise ValueError('选题不属于当前质量报告与数据集')
     failed = [r for r in report['scores'] if r.get('precision_target') == 'fail']
@@ -146,9 +165,11 @@ def run(request, parent, run_id):
             manifest['evidence']['tensor_bundles'] = [row['record'] for row in cases]
             manifest['evidence']['replay_reviews'] = [row['review'] for row in cases]
         elif cases:
+            from .inventory import optional_inventory
+            inventory = optional_inventory(attempt, cases, native['protocol']['model_identity'], manifest['detailed_report'])
             path = attempt / 'token-bundle.json'
             write(path, {'format': 'token-prediction-bundle-v1', 'hardware': 'npu', 'evidence_kind': 'runtime',
-                         'quality_report_sha256': request['quality_report']['sha256'], 'cases': cases})
+                         'quality_report_sha256': request['quality_report']['sha256'], 'cases': cases, **inventory})
             manifest['evidence']['token_bundle'] = ref(path)
         manifest['conclusions']['evaluation_validity'] = 'fail' if issues else 'pass'
         return finish(manifest, 'failed' if issues else 'completed')

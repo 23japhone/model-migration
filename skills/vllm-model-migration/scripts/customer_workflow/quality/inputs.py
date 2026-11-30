@@ -1,6 +1,6 @@
-"""客户 GPU 成绩与复测条件的静态合同；不解析版本或访问资产。"""
+"""客户填报的 EvalScope 汇总分和逐题成绩。"""
 import math
-import re
+from decimal import Decimal, InvalidOperation
 
 from ..defaults.policy import unspecified
 
@@ -24,8 +24,15 @@ def items(value, label):
 
 
 def number(value):
+    if isinstance(value, str) and value.strip().endswith('%'):
+        try:
+            amount = Decimal(value.strip()[:-1])
+        except InvalidOperation as error:
+            raise ValueError('百分数格式无效') from error
+        if amount.is_finite():
+            return amount
     if type(value) not in (int, float) or not math.isfinite(value):
-        raise ValueError('评分或生成参数必须为有限数字')
+        raise ValueError('评分必须为有限数字')
     return value
 
 
@@ -56,76 +63,30 @@ def sample(row, subset):
 
 
 def score(row):
-    value = fields(row, ('metric', 'gpu_score'), ('subset', 'target', 'sample_results'))
+    value = fields(row, ('metric',), ('subset', 'gpu_score', 'max_drop', 'sample_results'))
     name(value['metric'], 'metric')
-    number(value['gpu_score'])
-    optional(value, 'subset', 'target', 'sample_results')
+    optional(value, 'subset', 'max_drop', 'sample_results')
     if 'subset' in value:
         name(value['subset'], 'subset')
-    if value.get('target') == {}:
-        value.pop('target')
-    if 'target' in value:
-        target = fields(value['target'], ('max_drop',))
-        if number(target['max_drop']) < 0:
-            raise ValueError('max_drop 须为非负数')
+    if 'max_drop' in value and number(value['max_drop']) < 0:
+        raise ValueError('允许下降量须非负数')
+    if 'gpu_score' in value:
+        number(value['gpu_score'])
     if 'sample_results' in value:
         if not isinstance(value['sample_results'], list):
             raise ValueError('sample_results 须为数组')
         value['sample_results'] = [sample(r, value.get('subset')) for r in value['sample_results']]
+    if 'gpu_score' not in value and not value.get('sample_results'):
+        raise ValueError('成绩至少需要 gpu_score 或非空 sample_results')
     return value
 
 
-def prompt_config(raw):
-    value = fields(raw, (), ('request_format', 'enable_thinking', 'system_prompt', 'prompt_template', 'chat_template'))
-    if 'request_format' in value and value['request_format'] not in ('chat', 'completion'):
-        raise ValueError('request_format 须为 chat 或 completion')
-    if 'enable_thinking' in value and type(value['enable_thinking']) is not bool:
-        raise ValueError('enable_thinking 须为布尔值')
-    for key in ('system_prompt', 'prompt_template', 'chat_template'):
-        if key in value and not isinstance(value[key], str):
-            raise ValueError(key + ' 须为模板文本')
-    return value
-
-
-def generation_config(raw):
-    value = fields(raw, (), ('temperature', 'top_p', 'top_k', 'max_tokens', 'seed', 'stop'))
-    for key in ('max_tokens', 'seed', 'top_k'):
-        if key in value and type(value[key]) is not int:
-            raise ValueError(key + ' 须为整数')
-    if value.get('max_tokens', 1) <= 0 or number(value.get('temperature', 0)) < 0:
-        raise ValueError('输出预算或温度超出范围')
-    if not 0 < number(value.get('top_p', 1)) <= 1:
-        raise ValueError('top_p 超出范围')
-    if 'stop' in value:
-        stops = value['stop']
-        for stop in ([stops] if isinstance(stops, str) else items(stops, 'stop')):
-            name(stop, 'stop')
-    return value
-
-
-def normalize_one(raw):
-    value = fields(raw, ('evaluator', 'dataset', 'scores'),
-                   ('evaluator_version', 'subset_list', 'task_name', 'task_revision',
-                    'prompt_config', 'generation_config', 'scoring_config'))
-    optional(value, 'evaluator_version', 'subset_list', 'task_name', 'task_revision',
-             'prompt_config', 'generation_config', 'scoring_config')
-    for key in ('evaluator', 'dataset', 'task_name', 'task_revision'):
-        if key in value:
-            name(value[key], key)
-    value['evaluator'] = value['evaluator'].lower()
-    if 'evaluator_version' in value and not re.fullmatch(r'[0-9][A-Za-z0-9.+!-]*', name(value['evaluator_version'], '版本')):
-        raise ValueError('evaluator_version 须为精确发行版本')
+def normalize_baseline(raw):
+    value = fields(raw, ('dataset', 'scores'), ('subset_list',))
+    name(value['dataset'], 'dataset')
+    optional(value, 'subset_list')
     if 'subset_list' in value:
         value['subset_list'] = unique([name(s, 'subset') for s in items(value['subset_list'], 'subset_list')], '子集')
-    if 'prompt_config' in value:
-        value['prompt_config'] = prompt_config(value['prompt_config'])
-    if 'generation_config' in value:
-        value['generation_config'] = generation_config(value['generation_config'])
-    if 'scoring_config' in value:
-        cfg = fields(value['scoring_config'], (), ('scorer_name', 'scorer_version', 'answer_extraction',
-                                                   'normalization', 'invalid_answer_policy'))
-        for key, text in cfg.items():
-            name(text, key)
     scores = [score(r) for r in items(value['scores'], 'scores')]
     unique([(s.get('subset'), s['metric']) for s in scores], '指标与分项组合')
     value['scores'] = scores

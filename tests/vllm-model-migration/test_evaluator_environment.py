@@ -21,7 +21,7 @@ class InputTests(unittest.TestCase):
         for evaluator in ('evalscope', 'aisbench'):
             for python in (-1, '/opt/eval/bin/python'):
                 task = customer()
-                task['accuracy']['evaluator'] = evaluator
+                task['accuracy']['datasets'][0]['evaluator'] = evaluator
                 task['environment']['evaluator_python'] = python
                 with self.subTest(evaluator=evaluator, python=python), self.assertRaisesRegex(ValueError, '未知字段'):
                     normalize(task)
@@ -51,13 +51,13 @@ class FailureEvidenceTests(unittest.TestCase):
         aisbench = {'python': '/task/bin/python', 'versions': {'ais-bench-benchmark': '1.2.3'}}
         observations = {'model_resolution': {'request': {'source': 'modelscope'}}}
         with patch.object(runner.effects, 'evaluator', return_value=aisbench):
-            runner.discover(session, {'accuracy': {'evaluator': 'aisbench'}}, observations, Path('/runs'))
+            runner.discover(session, {'accuracy': {'datasets': [{'evaluator': 'aisbench'}]}}, observations, Path('/runs'))
         self.assertEqual(observations['asset_python'], '/task/bin/python')
         modern = {'python': '/borrowed/bin/python', 'versions': {'evalscope': '1.2.3'},
                   'method': 'install_evalscope'}
         observations = {'model_resolution': {'request': {'source': 'local'}}}
         with patch.object(runner.effects, 'evaluator', return_value=modern):
-            runner.discover(session, {'accuracy': {'evaluator': 'evalscope'}}, observations, Path('/runs'))
+            runner.discover(session, {'accuracy': {'datasets': [{'evaluator': 'evalscope'}]}}, observations, Path('/runs'))
         self.assertNotIn('asset_python', observations)
 
     def test_sdk_is_prepared_separately_only_after_resolver_reports_missing(self):

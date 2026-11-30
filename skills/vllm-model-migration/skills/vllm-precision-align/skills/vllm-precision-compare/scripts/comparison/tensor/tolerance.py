@@ -1,15 +1,14 @@
 """按原件 dtype 选择容差，使用采集包的乘数还原 FP8 数值。"""
 from dataclasses import dataclass
 from decimal import Decimal
+import json
 import math
+from pathlib import Path
 from sys import float_info
 
 
-DEFAULTS = {
-    'float64': (1e-7, 1e-7), 'float32': (1e-5, 1.3e-6),
-    'float16': (1e-5, 1e-3), 'bfloat16': (1e-5, 1.6e-2),
-    'float8_e4m3fn': (2 ** -9, .125), 'float8_e5m2': (2 ** -16, .25),
-}
+_POLICY = Path(__file__).resolve().parents[3] / 'assets/tensor-tolerances.json'
+DEFAULTS = {name: (spec['atol'], spec['rtol']) for name, spec in json.loads(_POLICY.read_text())['by_dtype'].items()}
 
 
 def multiplier(value):

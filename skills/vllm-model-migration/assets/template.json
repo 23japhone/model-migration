@@ -15,10 +15,10 @@
     ]
   },
   "accuracy": {
-    "evaluator": "evalscope",
     "datasets": [
       {
         "name": "ceval",
+        "evaluator": "evalscope",
         "path": "/data/ceval",
         "subset_list": [
           "accountant",
@@ -28,6 +28,7 @@
       },
       {
         "name": "gsm8k",
+        "evaluator": "evalscope",
         "path": "/data/gsm8k",
         "subset_list": [
           "default"

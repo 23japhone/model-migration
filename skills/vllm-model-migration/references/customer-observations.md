@@ -2,6 +2,10 @@
 
 本文件是 Agent 的执行合同。客户输入仍只有 prompt 与 task.json。以下 context 和发现请求由 Agent 在实际运行主机、Skill 资源外生成，不要求客户手写。
 
+## 按评测器准备数据集观察
+
+客户的每个评测项以评测器和数据集名称共同标识。混合任务通过 `observations.datasets_by_evaluator[工具名][数据集名]` 提交各自的 catalog、准备配方和实际子集。单工具任务也可使用 `observations.datasets[数据集名]`。安装后的解释器和版本按后端绑定。原生 EvalScope catalog 的 dataset 参数只包含数据选择字段，工具身份由本次调用确定。客户回执的 `evaluation_jobs` 关联子任务 ID、评测器、原生数据集和子集，用于复核普通成绩与续跑。
+
 ## 启动和续接
 
 先完整阅读所用阶段和任务的 SKILL.md、公开契约。客户 `--task --plan` 不读取内部 context、不安装、不下载、不接触设备。运行前确认本次目标主机和操作范围；部署请求已授权的必要准备不重复询问，开发代码授权不等于目标主机运行授权。
@@ -14,11 +18,11 @@ context 为 UTF-8 JSON 对象，必需 `schema_version: "1.0"`、`task_source: {
 
 prompt_fields 必须为对象，只使用 `model.model_name`、`model.path`、`environment.image_name`、`environment.available_npu_devices` 等现有两层字段路径，不新增数组叶子路径；旧名称、deployment 分组与 evaluator_python 均拒绝。原始 JSON 和 prompt 显式值复用同一字段校验，非法值不作为业务冲突。JSON 字段缺失/null/整数 -1 时，先以 prompt 明确参数补齐，再应用静态默认；显式值冲突集中确认。context 统一完成一次合成，环境前置检查与 runner 共享结果，不各自重新补值；合成资产路径在写台账前检查边界，task 来源摘要在创建台账前再次核对。
 
-数据集补值使用完整名称序列的 `accuracy.datasets` 列表：两边已有列表时名称、数量、顺序必须一致，prompt 的每项带 name，其余只写需要补齐或明确的 path/subset_list/limit。未修改项保留为 `{ "name": "gsm8k" }` 等名称条目。字段缺失/null/-1 不清空另一来源的明确要求；双方明确且不同按具体数据集/字段报告冲突。子集列表不合并，不接受索引路径。整组 JSON 未指定时，prompt 决定完整列表；最终声明仍须满足客户完整校验。示例和边界见[客户补值契约](customer-task.md#prompt-补齐数据集字段)。
+数据集补值使用完整名称序列的 `accuracy.datasets` 列表：两边已有列表时名称、数量、顺序必须一致。prompt 的每项带 name，同名多工具条目还须带 evaluator，其余只写需要补齐的字段。未修改项保留为 `{ "name": "gsm8k" }` 等名称条目。字段缺失/null/-1 不清空另一来源的明确要求；双方明确且不同按具体数据集/字段报告冲突。子集列表不合并，不接受索引路径。整组 JSON 未指定时，prompt 给出带 name 和 evaluator 的完整列表；最终声明仍须满足客户完整校验。示例和边界见[客户补值契约](customer-task.md#prompt-补齐数据集字段)。
 
 精度字段遵循相同的合成顺序。JSON 中的 `accuracy.gpu_baselines: []` 可由 prompt 的显式基线补齐；prompt 中的空基线列表也会保留 JSON 已有的基线。省略的 Token 或张量策略可由 prompt 补齐。显式 `accuracy.tensor_alignment: {}` 会传给张量阶段。
 
-续接时将新取得的 GPU 或 NPU 预测包放入 `evidence`。客户入口从同一 run-id 的 Token 阶段回执核对质量报告、Token 容差和原生请求，合并两次提交的预测包。已交付三个 JSON 后，只补张量材料时可沿用冻结的上游报告。该路径要求有效声明已开启张量对齐、前次 Token 报告绑定本轮质量报告、其余上下文一致。损坏的张量材料会在诊断中记录缺项；普通执行和普通续接仍校验每份输入证据的文件摘要。
+续接时将新取得的 GPU 或 NPU 预测包放入 `evidence`。客户入口从同一 run-id 的 Token 阶段回执核对质量报告、Token 容差和原生请求，合并两次提交的预测包。前次 Token 报告绑定本轮质量、其余上下文一致时，可补交同一现场的 NPU 采集回执、调整张量容差，或继续尚待采集的诊断。阶段复用已核验的上游报告和采集，已完成交付时复核三个文件的摘要。[张量诊断与续接](../skills/vllm-precision-align/references/tensor.md#客户任务与独立入口)
 
 内部回执 inputs 保留原有归一化客户声明语义，仅用于追溯和续接比较；其静态默认不用于选择实际后端或检查实际资产路径。declared_inputs 冻结合成 prompt 后的声明，effective_inputs 保存实际参数，default_resolutions 保存动态解析值、来源类别、资产/主机身份及证据引用。原 task 不回写。首次解析可在续接中完成；已冻结值或绑定身份变化要求新 run-id，不恢复旧结果。即使一次续接没有 context，冻结记录也保留。模型名和默认容器名未解析时阻塞名称消费者；设备池未解析只阻塞部署。--plan 只作尚未合成 prompt 的 JSON 预览，不读取 context 或运行时证据。
 
@@ -86,6 +90,8 @@ Agent 在包外生成复核 JSON，并将其 `{path,sha256}` 写入 `observation
 只给模型名称不足以确认权重存在；仓库 ID/path 未指定时仍按客户契约进行有界缓存发现。仓库 ID 未指定的完整本地模型仅记录本地内容身份，不声明上游一致。没有完整本地模型时继续按原远程准备合同核验仓库、固定 revision 和逐文件身份。默认 model_name 的来源顺序及架构别名边界见[客户契约](customer-task.md#字段)，读取配置名称不能代替本节身份复核。
 
 ### 原生数据集目录
+
+AISBench 可为各子集提供 `aisbench_config`，省略时沿用该工具 catalog 的配置。每份原生配置只声明一个数据集，其 `abbr` 对应该项的 `dataset-<数据集声明序号>-<子集序号>`，两者从 0 计数。例如首个数据集的首个子集写 `dataset-0-0`。配置还需匹配准备好的文件、split、截取范围、部署端点与模型标识。
 
 `datasets` 是数据集名到目录对象的映射，每项包含：
 

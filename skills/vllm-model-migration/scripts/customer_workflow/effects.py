@@ -5,7 +5,7 @@ import uuid
 from coordination.runtime import sources
 from coordination.runtime.process import call
 from skill_paths import skill_root
-from .evaluation import lifecycle
+from .evaluation import lifecycle, routing
 
 
 class OperationBlocked(ValueError):
@@ -35,21 +35,22 @@ def operation(session, key, owner, request, work_root, python=None, entry='custo
     return printed.get('result', printed)
 
 
-def evaluator(session, task, work_root, install=None):
-    if task['accuracy']['evaluator'] == 'evalscope':
+def evaluator(session, backend, work_root, install=None):
+    if backend == 'evalscope':
         return lifecycle.run(session, work_root, install, operation)
     if install:
         raise ValueError('evalscope_install 不适用于 AISBench')
-    old = session.ready('environment')
+    key = routing.environment_step(backend)
+    old = session.ready(key)
     request = {'operation': 'environment', 'packages': ['ais-bench-benchmark', 'huggingface-hub', 'modelscope', 'transformers']}
     if old:
         request['versions'] = old['result']['versions']
-    return operation(session, 'environment', 'vllm-migration-prepare',
+    return operation(session, key, 'vllm-migration-prepare',
                      request, work_root)
 
 
-def preview(session, task, work_root, install):
-    result = evaluator(session, task, work_root, install)
+def preview(session, work_root, install):
+    result = evaluator(session, 'evalscope', work_root, install)
     if result.get('status') != 'not_run':
         raise ValueError('安装帮助或预览不得产生就绪结论')
     return session.finish('not_run', next_action='install_preview_only', installation=result)
@@ -79,7 +80,7 @@ def functional_inputs(session, task, asset, observations, jobs, work_root):
     recipe = observations['deployment']
     request = generation.observation_request(task, asset, recipe)
     observed = operation(session, 'functional_inputs', 'verify-agent', request, work_root,
-                         python=observations['evaluator']['python'])
+                         python=routing.functional_python(observations))
     functional = generation.bind(observed, request, recipe)
     return functional, generation.deployment_context(jobs, functional, recipe)
 

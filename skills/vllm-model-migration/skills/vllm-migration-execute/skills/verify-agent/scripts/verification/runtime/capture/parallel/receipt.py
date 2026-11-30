@@ -29,7 +29,8 @@ def scheduled_entries(folder, mapped, tokens, intent, interrupted=False):
         raise ValueError('引擎接受输出数量不符')
     prompt = mapped['prompt_ids']
     sequence = prompt + (tokens if interrupted else tokens[:-1])
-    cursor = output = 0
+    cursor = initial_position(ordered, intent, prompt)
+    output = 0
     known = set()
     for order, path in enumerate(ordered):
         plan = read(path)
@@ -56,6 +57,15 @@ def scheduled_entries(folder, mapped, tokens, intent, interrupted=False):
         cursor = stop
     if (not interrupted and cursor != len(sequence)) or output != len(tokens):
         raise ValueError('调度时间线未覆盖全部输入或输出')
+
+
+def initial_position(ordered, intent, prompt):
+    if not ordered or intent.get('profile') not in ('tensor_alignment', 'token_prediction'):
+        return 0
+    position = read(ordered[0])['position']
+    if type(position) is not int or not 0 <= position < len(prompt):
+        raise ValueError('首个实际前向缺少有效的 prompt 计算位置')
+    return position
 
 
 def collect(root, folder, intent, ready, mapped, tokens, interrupted=False):

@@ -39,7 +39,7 @@ def tokenizer_settings(raw, payload):
     return tokenizer, template, kwargs
 
 
-def prompt_length(sample, tokenizer, template, kwargs):
+def prompt_ids(sample, tokenizer, template, kwargs):
     messages = sample['input']
     if not isinstance(messages, list):
         raise ValueError('原生 Chat 请求须提供冻结的 role/content 消息')
@@ -48,7 +48,11 @@ def prompt_length(sample, tokenizer, template, kwargs):
                                         return_dict=False, return_tensors=None, padding=False, truncation=False, **kwargs)
     if not isinstance(ids, list) or not ids or any(type(token) is not int for token in ids):
         raise ValueError('实际 tokenizer 未产出单题 token ID')
-    return len(ids)
+    return ids
+
+
+def prompt_length(sample, tokenizer, template, kwargs):
+    return len(prompt_ids(sample, tokenizer, template, kwargs))
 
 
 def inspect(raw, tasks, payload):

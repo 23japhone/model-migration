@@ -3,43 +3,51 @@
     "model_repository_id": "Qwen/Qwen3.5-27B"
   },
   "environment": {
-    "available_npu_devices": [0]
+    "available_npu_devices": [
+      0
+    ]
   },
   "accuracy": {
-    "evaluator": "evalscope",
     "datasets": [
       {
         "name": "ceval",
-        "subset_list": ["accountant"],
-        "limit": 10
+        "evaluator": "evalscope",
+        "subset_list": [
+          "accountant",
+          "advanced_mathematics"
+        ],
+        "limit": 100
+      },
+      {
+        "name": "gsm8k",
+        "evaluator": "evalscope"
       }
     ],
     "gpu_baselines": [
       {
-        "evaluator": "evalscope",
         "dataset": "ceval",
-        "subset_list": ["accountant"],
-        "prompt_config": {
-          "request_format": "chat",
-          "enable_thinking": false
-        },
-        "generation_config": {
-          "temperature": 0,
-          "top_p": 1
-        },
         "scores": [
+          {
+            "metric": "accuracy",
+            "gpu_score": 0.8,
+            "max_drop": 0.01
+          },
           {
             "subset": "accountant",
             "metric": "accuracy",
             "gpu_score": 0.75
           }
         ]
+      },
+      {
+        "dataset": "gsm8k",
+        "scores": [
+          {
+            "metric": "accuracy",
+            "gpu_score": 0.85
+          }
+        ]
       }
-    ],
-    "token_alignment": {
-      "raw_logits": {"atol": 0.05},
-      "processed_scores": {"atol": 0.001}
-    },
-    "tensor_alignment": {}
+    ]
   }
 }

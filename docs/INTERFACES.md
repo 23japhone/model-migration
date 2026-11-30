@@ -23,9 +23,10 @@
 | [adapt-agent](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/adapt-agent/reference/contract.md) | `scripts/adapt.py` | `--action capture/check`，不自动生成适配代码 |
 | [vllm-model-register](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-register/references/contract.md) | `scripts/register.py`、`scripts/check.py` | 注册与只读载体复验 |
 | [verify-agent](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md) | `scripts/verify.py` | `--action verify/review/stop/inspect-devices/capture-one/capture-session/capture-read`；采集会话消费部署报告并交付独立采集回执，见[输入输出](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md) |
+| [客户 GPU 采集](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md) | `scripts/gpu_collect.py`（verify-agent） | 客户 Token 续接消费 GPU 预测包。独立 GPU/NPU 张量比较可另行提交张量计划采集 GPU 张量包 |
 | [vllm-precision-align](../skills/vllm-model-migration/skills/vllm-precision-align/references/contract.md) | `scripts/precision.py` | `--action run/analyze/quality/token/tensor`，其中 `tensor` 按单题冻结采集计划并调度比较。[张量阶段契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md) |
-| [verify-agent-plus](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/contract.md) | `scripts/validator.py` | `--action run/analyze/preflight/quality-run/quality-analyze/token-run/tensor-run`。preflight 仅原生本地数据核验，tensor-run 按计划复测并采集 NPU 证据 |
-| [vllm-precision-compare](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/SKILL.md) | `scripts/compare.py` | `--action quality/token/tensor` 分别比较任务成绩、逐题 Token 预测和逐调用张量。tensor 支持单端证据预检及双端离线比较。[张量比较契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/references/tensor.md) |
+| [verify-agent-plus](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/contract.md) | `scripts/validator.py` | `--action run/analyze/preflight/quality-run/quality-analyze/token-run/tensor-run/npu-cpu-capture`。preflight 仅原生本地数据核验，npu-cpu-capture 执行客户 L0/L1 定向采集，tensor-run 服务于独立双端比较 |
+| [vllm-precision-compare](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/SKILL.md) | `scripts/compare.py` | `--action quality/token/tensor` 分别比较任务成绩、逐题 Token 预测和逐调用张量。客户诊断用 `--action module-cpu` 比较模块，用 `--action api-cpu` 复测 API。独立 tensor 动作支持单端证据预检及双端离线比较。[张量比较契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/references/tensor.md) |
 | [three-step-demarcation](../skills/vllm-model-migration/skills/vllm-precision-align/skills/three-step-demarcation/references/contract.md) | `scripts/demarcation.py` | `--action run/analyze`；服务链路三步定界（请求校验 → 渲染反解 → 原始生成对照） |
 
 `--plan` 表示无业务执行效果的检查，但读取范围不同：例如总入口只读顶层形状，准备阶段还会委托子任务计划。不得将某一入口的计划行为推广到全部入口，不能从 `ready=true` 或退出 0 推断资产、服务或评测已有效。
@@ -43,7 +44,7 @@
 
 ## 精度与交接兼容性
 
-客户 `task.json` 必须包含 `model`、`environment` 和 `accuracy` 三组对象。正式执行会合成 prompt 与 JSON 中的显式条件。可选的 `accuracy.gpu_baselines` 提供第一遍直接使用的 GPU 成绩，可附 GPU 评测信息。`accuracy.token_alignment` 为第二遍指定两项容差，从有效质量报告中已确认的失败分项选题。一旦确认双端在同前文的首个预测差异，就进入张量比较。省略 `accuracy.tensor_alignment` 或填写空对象时使用逐张量 dtype 默认容差，两项容差均可单独覆盖。CPU 重算提供偏差归因。普通精度测试的 `accuracy.datasets[].limit` 只约束普通测试的样本范围。评测结果和缺项记录在客户回执中，三个交付 JSON 沿用既有结构。[客户字段与默认值](../skills/vllm-model-migration/references/customer-task.md#字段) · [基线字段及示例](../skills/vllm-model-migration/references/task-quality.md)
+客户 `task.json` 必须包含 model、environment、accuracy 三组。每个显式数据集声明 name 和 evaluator，客户用 gpu_baselines 提供已有 EvalScope 成绩，按交集和 max_drop 比较普通 NPU 评测。已确认的失败项自动进入 Token 对齐；有同前文首差时签发 NPU/CPU 请求并执行模块和 API 对照。`precision.py --action tensor` 可以直接读取该单题 JSON。[客户输入](../skills/vllm-model-migration/references/customer-task.md) · [客户回执](../skills/vllm-model-migration/references/task-quality.md)
 
 执行时先校验显式 JSON，再由 context 一次合成 prompt、应用静态默认；前置检查与业务执行共享实际参数。inputs 保留原归一化快照用于续接比较。--plan 不读取 context，仅作尚未合成 prompt 的 JSON 预览，其后端与默认参数不表示最终执行选择。
 

@@ -15,6 +15,7 @@ def tolerance_change(previous, current):
     def other_inputs(task):
         accuracy = dict(task.get('accuracy', {}))
         accuracy.pop('tensor_alignment', None)
+        accuracy.pop('token_alignment', None)
         return {**task, 'accuracy': accuracy}
 
     return other_inputs(previous) == other_inputs(current)

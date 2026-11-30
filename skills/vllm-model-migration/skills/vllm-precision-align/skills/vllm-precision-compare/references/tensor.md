@@ -20,11 +20,11 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 ## 实物与来源
 
-`tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase`、`rank=0` 和实际来源 `evidence_kind`。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，当前单卡同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。
+`tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase`、`rank` 和实际来源 `evidence_kind`。单卡独立包使用 `rank=0`。多卡时每个子包填写实际 rank，比较入口读取[本端总索引](#单机多卡-tp-原件)。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。
 
 `tensors[]` 每项指明 `call`、`slot`、相对该包目录的 `path`、`sha256`、实际 `shape`、`dtype`（如 `bfloat16`）和 `layout="strided"`。支持单张量 `.pt`（`torch.load(weights_only=True,map_location="cpu")`）及 `.npy`（`allow_pickle=False`）。离散数据保持原 dtype；量化模块需要明确作用范围内的实际编码、比例等状态。稀疏、复数和 PyTorch 量化张量在当前比较器中记为未覆盖。引用路径不得越界或经过符号链接。
 
-采集器可附带绑定摘要的相对 `native_index` 引用。提供该索引的包均核验其字节和前向身份。该文件的格式为 `tensor-native-index-v1`，记录实际设备、计划摘要、rank、前向 ID、张量清单和 `execution`。后者绑定 trace ID、引擎内部请求 ID、零基输出索引、输入 ID 与位置、实际预测行、单卡同步 Eager 和单请求条件。各张量记录包含 msProbe 的 `native_name`、`native_parent`、`occurrence`、实参 `argument` 和整个前向内的 `ordinal`。计划声明的 `scalar_args`、`arguments_complete` 也要与原生记录一致。提供 `native_frame` 时重读并核验其执行身份、有效行和张量清单。带原生索引的包使用独立采集目录，目录内递归发现的张量文件须与清单一致。
+每个 TP 子包都须提供相对路径和 SHA256 绑定的 `native_index`。旧单卡计划未声明设备拓扑时，此项可选。提供该索引的包均核验其字节和前向身份。该文件的格式为 `tensor-native-index-v1`，记录实际设备、计划摘要、rank、前向 ID、张量清单和 `execution`。后者绑定 trace ID、引擎内部请求 ID、零基输出索引、输入 ID 与位置、实际预测行、同步 Eager 单请求条件、本端 rank 和 `world_size`。计划冻结了拓扑时，还须提交 `native_frame`，按计划的设备顺序核对本 rank 的物理设备。各张量记录包含 msProbe 的 `native_name`、`native_parent`、`occurrence`、实参 `argument` 和整个前向内的 `ordinal`。计划声明的 `scalar_args`、`arguments_complete` 也要与原生记录一致。提供 `native_frame` 时重读并核验其执行身份、有效行和张量清单。带原生索引的包使用独立采集目录，目录内递归发现的张量文件须与清单一致。
 
 原生索引还需由目标 worker 记录 `execution.versions`。其中 `torch`、`vllm`、`msprobe` 三个实际版本字符串须逐项匹配计划的 `runtime_versions[hardware]`。
 
@@ -75,3 +75,9 @@ CPU 独立对照按调用配置 `cpu_reference`。例如线性层可用 `{"op":"
 - 双端实物完整且全部通过时返回 `result=aligned, target_status=pass`。有任何已确认超限或结构差异时返回 `result=mismatch, target_status=fail` 并保留其余缺项。未确认超限且证据不全时返回 `result=insufficient_evidence, target_status=not_evaluated`。CPU 误差、偏离方向和未覆盖输出独立列在 `cpu_check`。
 - 每个调用列出按输入、权重、状态、输出汇总的 `roles`、逐槽 `slots`、原件 `sources` 和双端执行序号。数值报告包含最大有限绝对误差、坐标、两端值、首个超限、超限数和比例、非有限计数及首个非有限位置。非有限数值使用字符串 `nan`、`inf`、`-inf`。双端可核实的实际调用顺序一致时，`first_exceedance` 指出已比较范围内最早的超限调用。`largest_error` 单列最大有限绝对误差。
 - 正常写出报告返回 0；非法请求、计划或顶层来源身份错误返回 2。单个文件缺失或损坏写入覆盖清单，同一请求仍可查已完成的比较。
+
+## 单机多卡 TP 原件
+
+同卡数 TP 的每端提交 `tensor-capture-package-v2`。索引记录输出 rank 的全词表预测、同一次引擎接受事件与各 rank 子包的相对路径和 SHA256。每份子包的原生索引绑定物理卡、rank、执行前向和版本。比较器按计划槽位的 `tp_layout` 和实测 `logical_partition` 配对，并在超差记录中给出两端 rank 及逻辑位置。所有必需 rank、分片、副本和目标行均经过核验才能报告一致。两端 TP 大小不同时，第三遍回执记录拓扑缺口。
+
+GPU 的 TP 包缺少部分 rank 时，如果输出 rank 的目标预测已与第二遍核对、至少一个槽位有可验证的张量，已有 `native_request` 的客户流程可以采集 NPU 同题张量。已确认的分片超差仍会报告；其余分片的缺项保留在覆盖清单中。输出 rank 的预测无法核实或没有任何可用槽位时，先补 GPU 证据。

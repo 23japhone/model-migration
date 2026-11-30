@@ -59,6 +59,9 @@ class NpuTensorSession(unittest.TestCase):
                          'native_name':'Module.model.linear.Linear.forward.0','native_parent':'model','argument':['output',0]})
         frame = {'profile':'tensor_alignment','targeted':True,'forward_id':fid,'internal_id':'r','output_index':1,
                  'capture_seconds': 0.01, 'versions':self.plan['runtime_versions']['npu'],'positions':[1],'input_ids':[0],'logits_indices':[0],'candidate':2,'native_step':3,'tensors':rows,'tensor_errors':[]}
+        if 'topology' in self.plan:
+            worker = json.loads((folder/'target-worker.json').read_bytes())
+            frame.update(rank=worker['rank'],device=worker['device'])
         for key, vals in [('raw',(5.,2.,0.)), ('processed_probs',(.1,.2,.7))]:
             path = folder/(fid+'-'+key+'.bin')
             path.write_bytes(struct.pack('<3f',*vals))
@@ -95,6 +98,21 @@ class NpuTensorSession(unittest.TestCase):
         self.assertEqual(report['status'],'incomplete')
         bundle = json.loads(Path(report['tensor_bundle']['path']).read_bytes())
         self.assertEqual(bundle['missing'],[{'call':self.call_name,'slot':'out'}])
+
+    def test_matches_single_physical_device_at_arm_and_seal(self):
+        path = self.runtime/'worker.json'
+        write(path,{**json.loads(path.read_bytes()),'physical_id':0, 'pid':os.getpid()})
+        self.plan['topology'] = {'gpu':{'tp_size':1,'devices':['5']}, 'npu':{'tp_size':1,'devices':['1']}}
+        self.plan_ref = self.arm['tensor_plan'] = write(self.root/'plan.json', self.plan)
+        self.call(self.arm,1)
+        self.plan['topology']['npu']['devices'] = ['0']
+        self.plan_ref = self.arm['tensor_plan'] = write(self.root/'plan.json', self.plan)
+        folder, seal = self.run_fixture()
+        result = self.call(seal)
+        bundle = json.loads(Path(result['tensor_bundle']['path']).read_text())
+        native = json.loads((folder/bundle['native_index']['path']).read_text())
+        self.assertEqual(native['execution']['device'],'0')
+        self.assertEqual(json.loads((folder/native['native_frame']['path']).read_text())['device'],'0')
 
     def test_unplanned_native_tensor_fails(self):
         _, seal = self.run_fixture()

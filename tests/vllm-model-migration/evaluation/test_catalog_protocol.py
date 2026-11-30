@@ -131,7 +131,7 @@ class CatalogProtocolTests(unittest.TestCase):
                 self.assertEqual(order, list(lengths))
                 self.assertEqual([row['count'] for row in result['subsets']], [3, 3])
                 self.assertEqual([row['max_prompt_tokens'] for row in result['subsets']], [17, 11])
-                jobs = [{'subset': row, 'prepared': {}} for row in result['subsets']]
+                jobs = [{'dataset': {'evaluator': 'evalscope'}, 'subset': row, 'prepared': {}} for row in result['subsets']]
                 self.assertEqual(context_tokens(jobs), 8209)
                 session = SimpleNamespace(value={'resolved_deployment': {'capacity': {'max_model_len': 8200}}})
                 observations = {'evaluator': {}, 'deployment': {'thinking_supported': False}}
