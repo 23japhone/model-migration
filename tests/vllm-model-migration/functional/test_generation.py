@@ -1,5 +1,6 @@
 """使用真实编译器与协议检查保护模板、预算和完整结束要求。"""
 import copy
+import io
 import json
 from pathlib import Path
 import sys
@@ -169,3 +170,112 @@ class GenerationTests(unittest.TestCase):
         self.assertEqual(result['chat_template_kwargs'], {})
         for call in tokenizer.apply_chat_template.call_args_list:
             self.assertNotIn('enable_thinking', call.kwargs)
+
+
+class SemanticAcceptanceTests(unittest.TestCase):
+    def setUp(self):
+        from customer_workflow.compile.generation import cases
+        self.model = 'arithmetic'
+        self.rows = cases(self.model, {'prompt': 'rendered', 'prompt_tokens': 3, 'chat_template_kwargs': {}})
+        self.request = {'cases': self.rows, 'model': {'name': self.model},
+                        'service': {'endpoint': 'http://localhost:12345', 'timeout_seconds': 5}}
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.attempt = Path(temporary.name).resolve()
+
+    def response(self, choice, *, prompt_tokens=3, stream=False, done=True):
+        event = json.dumps({'model': self.model, 'choices': [choice], 'usage': {'prompt_tokens': prompt_tokens}})
+        body, content_type = event, 'application/json'
+        if stream:
+            body = 'data: ' + event + '\n\n' + ('data: [DONE]\n\n' if done else '')
+            content_type = 'text/event-stream'
+        return Mock(status=200, getheader=Mock(return_value=content_type),
+                    readline=io.BytesIO(body.encode()).readline)
+
+    def execute(self, text, chat, stream):
+        from verification.protocol import cases
+        with patch('verification.protocol.http.http.client.HTTPConnection') as connect:
+            connect.return_value.getresponse.side_effect = [text, chat, stream]
+            return cases.execute(self.request, self.attempt)
+
+    def test_customer_answers_are_frozen_per_case_and_matched_in_full(self):
+        from verification.protocol.cases import semantic
+        from verification.request import case_fields
+        case_fields(self.rows, self.model, ['text', 'chat', 'stream'])
+        answers = {'42', '42。', '四十二', '四十二。', '17 + 25 = 42', '17+25=42'}
+        for case in self.rows:
+            self.assertEqual(case['semantic']['mode'], 'exact_or_review')
+            self.assertEqual(set(case['semantic']['expected']), answers)
+            for answer in answers:
+                self.assertEqual(semantic(case, ' \n' + answer + '\t'), 'pass')
+            for answer in ('41', '42，但 17 加 25 等于 41', '17  + 25 = 42'):
+                self.assertEqual(semantic(case, answer), 'review_required')
+
+    def test_modes_validate_answers_and_keep_old_verdicts(self):
+        from verification.protocol.cases import semantic
+        from verification.request import semantic_fields
+        for mode in ('exact_or_review', 'exact'):
+            semantic_fields({'mode': mode, 'expected': ['42']})
+            for extra in ({}, {'expected': []}, {'expected': '42'}, {'expected': [' ']}, {'expected': [42]}):
+                with self.subTest(mode=mode, extra=extra), self.assertRaises(ValueError):
+                    semantic_fields({'mode': mode, **extra})
+        with self.assertRaises(ValueError):
+            semantic_fields({'mode': 'unknown', 'expected': ['42']})
+        exact = {'semantic': {'mode': 'exact', 'expected': ['42']}}
+        self.assertEqual(semantic(exact, '42'), 'pass')
+        self.assertEqual(semantic(exact, '四十二'), 'fail')
+        for extra in ({}, {'expected': ['42']}):
+            old_review = {'mode': 'review', **extra}
+            semantic_fields(old_review)
+            self.assertEqual(semantic({'semantic': old_review}, '42'), 'review_required')
+
+    def test_all_three_protocols_pass_without_review(self):
+        from verification.protocol.cases import conclusions
+        results = self.execute(self.response({'text': '\n42 ', 'finish_reason': 'stop'}),
+                               self.response({'message': {'content': '四十二。'}, 'finish_reason': 'stop'}),
+                               self.response({'delta': {'content': '17 + 25 = 42'}, 'finish_reason': 'stop'}, stream=True))
+        self.assertEqual(conclusions(results), {'functional_protocol': 'pass', 'semantic': 'pass'})
+        self.assertEqual([r['semantic'] for r in results], ['pass', 'pass', 'pass'])
+
+    def test_review_consumes_only_the_unmatched_stream_with_its_original_evidence(self):
+        from verification import evidence, review
+        from verification.protocol.cases import conclusions
+        results = self.execute(self.response({'text': '42', 'finish_reason': 'stop'}),
+                               self.response({'message': {'content': '42。'}, 'finish_reason': 'stop'}),
+                               self.response({'delta': {'content': '结果是四十二。'}, 'finish_reason': 'stop'}, stream=True))
+        self.assertEqual([r['semantic'] for r in results], ['pass', 'pass', 'review_required'])
+        checks = conclusions(results)
+        self.assertEqual(checks, {'functional_protocol': 'pass', 'semantic': 'review_required'})
+        # 其余部署检查使用合成回执，复核实际读取上面生成的 JSON、SSE 和摘要。
+        inputs, handoff = self.attempt / 'inputs.json', self.attempt / 'handoff.json'
+        evidence.write_json(inputs, self.request)
+        evidence.write_json(handoff, {'synthetic': True})
+        other = dict.fromkeys(('inputs', 'runtime', 'registration', 'workers', 'lifecycle'), 'pass')
+        source = {'schema_version': '1.0', 'task_id': 'verify-agent', 'operation': 'verify', 'status': 'completed',
+                  'run_id': 'mixed', 'inputs': self.request, 'conclusions': {**other, **checks},
+                  'detailed_report': {'cases': results, 'handoff_sha256': evidence.sha256(handoff)},
+                  'evidence': {'inputs': str(inputs), 'cases': str(self.attempt / 'cases.json'), 'handoff': str(handoff)}}
+        judgment = {'verdict': 'pass', 'reason': '回答完整且计算正确', 'response_sha256': results[2]['response']['sha256']}
+        self.assertTrue(review.verify_review(source, {'stream': judgment}))
+        for judgments in ({}, {'stream': judgment, 'chat': judgment}):
+            with self.assertRaises(ValueError):
+                review.verify_review(source, judgments)
+        self.assertFalse(review.verify_review(source, {'stream': {**judgment, 'verdict': 'fail'}}))
+
+    def test_matching_answer_cannot_override_protocol_failures(self):
+        from verification.protocol.cases import conclusions
+        results = self.execute(self.response({'text': '42', 'finish_reason': 'length'}),
+                               self.response({'message': {'content': '42'}, 'finish_reason': 'stop'}, prompt_tokens=4),
+                               self.response({'delta': {'content': '42'}, 'finish_reason': 'stop'}, stream=True, done=False))
+        self.assertEqual(conclusions(results), {'functional_protocol': 'fail', 'semantic': 'fail'})
+        self.assertEqual([r['semantic'] for r in results], ['not_evaluated'] * 3)
+        for result, reason in zip(results, ('完整结束', 'token', 'SSE 截断')):
+            self.assertIn(reason, result['error'])
+
+    def test_blank_response_fails_the_group_even_when_another_case_needs_review(self):
+        from verification.protocol.cases import conclusions
+        results = self.execute(self.response({'text': '  ', 'finish_reason': 'stop'}),
+                               self.response({'message': {'content': '41'}, 'finish_reason': 'stop'}),
+                               self.response({'delta': {'content': '42'}, 'finish_reason': 'stop'}, stream=True))
+        self.assertEqual([r['semantic'] for r in results], ['not_evaluated', 'review_required', 'pass'])
+        self.assertEqual(conclusions(results), {'functional_protocol': 'fail', 'semantic': 'fail'})

@@ -200,10 +200,14 @@ def image_id(part):
 
 def semantic_fields(value):
     fields(value, ['mode'], ['expected'])
-    if value['mode'] not in ('exact', 'review'):raise ValueError('语义须为预先确定的 exact 或独立 review')
-    if value['mode'] == 'exact' and (not isinstance(value.get('expected'), list) or not value['expected']
-                                   or any(not isinstance(v, str) or not v.strip() for v in value['expected'])):
-        raise ValueError('exact 须提供有效完整预期文本')
+    mode = value['mode']
+    if mode == 'review':
+        return
+    if mode not in ('exact', 'exact_or_review'):
+        raise ValueError('语义模式须为 exact、exact_or_review 或 review')
+    answers = value.get('expected')
+    if not isinstance(answers, list) or not answers or any(not isinstance(a, str) or not a.strip() for a in answers):
+        raise ValueError(f'{mode} 须提供有效完整预期文本')
 
 
 def load(path):
