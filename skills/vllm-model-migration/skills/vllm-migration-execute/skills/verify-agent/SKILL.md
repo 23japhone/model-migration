@@ -13,7 +13,7 @@ description: 在授权目标环境部署或核验 vLLM-Ascend 模型服务，复
 
 ## 执行步骤
 
-1. 读取[请求与交接契约](references/contract.md)。消费准备清单、支持度及必要适配/注册证据，核对实际 config、完整权重和版本。独立调用可以提供等价显式身份，不冒充已有交接。
+1. 读取[请求与交接契约](references/contract.md)。消费准备清单、支持度及必要适配/注册证据，核对实际 config、完整权重和运行环境。将目标解释器实测的完整 vLLM 版本填入 `runtime.versions.vllm`。Docker 部署使用实际部署镜像的观察结果，最终载体按该值复核。独立调用可以提供等价显式身份，不冒充已有交接。
 2. 将已批准的适配纳入最终载体。需要构建时固定整个 context 和 Dockerfile 内容；记录基础与实际 image ID。已有派生镜像须逐文件核对，不能把本地 diff 当作容器中已生效。配方方法见[运行说明](references/recipes.md)。
 3. 在目标环境使用完整资源副本；远程执行沿用已授权连接，不另建 SSH 调度。不得要求安装维护后端。先执行 --plan，再执行本次 verify。
 4. CLI 在最终载体先查询物理卡、逻辑卡和进程索引映射，再以同一有效环境执行运行检查、vllm-model-register 的公开 check.py 和服务启动。查询缺失或冲突必须阻断；不能固定将物理号写入 ASCEND_RT_VISIBLE_DEVICES，也不能自动换成 privileged。随后启动 owned 服务或核验 borrowed 服务，HTTP 200 不能代替真实模型功能。

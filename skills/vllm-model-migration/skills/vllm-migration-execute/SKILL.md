@@ -16,7 +16,7 @@ description: 根据已完成的准备交接和目标运行要求，编排 vLLM-A
    - adaptation_required：先用 adapt 的公开步骤完成源码分析、capture、最小改动、定向验证及 check；将其固定回执和来源→运行根映射交给阶段，再调用 register/verify。CLI 不生成模型代码。
    - blocked：保留原因和资料，阻塞真实依赖，不自动切模型、改架构名、升级环境或循环修复。
 3. 注册可以在同主机目标解释器中执行；指定 register_container 时，核对已有载体的完整 CID/image/StartedAt、复制完整注册资源并调用同一公开 CLI。此操作不创建或启停服务。开发与载体路径允许不同，architecture/module/class/文件内容必须一致；不能只凭开发 import 成功跳过最终载体检查。
-4. 在 verify 请求中显式纳入全部适配文件和独立注册文件、原始资产、实际载体与资源策略。阶段注入本次准备/预检/适配/注册回执，通过 verify 公开入口执行。verify 唯一拥有构建、服务启停、真实权重和资源交接；复用服务不得自动停止，资源不足不清理其他任务。
+4. 在 verify 请求中显式纳入全部适配文件和独立注册文件、原始资产、实际载体与资源策略。`runtime.versions.vllm` 使用实际运行环境的完整版本，与预检目标有差异时继续执行。阶段注入本次准备/预检/适配/注册回执，通过 verify 公开入口执行。verify 唯一拥有构建、服务启停、真实权重和资源交接；复用服务不得自动停止，资源不足不清理其他任务。
 5. 若语义待复核，阶段保持 blocked；阅读原始问题、完整文本/SSE、固定图片和响应摘要，通过 verify 的 review 生成独立回执。使用阶段 finalize 再次只读核验该 raw verify 的原始证据并生成新阶段结果，不重新部署。保留原报告，不把 HTTP 200、非空输出或 review_required 当成功。
 6. 交付 migration-manifest、task-ledger、migration-handoff、全部子任务回执、源码/镜像/模型/设备/worker/请求证据，以及真实验收、离线测试、未验证项。检查实际服务最终状态；阶段 completed 不等于正式精度或性能验收。
 

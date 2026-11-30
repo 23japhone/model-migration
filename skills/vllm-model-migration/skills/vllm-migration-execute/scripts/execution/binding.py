@@ -89,11 +89,16 @@ def carrier_request(register,verify,result):
         if any(check[key].get(k)!=target[key].get(k) for k in fields):raise ValueError('开发注册与运行注册实现不一致')
 
 
-def versions(target,installed):
-    for key,alias in [('vllm','vllm'),('vllm_ascend','vllm-ascend')]:
-        wanted = target[key];actual = installed.get(alias,installed.get(key))
-        if not isinstance(actual,str):raise ValueError('运行请求缺少目标版本：'+alias)
-        if (actual if '+' in wanted else actual.split('+')[0])!=wanted:raise ValueError('运行版本与预检不符：'+alias)
+def versions(target, installed):
+    vllm = installed.get('vllm')
+    if not isinstance(vllm, str) or not vllm.strip():
+        raise ValueError('运行请求缺少实际 vLLM 版本')
+    wanted = target['vllm_ascend']
+    actual = installed.get('vllm-ascend', installed.get('vllm_ascend'))
+    if not isinstance(actual, str):
+        raise ValueError('运行请求缺少目标版本：vllm-ascend')
+    if (actual if '+' in wanted else actual.partition('+')[0]) != wanted:
+        raise ValueError('运行版本与预检不符：vllm-ascend')
 
 
 def registry_derivative(change,register):

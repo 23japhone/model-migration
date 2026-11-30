@@ -88,11 +88,8 @@ def precheck_identity(receipt, request):
     target = receipt['inputs'].get('target', {})
     wanted = target.get('vllm')
     actual = request['runtime']['versions'].get('vllm')
-    if not isinstance(wanted, str) or not wanted or not isinstance(actual, str):
+    if not all(isinstance(value, str) and value.strip() for value in (wanted, actual)):
         raise ValueError('预检目标与运行vLLM版本必须为非空字符串')
-    # 与迁移阶段一致：显式 local 版本固定完整构建，否则仅比较公开版本。
-    compared = actual if '+' in wanted else actual.split('+', 1)[0]
-    if wanted != compared:raise ValueError('预检目标与运行vLLM版本不一致')
 
 
 def collect(request, attempt):

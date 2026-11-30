@@ -9,7 +9,7 @@
 | schema_version | 1.0 |
 | preparation | prepare-manifest.json 的 path/sha256；1.0、vllm-migration-prepare、completed，preparation/assets/version_materials 全pass；model/image必需任务completed/assets=pass |
 | precheck | 预检请求 JSON 的 path/sha256。模型位置、task/modalities、版本须匹配准备；由阶段通过公开CLI重新预检 |
-| verify | 验证请求 JSON 的 path/sha256。完整模型清单须覆盖准备的文件且内容相同。服务、实际镜像、运行源码、注册检查及用例须显式固定；目标载体路径允许不同 |
+| verify | 验证请求 JSON 的 path/sha256。完整模型清单须覆盖准备的文件且内容相同。runtime.versions.vllm 必须填写实际部署载体的完整安装版本，允许与 target.vllm 不同。服务、实际镜像、运行源码、注册检查及用例须显式固定；目标载体路径允许不同 |
 | register | 可选注册请求JSON的path/sha256，需注册/适配路线必需。target版本、原始architecture/config及实现内容关联；注册方式须与载体一致，plugin的name/version/entrypoint也须一致；allowed_changes仍由注册请求显式授权 |
 | register_container | 可选已有Docker执行位置：container_id（完整64hex）、image_id（sha256:64hex）、started_at、python（容器中已安装解释器绝对路径）。核对前后CID/image/StartedAt，复制注册完整资源并执行公开CLI，保存原始容器路径与宿主证据映射。不会启动/停止容器或安装目标SDK |
 | adaptation | 可选completed/check适配回执path/sha256，adaptation_required路线必需；预检来源、架构、版本、原始config必须等价。允许新预检运行时间/报告SHA不同，但实际sources事实必须相同 |

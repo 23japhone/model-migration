@@ -62,7 +62,7 @@ environment 操作只供显式 AISBench 和资产 SDK 使用，不能安装 Eval
 - Agent 提供 `target`、官方资料和 `image_request.recipe`，硬件可沿用 `target.hardware`。已有完整 `image_request` 的身份字段须与选择一致，配方须指向选中的镜像并与目标版本匹配。发生冲突时根据回执补正资料，再续接同一任务。Quay 标签分页和资料链接留在发现证据中。
 - 显式镜像继续提交完整的 `image_request`，保留客户原 reference，使用原 image-prepare 契约的 source、platform、固定身份、hardware 和官方 recipe。
 - 同任务续接先读原选择回执。若上次镜像发现失败，`selection_frozen=false` 表示当时尚未选中标签，允许订正平台；已冻结或无法证实冻结状态时保留原平台。升级前已执行过镜像子任务的续接依据原阶段和镜像子回执恢复可核实的固定请求，再由镜像任务核验本机资产。旧证据不足时提示建立新 run-id。
-- `target` 与 `version_review` 使用准备阶段原契约；版本必须匹配实际镜像包，硬件适配结论来自官方版本资料。image helper 不替 Agent 宣告兼容。
+- `target` 与 `version_review` 记录准备配方声明和官方版本、硬件依据。Agent 对实际部署的镜像 ID 调用 verify-agent 的 `operation=image`，将返回的 `versions.vllm` 原样填入 `deployment.runtime.versions.vllm`，包括 `+empty` 等构建后缀。使用派生镜像时取派生镜像的实测值。与 `target.vllm` 有差异时继续注册和部署检查。
 - 旧 evaluator_candidates 已移除；安装选项放在顶层可选 evalscope_install，不增加客户 task.json 字段。
 - `evaluator` 由本次安装回执填入实际 python/version；不沿用旧观察。`asset_python` 可提供独立资产 SDK 解释器，未提供则先用控制 Python；最终采用 resolver 返回的解释器。本地权重不等待评测环境，资产准备保持独立。
 
