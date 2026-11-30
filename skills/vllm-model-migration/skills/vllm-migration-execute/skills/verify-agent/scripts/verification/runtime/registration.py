@@ -12,7 +12,7 @@ import shutil
 
 from .command import run
 from .execution import execute
-from ..evidence import write_json
+from ..evidence import read_bound, sha256, write_json
 
 
 def copy_resources(root, files, destination):
@@ -26,7 +26,7 @@ def copy_resources(root, files, destination):
     verify_snapshot(registration_files(destination), files, destination)
 
 
-def stage(request, resource, prefix, attempt):
+def material(request, attempt):
     item = request['registration']
     root, check_entry = registration_bundle(item['resources'])
     files = resource_snapshot(registration_files(root), root)
@@ -46,6 +46,12 @@ def stage(request, resource, prefix, attempt):
         if expected.get(value[path_key]) != value[digest_key]:
             raise ValueError('注册检查实现/registry与本次运行身份清单不一致')
     write_json(attempt / 'registration-check.request.json', checked)
+    return root, check_entry, files, checked
+
+
+def stage(request, resource, prefix, attempt, materials=None):
+    root, check_entry, files, _ = materials or material(request, attempt)
+    request_path = Path(request['registration']['request'])
     verify_snapshot(registration_files(root), files, root)
     destination = '/tmp/vllm-verify-' + resource['nonce']
     if resource['kind'] == 'docker':
@@ -62,7 +68,17 @@ def stage(request, resource, prefix, attempt):
 
 
 def check(request, resource, prefix, attempt):
-    script, config, output = stage(request, resource, prefix, attempt)
+    from task_assets.store import load, save
+    from .registration_cache import cache_entry
+    materials = material(request, attempt)
+    entry = cache_entry(request, resource, materials[3], materials[2], attempt)
+    reference = load(entry)
+    previous = cached_receipt(reference)
+    if previous:
+        write_json(attempt / 'registration-reuse.json', {'source': reference, 'image': resource['identity']['image_id']})
+        write_json(attempt / 'registration-manifest.json', previous)
+        return previous
+    script, config, output = stage(request, resource, prefix, attempt, materials)
     raw = execute(prefix, ['-B', script, '--request', config, '--work-root', output, '--run-id', 'carrier'],
               attempt / 'registration-check', timeout=180,
               env={**os.environ, **request['runtime']['env']}, cwd=request['runtime'].get('cwd') if request['runtime']['kind'] == 'process' else None)
@@ -72,9 +88,27 @@ def check(request, resource, prefix, attempt):
     content = execute(prefix, ['-c', 'import pathlib,sys;print(pathlib.Path(sys.argv[1]).read_text())', path],
                   attempt / 'registration-receipt')
     receipt = json.loads(content)
+    validate_receipt(receipt)
+    write_json(attempt / 'registration-manifest.json', receipt)
+    if entry is not None:
+        path = attempt / 'registration-manifest.json'
+        save(entry, {'path': str(path), 'sha256': sha256(path)})
+    return receipt
+
+
+def cached_receipt(reference):
+    if reference is None:
+        return None
+    try:
+        receipt = read_bound(reference)
+        validate_receipt(receipt)
+        return receipt
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def validate_receipt(receipt):
     if (receipt.get('schema_version') != '1.0' or receipt.get('task_id') != 'vllm-model-register'
             or receipt.get('status') != 'completed' or receipt.get('conclusions', {}).get('registration') != 'pass'
             or receipt.get('details', {}).get('action') != 'checked'):
         raise ValueError('最终载体注册复验不是有效的本次completed/pass')
-    write_json(attempt / 'registration-manifest.json', receipt)
-    return receipt

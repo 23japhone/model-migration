@@ -57,7 +57,8 @@ def verify_existing(request, description):
         raise ValueError(f"下载目录包含所选仓库中不存在的文件：{sorted(extra)[:5]}")
     present = names & set(description["selected_files"])
     for name in sorted(present):
-        verify_record(hash_file(checked_file(root.resolve(), name)), roster[name], name)
+        expected = roster[name]
+        verify_record(hash_file(checked_file(root.resolve(), name), git=bool(expected.get('git_blob_sha1'))), expected, name)
     return present
 
 

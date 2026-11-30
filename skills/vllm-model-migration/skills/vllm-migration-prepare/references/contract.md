@@ -2,7 +2,7 @@
 
 Python 3.10+；阶段仅依赖标准库。三个任务入口由总 Skill 布局索引固定定位到本阶段嵌套任务的 scripts/prepare.py，不接受任意命令、shell、SSH 地址或凭据。共享 Schema 与模板归总入口静态资源维护，无额外可调用技能。
 
-客户模式另有 scripts/customer.py 公开辅助入口，负责镜像身份解析、每次调用原版脚本准备共用 EvalScope，以及 AISBench/资产 SDK 的隔离准备。字段、日志、超时、预览和续接见[安装契约](../../../references/evalscope-installation.md)及[客户观察契约](../../../references/customer-observations.md)。不改变下表旧阶段请求的安装边界。
+客户模式另有 scripts/customer.py 公开辅助入口，负责镜像身份解析、首次调用原版脚本准备共用 EvalScope、续接时只读核验已有环境，以及 AISBench/资产 SDK 的隔离准备。字段、日志、超时、预览和续接见[安装契约](../../../references/evalscope-installation.md)及[客户观察契约](../../../references/customer-observations.md)。不改变下表旧阶段请求的安装边界。
 
 | 字段 | 用途和规则 |
 | --- | --- |

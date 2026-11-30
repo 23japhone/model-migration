@@ -120,6 +120,8 @@ generic 请求可用 supporting_files 纳入 README、dataset_info 等非样本�
 
 ### 固定部署配方
 
+观察字段的批量检查、固定本地镜像、通信资料和原生参数表见[部署检查与重试](deployment-checks.md)。
+
 `deployment` 是 Agent 根据实际版本/架构/机器形成的内部配方：
 
 | 内部字段 | 依据 |

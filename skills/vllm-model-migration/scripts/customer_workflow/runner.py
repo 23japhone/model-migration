@@ -1,4 +1,5 @@
 """客户流程：独立准备继续，缺语义资料由 Agent 续接，不伪造成功。"""
+from migration_contracts.review import service_receipt
 import copy
 from pathlib import Path
 import signal
@@ -104,7 +105,6 @@ def migrate(session, task, observations, jobs, work_root, supplied):
     default_devices.check_host(session, host)
     allocation = recovery.allocate(session, {**deployment.allocation_request(task, host, spec),
                                             'observation': session.value['steps']['host_observation']['receipt']}, work_root)
-    recovery.container(session, task['environment'], host, supplied.get('decisions', {}), work_root)
     verification = deployment.verify(task, asset, prepared, observations, allocation, host['port'], context_length, functional)
     token_deployment.attach(session, task, verification)
     verify_ref = session.artifact('verify', verification)
@@ -116,6 +116,9 @@ def migrate(session, task, observations, jobs, work_root, supplied):
                                                         'kv_token_capacity': allocation['kv_token_capacity'],
                                                         'runtime_metrics_available': recipe['runtime_metrics_available']}}
     session.save()
+    from .preflight.runtime import verify_communication
+    verify_communication(recipe, allocation)
+    recovery.container(session, task['environment'], host, supplied.get('decisions', {}), work_root)
     value = execute(session, 'migration', 'vllm-migration-execute', request, work_root)
     recovery.migration_capacity(value)
     if value.get('deployment'):
@@ -128,7 +131,7 @@ def precision(session, task, observations, jobs, work_root, reusable):
     if not migration or not jobs:
         raise ValueError('精度等待有效部署与数据集声明')
     handoff = sources.bound(migration['deployment'])
-    service_source = migration.get('review_revalidated', migration['tasks']['verify']['receipt'])
+    service_source = service_receipt(migration)
     session.value['evaluation_jobs'] = {
         job['id']: {'evaluator': job['dataset']['evaluator'], 'dataset': job['dataset']['name'],
                     'subset': job['subset']['name']} for job in jobs if 'subset' in job}
@@ -247,7 +250,8 @@ def workflow(session, task, supplied, work_root, install):
     prepared = guarded(session, 'preparation', lambda: prepare(session, task, observations, work_root))
     if prepared and prepared['status'] == 'completed':
         for key in ('image_request', 'target', 'version_review', 'model_resolution'):
-            recovery.freeze(session, key, observations[key])
+            if key in observations:
+                recovery.freeze(session, key, observations[key])
     guarded(session, 'default_devices', lambda: default_devices.resolve(session, task, observations, work_root))
     jobs = data_jobs(session, task, observations, work_root)
     if prepared and prepared['status'] == 'completed' and not pending(task):
@@ -263,7 +267,9 @@ def workflow(session, task, supplied, work_root, install):
 
 
 def run(args, source, raw, parent):
-    supplied, session, task, conflicts, install = context.start(args, source, raw, parent)
+    from task_assets.store import scope, publish
+    with scope(parent, sources.ref(source), preview=True) as observed_files:
+        supplied, session, task, conflicts, install = context.start(args, source, raw, parent)
     if session.previous and 'resolved_deployment' in session.previous:
         session.value['resolved_deployment'] = session.previous['resolved_deployment']
     if session.previous:
@@ -279,7 +285,9 @@ def run(args, source, raw, parent):
     from coordination.runtime.runner import cancelled
     handlers = {sig: signal.signal(sig, cancelled) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        return workflow(session, task, supplied, Path(args.work_root).expanduser().absolute(), install)
+        with scope(session.parent, session.source):
+            publish(observed_files)
+            return workflow(session, task, supplied, Path(args.work_root).expanduser().absolute(), install)
     except KeyboardInterrupt:
         with defer_interrupts([]):
             return session.finish('failed', next_action='inspect_owned_resources_after_cancellation')

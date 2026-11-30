@@ -7,7 +7,9 @@ import sys
 import importlib.metadata
 import os
 
-from ...evidence import sha256
+from task_assets import sha256
+from task_assets.store import directory, load, save
+from task_assets.environment import native, tokenizer_files
 from ...inputs import dataset as prepared_dataset
 from .configuration import native_config
 from .samples import capability, text_only, verify, check_directory
@@ -113,8 +115,6 @@ def inspect(request, attempt):
 
 
 def load_subsets(request, raw, adapter, asset, output):
-    from evalscope.api.registry import get_benchmark
-    from transformers import AutoTokenizer
     name = request['dataset']['name']
     root = output['local_path']
     if asset is not None:
@@ -122,6 +122,29 @@ def load_subsets(request, raw, adapter, asset, output):
         check_directory(Path(root), Path(asset['path']), asset['files'])
         output['dataset_manifest'] = request['dataset_manifest']
     output['data_files'] = data_snapshot(root)
+    entry = None
+    if asset is not None and directory() is not None:
+        settings = {k: v for k, v in request.items() if k != 'dataset_manifest'}
+        entry = native('evalscope-catalog-v1', [settings, asset['selection'], asset['identity'], root,
+                       output['data_files'], output['adapter_source'], tokenizer_files(request['model_path'])])
+    cached = load(entry)
+    if cached is None:
+        measure(request, raw, adapter, asset, output)
+    else:
+        output.update(cached)
+    if output['data_files'] != data_snapshot(root):
+        raise ValueError('原生数据在 token 长度发现期间变化')
+    if asset is not None and asset != prepared_dataset(request['dataset_manifest']):
+        raise ValueError('准备回执在原生目录发现期间变化')
+    output['next_action'] = 'agent_bind_original_source_files_and_native_metrics'
+
+    if entry is not None and cached is None:
+        save(entry, {key: output[key] for key in ('thinking_supported', 'subsets', 'sample_identities')})
+
+
+def measure(request, raw, adapter, asset, output):
+    from evalscope.api.registry import get_benchmark
+    from transformers import AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(request['model_path'], local_files_only=True, trust_remote_code=False)
     thinking = template_switch(tokenizer)
     output['thinking_supported'] = thinking
@@ -138,8 +161,3 @@ def load_subsets(request, raw, adapter, asset, output):
         lengths = [tokens(sample, tokenizer, thinking) for sample in samples]
         output['subsets'].append({'name': name, 'split': selected.eval_split,
                                   'count': len(lengths), 'max_prompt_tokens': max(lengths)})
-    if output['data_files'] != data_snapshot(root):
-        raise ValueError('原生数据在 token 长度发现期间变化')
-    if asset is not None and asset != prepared_dataset(request['dataset_manifest']):
-        raise ValueError('准备回执在原生目录发现期间变化')
-    output['next_action'] = 'agent_bind_original_source_files_and_native_metrics'

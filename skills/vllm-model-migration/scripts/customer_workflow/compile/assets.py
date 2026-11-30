@@ -1,6 +1,7 @@
 """资产请求生成；不在总入口下载或重新实现文件核验。"""
 import copy
 from pathlib import Path
+from task_assets import sha256
 from coordination.runtime import sources
 from ..defaults.image import image_request
 from ..evaluation import routing
@@ -19,7 +20,7 @@ def preparation(task, observations, session):
     if observations.get('asset_python'):
         tasks['model']['python'] = observations['asset_python']
     return {'purpose': 'deployment', 'tasks': tasks, 'target': observations['target'],
-            'version_review': observations['version_review']}
+            'version_review': observations.get('version_review', [])}
 
 
 def subsets(dataset, catalog):
@@ -118,6 +119,6 @@ def catalog_files(path, expected):
         if file.is_symlink() or file.resolve() != file:
             raise ValueError('原生数据内容路径出现链接重定向')
         if file.is_file():
-            actual[file.relative_to(base).as_posix()] = sources.ref(file)['sha256']
+            actual[file.relative_to(base).as_posix()] = sha256(file)
     if not actual or actual != expected:
         raise ValueError('原生数据内容与 token 长度发现时不同，须重新发现后续接')

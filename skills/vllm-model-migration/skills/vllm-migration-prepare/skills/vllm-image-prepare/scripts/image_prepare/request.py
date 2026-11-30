@@ -29,24 +29,36 @@ def reference(value):
     return value
 
 
-def validate_recipe(value, hardware):
+def validate_recipe(value, hardware, local_sources=()):
     fields = {'source_ref', 'vllm', 'vllm_ascend', 'hardware_families', 'evidence'}
+    if local_sources and isinstance(value, dict):
+        value = {'source_ref': local_sources[-1], 'hardware_families': [], 'evidence': [], **value}
     if not isinstance(value, dict) or set(value) != fields:
         raise ValueError('recipe 必须记录 vLLM、vLLM-Ascend、上游来源、硬件系列与官方资料')
-    source = reference(value['source_ref'])
-    repo = source.split('@')[0].rsplit(':', 1)[0] if '@' not in source else source.split('@')[0]
-    if not repo.endswith('/vllm-ascend'):
-        raise ValueError('配方必须指向 vLLM-Ascend 镜像来源')
+    check_origin(value, local_sources)
     for name in ('vllm', 'vllm_ascend'):
         if not isinstance(value[name], str) or not re.fullmatch(r'[0-9][0-9A-Za-z.+_-]*', value[name]):
             raise ValueError('配方必须明确版本，不能使用空值或 latest')
-    families = value['hardware_families']
+    check_families(value['hardware_families'], hardware, bool(local_sources))
+    if not local_sources or value['evidence'] != []:
+        validate_evidence(value['evidence'])
+    return dict(value)
+
+
+def check_families(families, hardware, local):
+    if families == [] and local:
+        return
     if not isinstance(families, list) or not families or any(not isinstance(x, str) or not x.strip() for x in families):
         raise ValueError('配方必须列出适用的硬件系列')
     if hardware['family'] not in families:
         raise ValueError('目标硬件系列不在所选镜像配方的适用条件内')
-    validate_evidence(value['evidence'])
-    return dict(value)
+
+
+def check_origin(value, local_sources):
+    source = reference(value['source_ref'])
+    repo = source.split('@')[0].rsplit(':', 1)[0] if '@' not in source else source.split('@')[0]
+    if not repo.endswith('/vllm-ascend') and source not in local_sources:
+        raise ValueError('配方必须指向 vLLM-Ascend 镜像来源')
 
 
 def validate_evidence(urls):
@@ -70,7 +82,9 @@ def normalize_request(value, base=None):
     if not isinstance(hardware, dict) or set(hardware) != {'name', 'family'} or any(
             not isinstance(x, str) or not x.strip() for x in hardware.values()):
         raise ValueError('hardware 必须明确芯片名称和产品系列，不按设备数量推断')
-    result['recipe'] = validate_recipe(value.get('recipe'), hardware)
+    from migration_contracts.local_image import pinned
+    local = (value.get('reference'), pinned(value)) if pinned(value) else ()
+    result['recipe'] = validate_recipe(value.get('recipe'), hardware, local)
     result['timeout_seconds'] = value.get('timeout_seconds', 600)
     if type(result['timeout_seconds']) is not int or not 1 <= result['timeout_seconds'] <= 3600:
         raise ValueError('timeout_seconds 必须为 1 至 3600 的整数')

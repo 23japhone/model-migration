@@ -1,40 +1,33 @@
 """Agent 观察的来源与任务绑定；缺口交给 Agent 探索，不要求客户写内部请求。"""
 from pathlib import Path
 from coordination.runtime import sources
-from coordination.request import fields, reference
+from .preflight import Invalid, check
+from .preflight.envelope import verify, evidence_issues
 from . import intent
 from .contract import normalize as normalize_task
-from evalscope_installation import validate, protect
+from evalscope_installation import protect
 from .evaluation import routing, selection
 from .tensor_alignment.continuation import can_resume
 
 
 def verify_evidence(refs):
-    for source in refs:
-        if sources.ref(source['path']) != source:
-            raise ValueError('Agent 证据文件摘要变化')
+    issues = evidence_issues(refs)
+    if issues:
+        raise Invalid(issues)
 
 
 def load(path, task_source, *, defer_evidence=False):
     if path is None:
         return None
     value = sources.read(path)
-    fields(value, ('schema_version', 'task_source', 'intent', 'observations', 'evidence'),
-           ('migration_result', 'evaluation_results', 'runtime_environment', 'prompt_fields', 'decisions', 'evalscope_install'))
-    if value['schema_version'] != '1.0' or value['task_source'] != task_source:
-        raise ValueError('Agent 上下文不属于当前客户 task.json')
-    intent.validate(value['intent'])
-    intent.parameters(value.get('prompt_fields', {}))
-    if not isinstance(value['observations'], dict) or not isinstance(value['evidence'], list):
-        raise ValueError('Agent 观察与证据类型无效')
-    if 'evaluator_candidates' in value['observations']:
-        raise ValueError('旧 evaluator_candidates 不再支持；使用 evalscope_install')
-    if 'evalscope_install' in value:
-        validate(value['evalscope_install'])
-    for source in value['evidence']:
-        reference(source)
-    if not defer_evidence:
-        verify_evidence(value['evidence'])
+    issues = verify(value, task_source, defer_evidence)
+    if issues:
+        if value.get('task_source') == task_source and isinstance(value.get('observations'), dict):
+            try:
+                check(normalize_task(sources.bound(task_source)), value)
+            except Invalid as error:
+                issues.extend(error.issues)
+        raise Invalid(issues)
     return value
 
 
@@ -55,13 +48,24 @@ def start(args, source, raw, parent):
         install = preflight(supplied, effective, args, parent, previous)
     tensor_handoff = bool(previous and supplied and not conflicts and not (install and install.is_preview)
                           and can_resume(previous, effective, supplied))
-    if previous and supplied and not tensor_handoff:
-        verify_evidence(supplied['evidence'])
+    if supplied and not tensor_handoff:
+        check_business_context(install, effective, supplied, previous, conflicts)
     if sources.ref(source) != task_source:
         raise ValueError('客户输入在参数合成后变化，请重新读取任务')
     session = Session(parent, source, snapshot, args.run_id, prior, effective_task=effective,
                       quality_requested=quality_requested, tensor_handoff=tensor_handoff)
     return supplied, session, effective, conflicts, install
+
+
+def check_business_context(install, task, supplied, previous, conflicts):
+    issues = evidence_issues(supplied['evidence']) if previous else []
+    if not conflicts and not (install and install.is_preview):
+        try:
+            check(task, supplied)
+        except Invalid as error:
+            issues.extend(error.issues)
+    if issues:
+        raise Invalid(issues)
 
 
 def declaration(supplied, raw):

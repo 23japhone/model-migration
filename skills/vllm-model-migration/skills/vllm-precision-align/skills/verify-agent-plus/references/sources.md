@@ -4,11 +4,11 @@
 
 公开控制脚本使用 Python3.10+ 标准库，不导入维护后端。EvalScope 和 AISBench 分别在请求指定的解释器内运行；EvalScope 使用 Native/openai_api。解释器须符合实际发行包的 Requires-Python，并通过原生配置探测；控制脚本的解释器不构成评测环境兼容证明。
 
-客户 migrate.py --task 每次进入准备时调用原版 install_evalscope.py，默认共用 /data/evalscope-venv；内部 context 可传安装参数。精度请求使用返回 Python 和实际版本，不额外查 latest。完整行为和依赖见[安装契约](../../../../../references/evalscope-installation.md)。perf 帮助通过不证明精度兼容；原生 API、配置、数据与结果仍须核验。
+客户 migrate.py --task 首次正式准备或显式升级时调用原版 install_evalscope.py，默认共用 /data/evalscope-venv；内部 context 可传安装参数。精度请求使用返回 Python 和实际版本，不额外查 latest。完整行为和依赖见[安装契约](../../../../../references/evalscope-installation.md)。perf 帮助通过不证明精度兼容；原生 API、配置、数据与结果仍须核验。
 
 直接使用精度 `--request` 时，只有省略 evaluator.version 或明确使用 latest，`run` 才在加载配置前读取 [EvalScope 官方发布索引](https://pypi.org/pypi/evalscope/json) 或 [AISBench 官方发布索引](https://pypi.org/pypi/ais-bench-benchmark/json)，核验安装版本为当前最高未撤回稳定版；预发布、开发版不作为默认 latest。查询失败或该策略下环境版本落后时阻塞，不悄悄退选旧版本。明确 version 始终按该期望值核验，不查询 latest；客户流程传入的实际版本也走此路径。`--plan` 和 `analyze` 均不进行该联网查询。
 
-精度 `run` 和 `--plan` 自身不安装依赖，API 评测不改变模型服务环境。客户 EvalScope 的上游准备按安装契约每次正式调用安装脚本，创建或复用共享 venv，续接固定实际版本；已有绑定先只读核验，不先安装恢复漂移环境。直接精度请求及 AISBench 使用明确的已有兼容环境；确需补依赖时，由获准准备流程按对应契约在包外处理，不修改借用或正在运行的环境。保存实际版本、依赖、源码摘要和适用的版本查询回执，历史评测可复核不依赖未来 latest 指向。
+精度 `run` 和 `--plan` 自身不安装依赖，API 评测不改变模型服务环境。客户 EvalScope 的上游准备按安装契约首次准备或显式升级时调用安装脚本，创建或复用共享 venv，续接固定实际版本；已有绑定先只读核验，不先安装恢复漂移环境。直接精度请求及 AISBench 使用明确的已有兼容环境；确需补依赖时，由获准准备流程按对应契约在包外处理，不修改借用或正在运行的环境。保存实际版本、依赖、源码摘要和适用的版本查询回执，历史评测可复核不依赖未来 latest 指向。
 
 AISBench 配置是受信任的 Python 可执行资料；EvalScope 配置为 JSON/YAML，使用已安装基准和原生评分实现。运行操作只读取用户明确提供的配置，不从数据集名称推测模板或评分器，不把任意远端配置自动下载后执行。实际配置、原数据、环境及运行证据均在资源包外维护。
 

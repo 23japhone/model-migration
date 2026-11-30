@@ -85,8 +85,8 @@ class VersionIdentityTests(unittest.TestCase):
             attempt = Path(directory)
             for actual, file_match, accepted in cases:
                 observed = {'versions': {**request['runtime']['versions'], 'vllm': actual},
-                            'files': {'/runtime/registry.py': {'match': file_match},
-                                      '/model/config.json': {'match': True}}, 'npu_count': 2}
+                            'files': {'/runtime/registry.py': {'match': file_match, 'sha256': ('b' if file_match else 'c') * 64},
+                                      '/model/config.json': {'match': True, 'sha256': 'a' * 64}}, 'npu_count': 2}
                 with self.subTest(actual=actual, file_match=file_match), patch(
                         'verification.runtime.inspection.execute',
                         return_value='VLLM_VERIFY_JSON=' + json.dumps(observed)) as execute:

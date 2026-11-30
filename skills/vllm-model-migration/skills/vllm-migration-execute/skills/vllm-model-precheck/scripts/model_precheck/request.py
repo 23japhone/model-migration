@@ -12,7 +12,7 @@ from .evidence import read_json
 
 
 TOP_FIELDS = {'model', 'target', 'sources', 'reviews', 'features', 'implementation',
-              'adaptation', 'prepare_handoff'}
+              'adaptation', 'prepare_handoff', 'local_trial_image_id'}
 MODEL_FIELDS = {'path', 'task', 'modalities', 'dtype', 'quantization'}
 
 
@@ -114,6 +114,10 @@ def load_request(path, work_root):
     request['model'] = normalize_model(request['model'], work_root)
     request['target'] = normalize_target(request['target'])
     request['sources'] = normalize_sources(request['sources'], base)
+    if 'local_trial_image_id' in request:
+        from migration_contracts.local_image import installed_sources
+        if not installed_sources(request['sources'], request['local_trial_image_id']):
+            raise ValueError('实测路线须绑定同一固定镜像内的 vLLM 与 vLLM-Ascend 安装包')
     if not isinstance(request['reviews'], list):
         raise ValueError('reviews 必须为列表')
     request['reviews'] = normalize_reviews(request['reviews'], base)

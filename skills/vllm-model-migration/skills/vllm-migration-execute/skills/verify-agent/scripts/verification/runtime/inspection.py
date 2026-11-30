@@ -19,6 +19,9 @@ def runtime_identity(request, resource, prefix, attempt):
     model = request['model']
     files.update({str(Path(model['runtime_root']) / p): sha for p, sha in model['files'].items()})
     expected = {'files': files, 'versions': request['runtime']['versions']}
+    from .model_mount import tickets
+    expected['model_states'] = tickets(model, resource, attempt)
+    expected['server_args'] = server_args(request)
     code = Path(__file__).with_name('probe.py').read_text()
     env = {**os.environ, **request['runtime']['env']}
     raw = execute(prefix, ['-B', '-c', code], attempt / 'runtime-probe', timeout=900,
@@ -27,11 +30,23 @@ def runtime_identity(request, resource, prefix, attempt):
     if len(lines) != 1:raise ValueError('载体采集没有唯一有效回执')
     result = json.loads(lines[0])
     write_json(attempt / 'runtime-identity.json', result)
-    if result['versions'] != expected['versions'] or not all(v['match'] for v in result['files'].values()):
+    if (result['versions'] != expected['versions'] or result['files'].keys() != files.keys()
+            or any(row.get('match') is not True or row.get('sha256') != files[name] for name, row in result['files'].items())):
         raise ValueError('最终运行载体版本或源码/资产内容身份不一致')
+    if result.get('server_arguments', {}).get('status') == 'invalid_input':
+        raise ValueError('当前 vLLM API server 解析器拒绝启动参数，详见 runtime-probe.stderr 日志')
     if result['npu_count'] != len(request['npu']['devices']):
         raise ValueError('载体实际可见NPU数与所选设备不一致')
     return result
+
+
+def server_args(request):
+    command = request.get('service', {}).get('command', [])
+    if command[1:3] != ['-m', 'vllm.entrypoints.openai.api_server']:
+        return None
+    standard = {'--model', '--served-model-name', '--host', '--port', '--dtype', '--enforce-eager',
+                '--tensor-parallel-size', '--max-model-len', '--gpu-memory-utilization', '--max-num-seqs'}
+    return command[3:] if any(arg.startswith('--') and arg not in standard for arg in command[3:]) else None
 
 
 def same_owner(pid, resource):

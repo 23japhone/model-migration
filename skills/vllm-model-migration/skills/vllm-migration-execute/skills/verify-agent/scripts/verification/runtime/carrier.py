@@ -165,9 +165,23 @@ def worker_signature(handoff):
 
 
 def final_handoff(request, resource, attempt, previous):
-    current = capture(request, resource, attempt)
+    from ..devices.workers import environment
+    from .process import identity
+    validate(resource, attempt)
+    workers = running_evidence(request, resource, attempt)
+    current = {**previous, 'workers': workers}
     if worker_signature(previous) != worker_signature(current):
         raise ValueError('请求期间API或NPU worker的PID/启动身份发生变化')
+    state = request['_device_state']
+    mapping.assert_resource(mapping.resource_binding(previous['resource']),
+                            mapping.resource_binding(resource))
+    if state['host'] != mapping.host_identity():
+        raise ValueError('宿主启动身份变化，不能复用设备映射')
+    if environment(workers['listener_pids'], request['runtime'], identity) != request['runtime']['env']:
+        raise ValueError('服务实际运行环境已变化')
+    validate(resource, attempt)
+    confirm_workers(workers, resource)
+    write_json(attempt / 'deployment-handoff.json', current)
     return current
 
 
