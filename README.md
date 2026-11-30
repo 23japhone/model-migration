@@ -83,7 +83,7 @@ python3 -B skills/vllm-model-migration/scripts/migrate.py \
 
 客户 `--task --plan` 只校验客户输入并报告计划，不安装、不下载、不接触设备，也不创建运行目录。计划通过不代表模型受支持、部署成功或精度有效。
 
-真实执行由 Agent 按[执行与续接契约](skills/vllm-model-migration/references/customer-observations.md)完成环境发现、资料核对和内部 `--context` 准备，再调用同一公开入口；去掉 `--plan` 本身不足以完成整条流程。续接使用原 `task.json`、`run-id` 和上次回执，保留原始输入及历史结果。
+真实执行由 Agent 按[执行与续接契约](skills/vllm-model-migration/references/customer-observations.md)完成环境发现、资料核对和内部 `--context` 准备。部署前可用 `--task ... --context ... --check-context` 一次查看观察中的字段错误，修正后再调用同一入口正式运行。续接使用原 `task.json`、`run-id` 和上次回执，保留原始输入及历史结果。
 
 ## 工作流程
 

@@ -13,7 +13,7 @@
 | `archive_sha256` | tar 可选的 64 位小写文件摘要；与 image ID 分别检查 |
 | `platform` | Linux 目标平台，支持 arm64、amd64 及显式 variant；arm64 与 arm64/v8 可对应；同时核对所连 daemon 架构 |
 | `hardware` | `name` 芯片名称及 `family` 产品系列；来自目标实际资料，脚本不自动探测 NPU |
-| `recipe` | 必须包含 `source_ref`、`vllm`、`vllm_ascend`、`hardware_families`、`evidence`；上游 repository 为 vLLM-Ascend 镜像，两个版本必须明确；目标系列须在适用列表内；资料为 HTTPS 链接。脚本只检查结构与条件，不浏览资料或验证安装依赖 |
+| `recipe` | 始终明确 `vllm` 和 `vllm_ascend`。通常还需上游 `source_ref`、覆盖目标系列的 `hardware_families` 和官方 HTTPS `evidence`。`source=reuse` 且固定 `expected_image_id` 时，这三项可省略，默认来源为该 ID，系列和资料默认为空。显式来源可用原本地引用、固定 ID 或 vLLM-Ascend 上游引用。非空系列列表须包含目标系列，非空资料列表须为合法 HTTPS 链接 |
 | `timeout_seconds` | Docker 单个命令等待时间，1—3600 秒，默认 600；超时后 daemon 状态需要复核 |
 
 至少提供一种预期镜像身份。已有引用存在但身份或平台冲突，直接失败，不用 pull 覆盖它。registry 的 tag 缺失时继续按固定的平台 digest 和可选索引 digest 查本地缓存，确认各引用均缺失才按平台 digest 拉取。输出记录实际 ID 和 RepoDigests；按 digest 拉取可以只留下 digest 引用。Docker daemon 使用环境既有 context，实际名称和 ID 记录在清单中，不能将本地 CLI 所在主机当成 daemon 主机。

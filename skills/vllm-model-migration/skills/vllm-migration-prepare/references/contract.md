@@ -15,7 +15,7 @@ Python 3.10+；阶段仅依赖标准库。三个任务入口由总 Skill 布局�
 | target | 镜像或版本资料使用时必需：backend=vllm-ascend、vllm、vllm_ascend、platform 和 hardware{name,family}；不推断默认版本 |
 | version_review | 资料记录列表：topic、url、checked_at、evidence_file、evidence_sha256、conclusion、note；说明用中文、专有名词保持原名 |
 
-version_review 的 topic 为 version_pair、hardware、software_stack。涉及镜像或 purpose 非 assets 时，三项均必需。url 必须为 vLLM、vLLM-Ascend 或昇腾官方 HTTPS 资料，无凭据或查询参数。evidence_file 相对阶段请求文件解析，是不超过 4 MiB 的 UTF-8 资料；evidence_sha256 固定原文件。checked_at 为 YYYY-MM-DD，conclusion 为 pass/fail/review_required。调用方必须实际阅读并核对目标，不能把未阅读的链接记为 pass。脚本保存脱敏文本副本与原始摘要，原文件应保留。
+version_review 的 topic 为 version_pair、hardware、software_stack。涉及必需镜像或 purpose 非 assets 时，版本配套结论为 `pass` 需覆盖以上三项。准备已核实 `source=reuse` 的实际镜像 ID 等于 `expected_image_id`、声明了 target，且已提交记录均有效并通过时，缺少主题可记为 `not_evaluated`，供同一镜像后续实测。url 必须为 vLLM、vLLM-Ascend 或昇腾官方 HTTPS 资料，无凭据或查询参数。evidence_file 相对阶段请求文件解析，是不超过 4 MiB 的 UTF-8 资料；evidence_sha256 固定原文件。checked_at 为 YYYY-MM-DD，conclusion 为 pass/fail/review_required。调用方必须实际阅读并核对目标，不能把未阅读的链接记为 pass。脚本保存脱敏文本副本与原始摘要，原文件应保留。
 
 阶段先运行各任务 --plan 得到规范化输入，冻结 JSON 后实际执行；核对任务 run_id、task_id、inputs、退出码、摘要和清单结论一致性、成功证据完整性、资产位置及内容身份。它不重新扫描权重、数据或 Docker 镜像；子任务清单 SHA256 标识本次回执，后续资产变化需重新调用任务核验。
 

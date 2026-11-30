@@ -7,7 +7,7 @@ python3 scripts/migrate.py --task /work/task.json --context /work/context.json \
   --work-root /work/results --run-id migration-1 --check-context
 ```
 
-字段矛盾返回退出码 2。每个 `issues[]` 包含字段位置、期望值、实际值和判断依据。只读检查完成返回 0，尚缺观察或存在客户意图冲突返回 3。正式运行可以继续发现缺失的资料。实际重试使用原 task、work-root 和 run-id，通过 `--resume /work/.../customer-manifest.json` 继承已完成步骤。
+观察字段矛盾返回 `invalid_input` 和退出码 2。每个 `issues[]` 包含字段位置、期望值、实际值和判断依据。只读检查通过返回 `not_run` 和退出码 0，尚缺观察或存在客户意图冲突返回 `blocked` 和退出码 3。正式运行可以继续发现缺失的资料。实际重试使用原 task、work-root 和 run-id，通过 `--resume /work/.../customer-manifest.json` 继承已完成步骤。
 
 | 阶段与源码 | 核对内容 | 处理方式和理由 |
 | --- | --- | --- |

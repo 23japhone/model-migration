@@ -12,8 +12,8 @@ description: 适用于在华为昇腾上迁移模型前核对固定 vLLM/vLLM-As
 2. 取得对应目标版本的源码资料。先按[资料核对方法](references/sources.md)阅读 version_pair 和 platform_support 资料，保存原文、原文 SHA256、来源、日期、覆盖范围和复核说明。资料未读、目标不一致或支持情况未知时保留 review_required，不能仅填 pass。
 3. 使用[请求样例](assets/request.example.json)生成本次请求。相对模型路径基于 work-root，源码和资料路径基于请求文件；跨机器时在实际资产环境执行完整资源副本，不把本机路径传给另一台主机。
 4. 从实际资源路径运行公开 CLI 的 --plan，核对参数和保护边界。它不读取模型/源码内容、不验证资料语义、不写目录，不能把计划退出 0 当作预检通过。
-5. 实际运行预检。脚本保留根 architectures 和嵌套配置，使用 AST 核对内置常量注册映射及 class 声明，检查 chat_template、必要 processor 和量化声明，并逐条核对资料目标和摘要。动态注册、re-export、未知配置或资料不足如实阻塞，不猜测映射、不执行 remote code。
-6. 阅读原始快照、候选矩阵和原因。supported_candidate 仅可进入部署验证；registration_required 要先注册；adaptation_required 要先完成允许范围内的实现适配；blocked 保留缺口。模型名称、非空 class、资料记录 pass 或旧报告均不能证明实际推理。
+5. 实际运行预检。脚本保留根 architectures 和嵌套配置，使用 AST 核对内置常量注册映射及 class 声明，检查 chat_template、必要 processor 和量化声明，并逐条核对资料目标和摘要。动态注册、re-export 或未知配置导致实现无法核实时如实阻塞，不猜测映射、不执行 remote code。
+6. 阅读原始快照、候选矩阵和原因，按下表选择下一步。模型名称、非空 class、资料记录 pass 或旧报告均不能证明实际推理。
 
 ```bash
 python3 "/实际技能目录/scripts/precheck.py" \
@@ -27,6 +27,7 @@ python3 "/实际技能目录/scripts/precheck.py" \
 | route | 含义 |
 |---|---|
 | supported_candidate | 已定位目标内置实现且必需静态资料通过；仍须在实际运行载体复验注册并验证真实权重 |
+| runtime_trial | 同一固定本地镜像的安装包快照已定位注册实现，官方支持资料覆盖不足。保留 `support=not_evaluated`，交给最终载体验证 |
 | registration_required | 本次架构已有明确实现、平台资料通过，但内置映射缺失；不证明已有 plugin 的运行注册状态 |
 | adaptation_required | 有固定摘要的具体参考实现和允许改动范围，已识别实现或平台缺口；不承诺改动一定能成功 |
 | blocked | 配置、源码解析、版本、平台、资料或允许范围不足，不能继续依赖本结果部署 |

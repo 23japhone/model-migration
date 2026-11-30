@@ -4,7 +4,7 @@ description: 适用于为华为昇腾上的 vLLM-Ascend 统一准备资产、进
 ---
 # vLLM-Ascend 准备阶段
 
-确定本次必需资产，调用已有准备任务，复核回执并汇总交接。下载、镜像加载、解包与内容核验归各任务；阶段不启动模型服务或评测。客户辅助入口 scripts/customer.py 按[安装契约](../../references/evalscope-installation.md)每次调用原版安装脚本准备共用 EvalScope；同时提供冻结镜像身份及 AISBench/资产 SDK 隔离环境能力。帮助/预览仅返回 not_run。
+确定本次必需资产，调用已有准备任务，复核回执并汇总交接。下载、镜像加载、解包与内容核验归各任务；阶段不启动模型服务或评测。客户入口在首次准备或显式升级时通过 scripts/customer.py 调用原版 EvalScope 安装脚本。普通续接核验成功回执中的环境绑定。此辅助入口也提供镜像身份及 AISBench/资产 SDK 的隔离环境。详见[安装契约](../../references/evalscope-installation.md)。帮助/预览仅返回 not_run。
 
 ## 确定范围
 
@@ -12,7 +12,7 @@ description: 适用于为华为昇腾上的 vLLM-Ascend 统一准备资产、进
 | -------------------- | ---------------------------- | ------------------------------------------------ |
 | assets               | 用户明确指定的必需任务       | 对应资产通过；若涉及镜像，还需版本资料复核       |
 | precheck             | model，可用 metadata 或 full | 模型资料与目标版本资料齐备；不证明模型架构已支持 |
-| deployment           | model 与 image               | 完整模型、目标 vLLM-Ascend 镜像及版本资料齐备    |
+| deployment           | model 与 image               | 完整模型、目标镜像和版本资料结论满足部署路线    |
 | deployment_precision | model、image 与 dataset      | 上述资产及原始数据、split 和样本选择齐备         |
 
 已有服务只缺数据时，可选择 assets 的 dataset 任务；不强制重新准备模型或镜像。`required=false` 表示本次可选资产，失败仍列出，不能交付为成功资产；purpose 强制的必需任务不能被这个字段跳过。
@@ -37,7 +37,7 @@ python3 "/实际技能目录/scripts/prepare.py" \
 
 ## 完成与交接
 
-`status=completed`、`conclusions.assets=pass` 与 `conclusions.preparation=pass` 同时满足，才表示本次准备范围完成。资产齐备但必需版本资料待复核时，资产可以 pass，阶段仍为 blocked。明确资料冲突或必需任务失败时，阶段 failed。缺少必需请求、工具或无效任务输入时，阶段 blocked，不能用 skipped 隐藏缺口。
+`status=completed`、`conclusions.assets=pass` 与 `conclusions.preparation=pass` 同时满足，才表示本次准备范围完成。版本资料为 `review_required` 时，资产可通过而阶段仍阻塞。已核实的固定本地镜像可在官方资料覆盖不足时交接 `version_materials=not_evaluated`，详见[阶段契约](references/contract.md)。明确资料冲突或必需任务失败时，阶段 failed。缺少必需请求、工具或无效任务输入时，阶段 blocked，不能用 skipped 隐藏缺口。
 
 `version_materials=pass` 只表示已有官方资料复核记录齐备且摘要一致，**不代表实际 CANN/驱动已兼容或模型已支持**。原样保留子任务的 source、hardware_compatibility、runtime_support 等结论和未覆盖项；阶段 runtime_support 始终 not_evaluated。镜像缺少上游来源证明时，仍需后续复核，不能因资产身份已固定而提升来源结论。
 

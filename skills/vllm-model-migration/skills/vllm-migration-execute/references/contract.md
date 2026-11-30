@@ -7,7 +7,7 @@
 | 字段 | 契约 |
 |---|---|
 | schema_version | 1.0 |
-| preparation | prepare-manifest.json 的 path/sha256；1.0、vllm-migration-prepare、completed，preparation/assets/version_materials 全pass；model/image必需任务completed/assets=pass |
+| preparation | prepare-manifest.json 的 path/sha256；1.0、vllm-migration-prepare、completed，preparation 和 assets 均为 pass，model/image 必需任务均 completed 且 assets=pass。version_materials 通常为 pass。准备阶段已核实固定 ID 的本地复用镜像，且 verify 使用同一镜像并无 build 时，也接受 not_evaluated |
 | precheck | 预检请求 JSON 的 path/sha256。模型位置、task/modalities、版本须匹配准备；由阶段通过公开CLI重新预检 |
 | verify | 验证请求 JSON 的 path/sha256。完整模型清单须覆盖准备的文件且内容相同。runtime.versions.vllm 必须填写实际部署载体的完整安装版本，允许与 target.vllm 不同。服务、实际镜像、运行源码、注册检查及用例须显式固定；目标载体路径允许不同 |
 | register | 可选注册请求JSON的path/sha256，需注册/适配路线必需。target版本、原始architecture/config及实现内容关联；注册方式须与载体一致，plugin的name/version/entrypoint也须一致；allowed_changes仍由注册请求显式授权 |
@@ -16,9 +16,9 @@
 | adaptation_roots | 适配来源名→运行载体中SDK根。每个改动必须在verify.runtime.files的对应完整路径及SHA256出现；源码注册可在适配后的registry上派生映射，注册前SHA必须等于该适配文件，注册后SHA必须等于载体的注册检查请求；其他文件不允许只按摘要集合替代路径。当前正向运行文件契约无法证明删除项，删除改动阻塞，不能默认为已移除 |
 | timeout_seconds | 单次实际子CLI最长等待，默认14400，1—86400秒；计划最多60秒。目标任务另保留自身更细超时 |
 
-阶段仅通过固定的precheck.py/register.py/verify.py公开CLI通信。执行前调用其plan得到规范化输入，再冻结到包外；完整输入/run_id/任务标识/退出码/回执位置均核对。原始任务请求不因展示脱敏而修改；调用者必须保证请求、路径、argv与原始日志不含凭据。阶段结果及诊断对常见凭据展示脱敏，不保证识别所有自由文本秘密。
+阶段仅通过固定的precheck.py/register.py/verify.py公开CLI通信。执行前先冻结规范化输入到包外。预检可以复用同任务相同请求的规范化计划，其余情形调用对应 CLI 的 plan；完整输入/run_id/任务标识/退出码/回执位置均核对。原始任务请求不因展示脱敏而修改；调用者必须保证请求、路径、argv与原始日志不含凭据。阶段结果及诊断对常见凭据展示脱敏，不保证识别所有自由文本秘密。
 
-支持路线跳过adapt/register但不跳过载体注册。适配路线先完成公开适配步骤并交接，脚本不改模型源码；缺少交接时next_action=adaptation_required。必要注册缺失时next_action=registration_required。必需前置失败只阻塞依赖，独立输入资料仍逐项采集错误。
+`supported_candidate` 与 `runtime_trial` 均直接进入 verify，由最终载体核验注册证据。`runtime_trial` 还要求预检的两份安装包快照绑定实际部署的同一镜像。适配路线先完成公开适配步骤并交接，脚本不改模型源码；缺少交接时next_action=adaptation_required。必要注册缺失时next_action=registration_required。必需前置失败只阻塞依赖，独立输入资料仍逐项采集错误。
 
 准备镜像是已核对的输入来源；实际镜像可以为明确的派生载体，阶段同时记录prepared/requested/build，由verify重新核对实际安装版本、全部源码及构建输入。两者不同不能解释为准备镜像已经具备全部适配。阶段不自动选择派生镜像或修改配方。
 
