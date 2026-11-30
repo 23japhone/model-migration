@@ -22,7 +22,7 @@ python3 scripts/migrate.py --task /work/task.json --context /work/context.json \
 | 卡、容器与端口，`customer_workflow/runner.py`、`verification/runtime/carrier.py` | 卡数、显存与共享策略、端口、占用进程、同名容器身份与替换授权 | 每次读取现场状态。卡池大小不能确定最终 TP。只有提供了匹配实际 TP 的通信资料，才要求配套环境变量。在容器替换前完成部署请求编译 |
 | 最终载体，`verification/runtime/inspection.py`、`registration.py` | 已启动容器实际包版本、文件、可见卡、注册目标/实现与最终镜像来源 | 能证明真实只读 bind 覆盖模型，且容器文件状态匹配宿主内容时，免去容器内重复哈希。缺证据按原路径读文件。自有新容器在镜像、导入环境、资源与注册请求相同的严格条件下复用成功注册证据 |
 | 服务启动，`verification/runtime/carrier.py` | 原生参数、真实权重加载、启动进程状态、就绪响应、服务模型名与 root | 保留真实启动与日志证据。对客户额外参数可先用实际镜像产生的原生选项表检查，最终载体在支持该接口时调用原生解析器 |
-| 功能和交接，`verification/runner.py`、`execution/runner.py` | text、chat、stream、协议、语义、监听进程和 worker 的卡归属与启动身份 | 三种请求及人工语义复核均保留。交接时复查活动进程、解释器、库与卡归属，复用此前绑定的设备映射。新 review 由 finalize 核对原始响应、SSE、用例及交接摘要。旧 review 仍走完整复验 |
+| 功能和交接，`verification/runner.py`、`execution/runner.py` | text、chat、stream、协议、语义、监听进程和 worker 的卡归属与启动身份 | 三个接口分别检查协议并匹配[固定题目的完整答案](customer-observations.md#功能输入与生成预算)。全部命中且其余必需检查通过时直接完成迁移。仅有语义待复核时，Agent 逐条判断未命中的回答，再按 [finalize 契约](../skills/vllm-migration-execute/references/contract.md#finalize-请求)续接。交接时复查活动进程、解释器、库与卡归属，复用已绑定的设备映射。 |
 
 ## 镜像相关的可选观察
 
