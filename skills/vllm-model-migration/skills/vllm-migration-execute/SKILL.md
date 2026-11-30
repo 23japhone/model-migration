@@ -9,9 +9,10 @@ description: 根据已完成的准备交接和目标运行要求，编排 vLLM-A
 
 ## 工作步骤
 
-1. 读取准备清单，确认模型 full、镜像、目标版本和资料已完成；重新核对设备占用、完整权重、实际镜像及版本内容身份。使用[契约](references/contract.md)生成包外请求；路径属于当前执行环境，凭据使用已有授权配置，不进入请求、argv 或报告。
+1. 读取准备清单，确认 full 模型、镜像身份及版本资料结论满足所选路线；重新核对设备占用、完整权重、实际镜像及版本内容身份。使用[契约](references/contract.md)生成包外请求；路径属于当前执行环境，凭据使用已有授权配置，不进入请求、argv 或报告。
 2. 通过公开阶段 CLI 运行 precheck；按 selected_architecture 的路线继续：
    - supported_candidate：跳过适配与开发注册，进入 verify；载体内注册仍需复验。
+   - `runtime_trial` 进入准备时已核实的同一镜像，验证注册实现、真实权重与服务功能。此路线要求使用原镜像且没有构建步骤。
    - registration_required：调用 register 建立或复用映射，再进入 verify。
    - adaptation_required：先用 adapt 的公开步骤完成源码分析、capture、最小改动、定向验证及 check；将其固定回执和来源→运行根映射交给阶段，再调用 register/verify。CLI 不生成模型代码。
    - blocked：保留原因和资料，阻塞真实依赖，不自动切模型、改架构名、升级环境或循环修复。

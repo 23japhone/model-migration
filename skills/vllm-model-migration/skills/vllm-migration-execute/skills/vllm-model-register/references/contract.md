@@ -21,7 +21,7 @@ register.py 和 check.py 均使用 --request、--work-root、--run-id、--plan�
 
 ## 注册与初检
 
-先独立采集 config、实现、registry 与可选预检资料，再由独立目标进程读取真实 ModelRegistry 与允许 plugin，记录实际 vLLM 版本，核对 registry 路径/SHA256 和 class import 路径/SHA256。指定 target.vllm_ascend 时也核对实际 vLLM-Ascend 版本。冲突不修改源码。不存在源码映射且允许 registry 时，在唯一 ModelRegistry 构造入口前插入原始 architecture 的常量映射扩展；原文身份在原子替换前再次核对，仅持有本次创建的短锁，保留权限。
+先独立采集 config、实现、registry 与可选预检资料，再由独立目标进程读取真实 ModelRegistry 与允许 plugin，记录实际 vLLM 版本，核对 registry 路径/SHA256 和 class import 路径/SHA256。指定 `target.vllm_ascend` 时，探针截取 vLLM-Ascend 安装版本中第一个 `+` 之前的部分，与请求值逐字比较。回执保留完整实测版本。冲突不修改源码。不存在源码映射且允许 registry 时，在唯一 ModelRegistry 构造入口前插入原始 architecture 的常量映射扩展；原文身份在原子替换前再次核对，仅持有本次创建的短锁，保留权限。
 
 plugin 产物包含 lazy callback、标准 .whl、entry_points.txt 和 RECORD；利用 vllm.general_plugins 加载 register()，不直接调用 callback 冒充框架加载。callback 可重入、对相同映射复用、对不同映射报错。安装使用现有 pip 的 --isolated/--no-index/--no-deps/--no-compile/--target，只触达显式隔离 site。实际检查同时核对 distribution、entry point 和对应源文件，再在 loader 调用前核对 Python 实际解析的 SourceFileLoader/path/SHA256；仅 import 已核对的生成模块，不手动执行 register()。load_general_plugins 后再次核对实际 module、register 函数路径、摘要和内存加载状态。distribution 的文件路径不能冒充实际 import 身份。缺少 entry point 且同名 module 已存在、同名遮蔽、预加载 module 身份不符、未知 loader 或加载后身份变化均阻塞；未加载时不能自动放宽 VLLM_PLUGINS。
 

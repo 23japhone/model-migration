@@ -42,7 +42,7 @@
 | 完整流程交接 | 已完成部署及全部必需精度项；客户模式自动生成三文件候选和负载，旧导出接口接受显式候选 | 联合校验及独立导出 status=ready，三份配置路径及摘要齐备；EvalScope 客户 completed 包含交付，AISBench 当前仅支持精度执行 | 缺字段只阻塞导出，不抹除或重跑前序结果 |
 | 服务收尾 | 原所有者、消费者完成状态及精确资源身份 | verify-agent 公开入口的 retained/stopped/unknown 证据 | borrowed 和复用迁移结果的服务保留；停止未确认不能声称释放 |
 
-总入口的 preparation 与 dataset_preparation 分别服务部署和精度：数据失败不阻止部署，部署失败不阻止独立数据准备。当前实现顺序执行就绪项，规则不承诺并发 DAG、自动断点恢复或 exactly-once。
+客户 `--task` 在创建运行目录前集中报告已提交观察中能判定的矛盾，`invalid_input` 返回退出码 2。请求通过后，preparation 与 dataset_preparation 分别服务部署和精度。数据任务执行失败时，具备前提的部署仍可继续，部署失败时独立数据准备仍可继续。当前实现顺序执行就绪项，规则不承诺并发 DAG、自动断点恢复或 exactly-once。
 
 ## Failure Containment Contract：失败隔离
 

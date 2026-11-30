@@ -9,6 +9,7 @@ Python 3.10+，运行脚本只依赖标准库。物理目录与其他任务同�
 | model | path、task、modalities、dtype、quantization 均必需。task 为 chat/generate/embedding/rerank；模态为 text/image/audio/video；dtype 明确为 bfloat16/float16/float32；无量化使用 null，不推断 GPU 参数 |
 | target | vllm、vllm_ascend、platform、hardware{name,family} 均必需；可携带准备交接中的 backend=vllm-ascend，不支持其他后端 |
 | sources | vllm、vllm_ascend 各有本地 path。默认 kind=git，完整40位 revision，可选 expected_identity；kind=installed_package 则必须有 distribution/version/image_id/expected_identity，不接受 revision。安装包身份记录 not_applicable，不伪造 Git commit |
+| local_trial_image_id | 可选。固定本地镜像实测时，须与 `sources` 中两个 `installed_package` 快照的 image_id 相同，distribution 分别对应 vLLM 和 vLLM-Ascend |
 | reviews | version_pair 和 platform_support 记录列表；未知、失败和多个坏记录分别保留，不因某条损坏抹去其他有效 fail |
 | features | 非空、无重复的显式功能标识列表，默认 ["eager"]；所需功能必须全部被平台资料覆盖，脚本不启用这些功能 |
 | implementation | 可选 architecture、path、class_name，用于缺少内置映射时定位已有实现；只核对文件 AST 中的 class，不证明 import、forward 或权重加载兼容 |
@@ -23,7 +24,7 @@ Python 3.10+，运行脚本只依赖标准库。物理目录与其他任务同�
 
 platform_support 还须声明 architectures、tasks、modalities、dtypes、quantization、features；每项为非空列表，无量化项为 null。只在同一架构和全部本次能力均被覆盖时采用该记录。未知功能不因通用 pass 获得支持。任何匹配且有效的 fail 优先于 pass。脚本核对结构、文件摘要和目标一致性，**不自动理解网页、验证作者判断或证明实际环境支持**。
 
-资料不得跨硬件、版本或量化条件复用。平台明确 fail 时，仅在具体参考和 platform 允许范围齐备时可以给出 adaptation_required；未知平台资料仍为 blocked，不把未知改写成可适配。
+资料不得跨硬件、版本或量化条件复用。平台明确 fail 时，仅在具体参考和 platform 允许范围齐备时可以给出 adaptation_required；资料覆盖不足通常阻塞。若提供 `local_trial_image_id`、已有复核记录均有效且通过，并能从该镜像的源码确认选中架构已注册及其实现，可返回 `runtime_trial` 交由同一镜像实测。
 
 ## 静态核对范围
 
@@ -45,6 +46,6 @@ platform_support 还须声明 architectures、tasks、modalities、dtypes、quan
 - precheck-manifest.json：共同 1.0 外层，details 含原始配置、源码内容身份、注册候选、资料、支持矩阵、route、selected_architecture 和 reasons。
 - model/sources/registry/reviews/optional-snapshot.json：各自的事实与原因；资料文本为脱敏快照，evidence_sha256 标识原资料而非脱敏副本。
 
-details 是共同 Schema 已允许的扩展字段，不修改准备任务外层或现有 Schema。输入、配置、Python 源码和原资料 SHA256 不等于运行验收。所需配置/源码/资料缺失时，保留独立可读分支，status=blocked/退出 3；另外三条路线 status=completed/退出 0。support=pass 仅是静态候选，其他路线为 review_required，runtime_support 恒为 not_evaluated。
+details 是共同 Schema 已允许的扩展字段，不修改准备任务外层或现有 Schema。输入、配置、Python 源码和原资料 SHA256 不等于运行验收。`blocked` 保留缺口并返回退出码 3。其余路线完成静态分析后返回 `completed` 和退出码 0。`supported_candidate` 的 `support` 为 `pass`，`runtime_trial` 为 `not_evaluated`，其余为 `review_required`。所有路线的 `runtime_support` 都是 `not_evaluated`。
 
 退出 2 表示顶层输入/输出保护/共同资源无效，未创建运行目录；退出 1 表示取消或证据未完整保存，不能宣告完成；退出 0 的 --plan 仅表示输入有效、status=not_run。输出保护覆盖模型、两套源码和实际技能安装根。单文件原子替换不构成多文件事务；不承诺自动恢复、并发锁或 exactly-once。
