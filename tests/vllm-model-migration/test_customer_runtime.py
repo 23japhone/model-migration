@@ -1,6 +1,7 @@
 """部署地址、容量规划和容器替换必须有明确证据。"""
 from pathlib import Path
 import copy
+import hashlib
 import json
 import os
 import socket
@@ -16,6 +17,13 @@ sys.path.insert(0, str(ROOT / 'skills/vllm-migration-execute/scripts'))
 sys.path.insert(0, str(ROOT / 'skills/vllm-migration-execute/skills/verify-agent/scripts'))
 
 
+# (声明的目标版本，镜像完整实测版本)
+VLLM_VERSIONS = [('0.30.0', '0.30.0'), ('0.30.0', '0.30.0+empty'),
+                 ('0.30.0+empty', '0.30.0+vendor'), ('0.30.0+empty', '0.30.0'),
+                 ('0.30.0', '0.30.1+vendor'), ('0.30.0', '0.30.0rc1+empty'),
+                 ('0.30.0rc1', '0.30.0'), ('0.30.0', '0.30.0.dev1'), ('0.30.0', '0.30.0.post1')]
+
+
 class VersionIdentityTests(unittest.TestCase):
     def inputs(self, wanted, actual):
         receipt = {'inputs': {'target': {'vllm': wanted, 'vllm_ascend': '0.20.2rc1'}},
@@ -28,33 +36,33 @@ class VersionIdentityTests(unittest.TestCase):
     def test_migration_and_deployment_agree_without_rewriting_versions(self):
         from execution.binding import versions
         from verification.inputs import precheck_identity
-        cases = [('0.20.2', '0.20.2', True), ('0.20.2', '0.20.2+empty', True),
-                 ('0.20.2+empty', '0.20.2+empty', True),
-                 ('0.20.2+vendor.1', '0.20.2+vendor.1', True),
-                 ('0.20.2rc1', '0.20.2rc1+empty', True),
-                 ('0.20.2.dev1', '0.20.2.dev1+empty', True),
-                 ('0.20.2.post1', '0.20.2.post1+empty', True),
-                 ('0.20.2+empty', '0.20.2+vendor.1', False),
-                 ('0.20.2+empty', '0.20.2', False), ('0.20.2', '0.20.3+empty', False),
-                 ('0.20.2', '0.20.2rc1+empty', False), ('0.20.2rc1', '0.20.2+empty', False),
-                 ('0.20.2', '0.20.2.dev1+empty', False), ('0.20.2', '0.20.2.post1+empty', False)]
-        for wanted, actual, accepted in cases:
+        for wanted, actual in VLLM_VERSIONS:
             receipt, request = self.inputs(wanted, actual)
             original = copy.deepcopy((receipt, request))
             checks = [(versions, (receipt['inputs']['target'], request['runtime']['versions'])),
                       (precheck_identity, (receipt, request))]
             for check, args in checks:
                 with self.subTest(wanted=wanted, actual=actual, check=check.__name__):
-                    if accepted:
-                        check(*args)
-                    else:
-                        with self.assertRaisesRegex(ValueError, '版本'):
-                            check(*args)
+                    check(*args)
                     self.assertEqual((receipt, request), original)
+
+    def test_migration_requires_observed_vllm_and_keeps_ascend_version_check(self):
+        from execution.binding import versions
+        receipt, request = self.inputs('0.30.0', '0.30.1+vendor')
+        target = receipt['inputs']['target']
+        installed = request['runtime']['versions']
+        for actual in (None, '', ' ', 123):
+            with self.subTest(actual=actual), self.assertRaisesRegex(ValueError, '版本'):
+                versions(target, {**installed, 'vllm': actual})
+        for key in ('vllm-ascend', 'vllm_ascend'):
+            with self.subTest(key=key):
+                versions({**target, 'vllm_ascend': '1.0'}, {'vllm': '0.30.1', key: '1.0+vendor'})
+                with self.assertRaisesRegex(ValueError, 'vllm-ascend'):
+                    versions({**target, 'vllm_ascend': '1.0+other'}, {'vllm': '0.30.1', key: '1.0+vendor'})
 
     def test_deployment_rejects_missing_or_invalid_version_identity(self):
         from verification.inputs import precheck_identity
-        for wanted, actual in [(None, '0.20.2'), ('0.20.2', None), ('', ''), (123, '0.20.2')]:
+        for wanted, actual in [(None, '0.20.2'), ('0.20.2', None), ('0.20.2', ''), ('0.20.2', ' '), ('', '0.20.2'), (123, '0.20.2')]:
             with self.subTest(wanted=wanted, actual=actual):
                 receipt, request = self.inputs(wanted, actual)
                 with self.assertRaisesRegex(ValueError, '版本'):
@@ -91,6 +99,80 @@ class VersionIdentityTests(unittest.TestCase):
                     self.assertEqual(expected['versions'], original['runtime']['versions'])
                     self.assertEqual(json.loads((attempt / 'runtime-identity.json').read_text()), observed)
                     self.assertEqual(request, original)
+
+
+class RegistrationVersionTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.base = Path(directory.name).resolve()
+        sdk = self.base / 'sdk'
+        models = sdk / 'vllm/model_executor/models'
+        models.mkdir(parents=True)
+        self.package = sdk / 'vllm/__init__.py'
+        (sdk / 'vllm/plugins.py').write_text('def load_general_plugins():\n    pass\n')
+        metadata = sdk / 'vllm_ascend-1.0.dist-info/METADATA'
+        metadata.parent.mkdir()
+        metadata.write_text('Metadata-Version: 2.1\nName: vllm-ascend\nVersion: 1.0+vendor\n')
+        implementation = models / 'demo.py'
+        implementation.write_text('class Demo:\n    pass\n')
+        registry = models / 'registry.py'
+        registry.write_text(
+            'from types import SimpleNamespace\nfrom .demo import Demo\n'
+            "class ModelRegistry:\n    models = {'Demo': SimpleNamespace(cls=Demo, load_model_cls=lambda: Demo)}\n")
+        config = self.base / 'model/config.json'
+        config.parent.mkdir()
+        config.write_text(json.dumps({'architectures': ['Demo']}))
+        self.request = {
+            'mode': 'source', 'allowed_changes': [], 'model': {'config': str(config), 'architecture': 'Demo'},
+            'implementation': {'path': str(implementation), 'module': 'vllm.model_executor.models.demo',
+                               'class_name': 'Demo', 'sha256': hashlib.sha256(implementation.read_bytes()).hexdigest()},
+            'target': {'vllm': '0.30.0', 'vllm_ascend': '1.0', 'registry_path': str(registry),
+                       'registry_sha256': hashlib.sha256(registry.read_bytes()).hexdigest()},
+            'runtime': {'python': sys.executable, 'import_roots': [str(sdk)], 'plugins': [],
+                        'timeout_seconds': 30, 'context': 'development'}}
+
+    def install_version(self, version):
+        self.package.write_text("from .model_executor.models.registry import ModelRegistry\n"
+                                f"__version__ = {version!r}\n")
+
+    def invoke(self, entry, request):
+        path = self.base / 'request.json'
+        path.write_text(json.dumps(request))
+        scripts = ROOT / 'skills/vllm-migration-execute/skills/vllm-model-register/scripts'
+        proc = subprocess.run([sys.executable, '-B', str(scripts / (entry + '.py')), '--request', str(path),
+                               '--work-root', str(self.base / 'runs'), '--run-id', entry],
+                              capture_output=True, text=True, timeout=30)
+        self.assertTrue(proc.stdout, proc.stderr)
+        output = json.loads(proc.stdout)
+        return proc.returncode, output, json.loads(Path(output['manifest']).read_text())
+
+    def test_registration_and_carrier_check_record_observed_version(self):
+        for wanted, actual in VLLM_VERSIONS:
+            with self.subTest(target=wanted, actual=actual):
+                self.install_version(actual)
+                self.request['target']['vllm'] = wanted
+                code, output, receipt = self.invoke('register', self.request)
+                self.assertEqual(code, 0, receipt['details']['errors'])
+                self.assertEqual(receipt['details']['before_check']['sdk']['version'], actual)
+                self.assertEqual(receipt['details']['check']['sdk']['version'], actual)
+                carrier = json.loads(Path(output['check_request']).read_text())
+                carrier['runtime']['context'] = 'deployment'
+                code, _, checked = self.invoke('check', carrier)
+                self.assertEqual(code, 0, checked['details']['errors'])
+                self.assertEqual(checked['inputs']['target']['vllm'], wanted)
+                self.assertEqual(checked['details']['check']['sdk']['version'], actual)
+                self.assertEqual(checked['conclusions']['registration'], 'pass')
+
+    def test_carrier_check_rejects_ascend_mismatch_and_changed_sources(self):
+        self.install_version('0.30.1+vendor')
+        for scope, key, value, error in [('target', 'vllm_ascend', '1.1', 'vLLM-Ascend'),
+                                         ('target', 'registry_sha256', '0' * 64, 'registry SHA256'),
+                                         ('implementation', 'sha256', '0' * 64, '实现 SHA256')]:
+            with self.subTest(key=key), patch.dict(self.request[scope], {key: value}):
+                code, _, receipt = self.invoke('check', self.request)
+                self.assertEqual(code, 3)
+                self.assertIn(error, ' '.join(receipt['details']['errors']))
 
 
 class AddressTests(unittest.TestCase):

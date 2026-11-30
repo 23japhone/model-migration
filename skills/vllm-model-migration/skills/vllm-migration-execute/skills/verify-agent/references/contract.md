@@ -20,14 +20,12 @@
 | cases | id、kind、route、payload、semantic、required；可选 min_prompt_tokens、expected_prompt_tokens。text 对应 /v1/completions；其他为 /v1/chat/completions。payload.model 必须匹配 name，n=1；stream 为布尔值。图片用 data:image/png/jpeg/webp;base64 URI 固定内容 |
 | semantic | mode=exact，expected 为预先确定的完整答案数组；或 mode=review，在读取完整内容及原始问题/图片后独立复核。exact 不等于正式数据集评分 |
 | build | 仅 owned Docker：context、files（整个context全部文件SHA256）、dockerfile（清单内相对路径）；可选 builder=default/legacy，仅显式legacy才对该命令设置DOCKER_BUILDKIT=0，不修改全局环境或失败后自动切换。校验后一次构建，使用实际 --iidfile 结果覆盖无build时的image_id输入，不依赖可变tag。SDK/适配源码及原Dockerfile的构建选择由授权运行输入明确提供 |
-| handoffs | 可选 prepare/model/image/precheck/adaptation/registration→{path,sha256}，核对对应 task_id 及完整 1.0 completed 共同外层；precheck 另绑定原始 config、版本及允许路线，并保留来源；registration_required/adaptation_required 的静态 support=review_required 仅在对应 completed/pass 注册/适配交接齐备时允许，其他失败或待复核结论仍阻塞；不能代替当前资产/载体/注册/NPU/请求核验。原始支持度/适配允许范围仍须按Skill步骤核对 |
+| handoffs | 可选 prepare/model/image/precheck/adaptation/registration→{path,sha256}，核对对应 task_id 及完整 1.0 completed 共同外层；precheck 另核对原始 config、目标版本声明、资料结论及允许路线，并保留来源；registration_required/adaptation_required 的静态 support=review_required 仅在对应 completed/pass 注册/适配交接齐备时允许，其他失败或待复核结论仍阻塞；不能代替当前资产/载体/注册/NPU/请求核验。原始支持度/适配允许范围仍须按Skill步骤核对 |
 | api_key_env | 可选目标执行环境已有 API key 环境变量名，认证值只在请求时读取；不得将 token/password/API key 写入 env、argv 或报告 |
 
 --plan 只检查请求形状和输出边界；不验证资产是否存在或支持情况，不写目录、不安装、不构建、不启动。运行目录为 work-root/run-id/verify-agent/独立attempt；不得位于技能、资产或构建context内，不覆盖旧尝试。
 
-预检目标 vLLM 与 `runtime.versions.vllm` 的比较沿用迁移阶段规则：目标不含 `+` 时，仅对比运行版本中 `+` 之前的完整公开版本；目标包含 `+` 时，要求完整字符串一致。例如 `0.20.2` 接受 `0.20.2+empty`，`0.20.2+empty` 仅接受同一完整版本，不接受 `0.20.2` 或 `0.20.2+other`。`rc`、`dev`、`post` 等部分不被去除，空值或缺失版本拒绝。
-
-这只用于目标匹配，不改写输入、冻结版本或镜像观察。`runtime.versions` 保留安装包完整版本，最终载体探针仍逐项精确核对完整版本及源码/模型文件内容；镜像和容器仍绑定完整 ID。准备配方与目标声明继续精确一致，不能借版本匹配规则绕过冻结或替换运行构建。
+`target.vllm` 是预检目标声明。`runtime.versions.vllm` 取自实际部署载体的安装包，保留完整版本（如 `0.30.0+empty`）。两项均须为非空字符串，两者不同可继续部署。最终载体探针逐项核对 `runtime.versions` 中的完整版本以及源码和模型文件摘要，部署交接将核实后的运行环境传给精度和导出阶段。
 
 所有操作均保护完整总 Skill 根，包括嵌套 Skill 及共同契约，不依赖插件标记。verify的计划根据显式请求核对模型/注册资源/构建根；review、stop及inspect-devices的计划不读取来源交接，实际操作读取并绑定来源后核对已声明的保护根。路径无效不得执行停止效果。
 

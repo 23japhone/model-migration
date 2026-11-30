@@ -128,7 +128,8 @@ class ContainerRegistrationContinuationTests(unittest.TestCase):
         inputs = {'model': {'name': 'synthetic', 'root': str(self.model_root),
                             'runtime_root': str(self.model_root),
                             'files': {'tokenizer_config.json': sources.ref(tokenizer)['sha256']}},
-                  'runtime': {'kind': 'docker', 'env': {'ASCEND_HOME_PATH': str(self.cann)}},
+                  'runtime': {'kind': 'docker', 'versions': {'vllm': '0.30.1+vendor'},
+                              'env': {'ASCEND_HOME_PATH': str(self.cann)}},
                   'npu': {'devices': [4, 5]},
                   'service': {'ownership': 'owned', 'endpoint': self.endpoint, 'command': [
                       'vllm', 'serve', str(self.model_root), '--served-model-name', 'synthetic',
@@ -279,8 +280,18 @@ class ContainerRegistrationContinuationTests(unittest.TestCase):
         return code, json.loads(output.getvalue())
 
     def test_registration_result_reuse_and_three_json_export(self):
+        from tuning_handoff import provenance
         previous = {p: p.read_bytes() for p in self.attempt.rglob('*') if p.is_file()}
         request_path, configs = self.export_request()
+        frozen = sources.read(self.base / 'inputs/precision-frozen.json')
+        evaluation = sources.bound(frozen['evaluations'][0]['request'])
+        scripts = ROOT / 'skills/vllm-precision-align/skills/verify-agent-plus/scripts'
+        with patch.object(sys, 'path', [str(scripts), *sys.path]):
+            from precision.inputs import deployment
+            _, _, precision_handoff = deployment(evaluation['deployment'])
+        _, _, export_handoff, _ = provenance.load(sources.read(request_path)['entry_manifest'])
+        for handoff in (precision_handoff, export_handoff):
+            self.assertEqual(handoff['runtime']['versions']['vllm'], '0.30.1+vendor')
         code, result = self.export(request_path)
         self.assertEqual(code, 0, result)
         self.assertEqual(result['status'], 'ready')

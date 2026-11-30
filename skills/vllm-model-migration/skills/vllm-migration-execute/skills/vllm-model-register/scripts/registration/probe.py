@@ -30,8 +30,8 @@ def check_sdk(request):
     import vllm
     target = request['target']
     version = vllm.__version__
-    if version.split('+', 1)[0] != target['vllm']:
-        raise ValueError('实际 vLLM 版本不符合目标')
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError('缺少实际 vLLM 版本')
     module = importlib.import_module('vllm.model_executor.models.registry')
     path = Path(module.__file__).resolve()
     raw = read_bytes(path)
