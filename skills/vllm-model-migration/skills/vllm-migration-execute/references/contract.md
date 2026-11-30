@@ -26,7 +26,10 @@
 
 `{source:{path,sha256},review:{path,sha256}}`。source必须是blocked、next_action=semantic_review_required的本次阶段；review必须是针对其唯一raw verify回执、operation=review、success=true且七类必需结论全pass的独立结果，部署交接路径必须一致。
 
-先重新只读核对原阶段准备、路线、适配及注册关联，拒绝非语义检查失败或过期身份；再调用verify公开review，对同一source、全部必需响应/原始HTTP/SSE/cases清单和部署交接摘要再次只读核验；原始证据变更则拒绝。新阶段引用原始任务和本次复验报告，不重放预检/注册/构建/服务启动；该操作不刷新设备或服务状态。
+阶段先核对原始准备、预检路线及适用的适配和注册回执。随后按已通过的 `review` 回执核验证据，两条路径都沿用原部署和服务状态。
+
+- 回执含 `detailed_report.evidence_binding` 时，`finalize` 重读输入证据、用例清单、全部必需用例的完整响应及原始 HTTP/SSE、部署交接，核对摘要和待复核用例的逐条判断。全部一致时以 `review_bound` 引用已批准的回执。绑定存在但核验失败时，本次收尾失败。
+- 旧回执缺少该字段时，`finalize` 使用原复核请求再次调用 `verify.py --action review`。验证通过后，以 `review_revalidated` 引用此次复验回执。
 
 ## 结果、失败及资源
 
@@ -40,7 +43,7 @@
 
 终态发布先固定task-ledger，再生成migration-handoff对该台账的SHA256，最后写migration-manifest；交接发布后不再次改写台账。正常、阻塞、失败、取消及finalize都使用同一发布顺序。外部计划/执行回执必须为JSON对象；Docker inspect须为单项对象列表，查询也记录自有CLI输出、超时/取消和process状态，并收敛阶段失败。
 
-finalize新尝试建立后，复核CLI失败或取消会写failed终态及resolve_review_failure；原始阶段不变。基础证据无法落盘时仍明确失败，不保证能够写入终态。
+`finalize` 新尝试建立后，证据绑定校验失败、旧回执复验失败或取消时，记录 `failed` 和 `resolve_review_failure`。原始阶段回执保留。若证据写入本身失败，终态文件可能缺失。
 
 取消/超时仅通知本次自有CLI，等待其执行自身清理；30秒未收敛才回收自有CLI组，资源清理未证实须明确记录并失败，不直接向NPU worker发信号、不使用全局pkill。容器的外部效果可能已经发生，必须读取原任务交接并复核后再决定是否重跑；阶段不自动回滚、重试或停止其他任务。
 

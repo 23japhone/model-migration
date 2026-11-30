@@ -10,6 +10,17 @@
 
 普通运行和只读检查接收同一份含七处错误的观察，两条路径都在创建输出目录前返回字段清单。摘要用例使用两个分别为 5 字节和 6 字节的分片，首次计算读取 11 字节，重复校验读取 0 字节，等长改写第二个分片并还原修改时间后仅重读 6 字节。两个 C-Eval 子集共享一次文件复制，仍分别选取 2 题和 5 题。[部署专项用例](../tests/vllm-model-migration/deployment/) · [各阶段检查和复用条件](../skills/vllm-model-migration/references/deployment-checks.md)
 
+### 部署算术用例的语义验收
+
+2026-11-30，在 `0574787` 上执行以下两条命令，6 项语义用例和 1 项复核回执用例均通过。
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/functional -p test_generation.py -k SemanticAcceptanceTests -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/deployment -p test_reuse_contracts.py -k test_finalize_checks_current_raw_bytes_without_second_review -v
+```
+
+模拟接口返回预设完整答案时，三个用例的协议和语义均通过。仅流式回答使用其他措辞时，只需复核该条。生成截断、空回答、输入 token 数不符或缺少流结束标记时，协议检查失败。带证据绑定的回执可直接核验，改动原始响应后核验失败。真实 NPU 部署的节时仍待同环境测量。[语义验收用例](../tests/vllm-model-migration/functional/test_generation.py) · [复核回执用例](../tests/vllm-model-migration/deployment/test_reuse_contracts.py)
+
 ### 自有 Docker 服务启动失败
 
 2026-11-30，修复提交 `df4e15d` 的 22 项启动回归全部通过。可用 `python3.12 -B -m unittest discover -s tests/vllm-model-migration/functional -p test_startup_monitor.py -v` 复验。真实 Python 子进程的参数解析失败返回退出码 2，信号终止保留信号编号。模拟容器持续运行时，部署入口在下一轮报告进程退出。模拟进程持续加载时，可在就绪预算的最后一轮成功。失败回执用例检查通信错误原文、脱敏摘要、取日志失败和取消后的资源清理。[启动回归](../tests/vllm-model-migration/functional/test_startup_monitor.py)
