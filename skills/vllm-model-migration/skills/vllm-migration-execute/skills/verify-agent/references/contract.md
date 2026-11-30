@@ -83,6 +83,12 @@ owned 服务失败或取消只处理已核对的自有资源；成功默认 keep
 
 最终清理或独立stop期间取消，记录原始取消诊断，在暂缓后续SIGINT/SIGTERM的区间只恢复一次精确身份清理；沿用已有停止/命令时限，不无限重试。恢复失败明确记录cleanup_error，不能假称释放；borrowed只重核交接。被取消操作始终failed且success=false，即使清理已确认，lifecycle也仅描述资源结果。终态写入期间收到取消也归档failed，并恢复原信号处理器。服务最终状态、取消、恢复错误及暂缓信号分别保留。
 
+### Docker 服务就绪前的退出
+
+新建的自有 Docker 服务在本次容器中记录启动监控进程的 PID、Linux 启动时间和本次身份。就绪循环在请求 `/v1/models` 前核对容器与启动状态。首次监控记录最多等待 10 秒，并受 `service.timeout_seconds` 剩余时间约束。记录建立后，服务可在请求的就绪预算内加载权重和初始化引擎。等待期间，命令提前退出（包括退出码 0）、被信号终止或无法执行都会结束本次启动。监控进程消失且无最终状态时，回执明确标记退出码未知。
+
+启动失败时，`verification-manifest.json` 的 `diagnostic` 和返回结果的 `detailed_report.ledger` 中的 `service` 步骤保留失败原因。`diagnostic.service_startup` 包含状态，以及适用的 `exit_code` 或 `signal`。取证成功时，`log_path` 指向本次尝试的 `failure-service.log`，`log_tail` 提供经过脱敏的末尾最多 12 行、2048 个字符。取日志失败时，原始退出诊断和 `detailed_report.log_capture_error` 分别保留。记录完成后按现有归属规则清理自有容器。进程持续存活且服务在整个预算内未就绪时，返回原有的就绪超时。
+
 ## review 和 stop 输入
 
 --action review 的请求为 {source:{path,sha256},cases:{用例id:{verdict:pass/fail,reason:中文理由,response_sha256:摘要}}}。source 必须是本次 verify completed、除 semantic 外全部必需结论 pass 的不可变报告；原报告七类必需结论必须齐全，原请求与结果的必需用例须一一对应且协议通过；全部必需响应、原始cases清单与绑定SHA256的部署交接证据必须完整。只完整复核所有必需且待复核用例。复核时重新校验响应与原HTTP/SSE摘要，生成新报告，原报告不变。该操作不刷新运行态，不重复启停服务。
