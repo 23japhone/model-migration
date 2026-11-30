@@ -18,7 +18,7 @@
 | npu | devices 为唯一的宿主物理卡编号数组；可选 allocation={path,sha256} 绑定 completed allocate 回执。仅校验后的共享回执允许同卡其他任务；无回执保持独占。本载体越界用卡始终阻塞。最终载体实测物理→逻辑→进程索引，核对集合与顺序，详见下节 |
 | required_features | 必需 text/chat/stream/image，用 required=true 的用例覆盖；image 至少两个内容不同的内嵌图片用例 |
 | cases | id、kind、route、payload、semantic、required；可选 min_prompt_tokens、expected_prompt_tokens。text 对应 /v1/completions；其他为 /v1/chat/completions。payload.model 必须匹配 name，n=1；stream 为布尔值。图片用 data:image/png/jpeg/webp;base64 URI 固定内容 |
-| semantic | mode=exact，expected 为预先确定的完整答案数组；或 mode=review，在读取完整内容及原始问题/图片后独立复核。exact 不等于正式数据集评分 |
+| semantic | `exact` 和 `exact_or_review` 要求 `expected` 是非空字符串数组，每项须有非空白内容。协议通过后去掉回答首尾空白，全文匹配任一预设答案即为 `pass`。未命中时，`exact` 返回 `fail`，`exact_or_review` 返回 `review_required`。`review` 始终要求 Agent 阅读原问题和完整回答后复核。 |
 | build | 仅 owned Docker：context、files（整个context全部文件SHA256）、dockerfile（清单内相对路径）；可选 builder=default/legacy，仅显式legacy才对该命令设置DOCKER_BUILDKIT=0，不修改全局环境或失败后自动切换。校验后一次构建，使用实际 --iidfile 结果覆盖无build时的image_id输入，不依赖可变tag。SDK/适配源码及原Dockerfile的构建选择由授权运行输入明确提供 |
 | handoffs | 可选 prepare/model/image/precheck/adaptation/registration→{path,sha256}，核对对应 task_id 及完整 1.0 completed 共同外层；precheck 另核对原始 config、目标版本声明、资料结论及允许路线，并保留来源；registration_required/adaptation_required 的静态 support=review_required 仅在对应 completed/pass 注册/适配交接齐备时允许，其他失败或待复核结论仍阻塞；不能代替当前资产/载体/注册/NPU/请求核验。原始支持度/适配允许范围仍须按Skill步骤核对 |
 | api_key_env | 可选目标执行环境已有 API key 环境变量名，认证值只在请求时读取；不得将 token/password/API key 写入 env、argv 或报告 |

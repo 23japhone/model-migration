@@ -29,7 +29,7 @@ prompt 对数据集内部补值仍使用 accuracy.datasets 列表：与 JSON 的
 4. 运行 `--task ... --context ...`；缺 Agent 观察时继续发现并用 `--resume 上次/customer-manifest.json` 续接。已解析版本、已执行配方和资产身份保持冻结；不重新选 latest。数据和部署的独立就绪步骤继续执行。新部署自动通过公开功能输入观察生成原生模板请求，将其真实长度纳入8192输出预算；详见[功能输入与生成预算](references/customer-observations.md#功能输入与生成预算)。
 
 客户新部署默认空闲卡优先，逐卡剩余显存满足预算时允许共享占用卡；共享组合每张卡额外预留本次剩余显存的5%。容量不足形成用户更换卡决策，独立准备继续；选卡、两次启动前复核及运行归属规则见[共享部署契约](references/customer-observations.md#空闲优先与共享部署)。
-5. 遇到适配或注册，读对应 Skill，完成公开流程并通过 context 补充交接。遇到 semantic_review_required，读实际响应执行 verify review → execute finalize，把最终迁移引用写入 context.migration_result 后续接；禁止脚本代判通过或重复启动服务。
+5. 遇到适配或注册，读对应 Skill，完成公开流程并通过 context 补充交接。客户新部署的固定算术题按请求内预设的完整答案逐条匹配。若迁移回执为 semantic_review_required，Agent 逐条阅读待复核的实际回答，执行 verify review → execute finalize，把最终迁移引用写入 context.migration_result 后续接。复核沿用原始响应与部署交接。
 6. 逐数据集执行 `accuracy.datasets[].evaluator` 指定的普通评测。普通 EvalScope 的有效结果直接与客户 `gpu_baselines` 中的成绩取交集，无额外 NPU 评分请求。缺少基线时列出缺项，出现失败项时自动进入 Token 诊断。有同题同前文首差时生成 NPU/CPU 诊断请求。见[任务质量和 Token 续接](references/task-quality.md)。
 7. 向客户汇报 `alignment_summary` 中的任务质量、Token 首差、模块与 API 诊断结果及采集缺项。任务质量列出可比范围、分差、阈值和单端缺项。全 EvalScope 任务独立核验三文件交付，混合工具任务保留全部已执行的普通评测结果。
 8. 后续性能启动前，调用 [check_evalscope_handoff.py](scripts/check_evalscope_handoff.py) 核验同一客户任务的环境；具体请求与调用约定见[启动前核验](references/evalscope-installation.md#性能启动前只读核验)。仅使用 ready 返回的 benchmark_python 和 env，以 argv 列表及子进程 env 启动获准的性能入口，保存实际解释器和 EvalScope 命令路径。阻塞时不启动性能，也不安装修复；本仓不代跑性能或修改性能插件。两端实际证据齐备才报告共用成功，版本绑定不等于全部依赖锁定。

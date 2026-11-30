@@ -212,6 +212,8 @@ evaluation_results 可显式补充原精度回执；通常无需填写，runner 
 
 观察记录原生模板摘要、Transformers 版本、渲染文本、真实 token 数与 chat_template_kwargs。模板声明 enable_thinking 时尝试传 false；模板不声明则不传，不推断模型一定不思考。渲染失败保留实际原因。显式使用无 padding/截断的单条整数 ID 列表；模板直接分词须与渲染文本按 add_special_tokens=false 再分词完全一致。
 
-文本用例向 /v1/completions 提交原生渲染字符串并关闭重复特殊 token；Chat/SSE 提交相同消息及已观察模板选项。三项共用客户生成预算8192，保持 temperature=0 和语义 review。SSE 请求 include_usage；每项 expected_prompt_tokens 必须与实际 usage.prompt_tokens 完全相等，发现服务端 tokenizer/模板差异时阻塞验收。finish_reason=length、缺少流结束标记、空回答仍不能通过。
+文本用例向 /v1/completions 提交原生渲染字符串并关闭重复特殊 token。Chat/SSE 提交相同消息及已观察模板选项。三项共用 8192 输出预算和 temperature=0。SSE 请求 include_usage。每项 expected_prompt_tokens 都必须与实际 usage.prompt_tokens 相等。生成截断、流结束标记缺失、回答为空或输入 token 数不符时，协议检查失败。
+
+三个接口都要求模型计算 17 + 25 并简短回答，各自使用 `exact_or_review` 核对结果。每条请求预先保存的完整答案为 `42`、`42。`、`四十二`、`四十二。`、`17 + 25 = 42` 和 `17+25=42`。协议通过后，回答去掉首尾空白，完整命中即通过。Agent 只复核未命中的必需用例。三条均命中且其他必需检查通过时，迁移直接完成。已有待复核回执仍按原请求执行 review 和 finalize。
 
 部署上下文取精度与功能输入最大长度加8192，再校验模型与设备容量；独立数据尚未就绪时保留原先 model_max_context 策略，同时验证功能输入可容纳。客户 task.json 与三个交付 JSON 无新增字段。显式覆盖 tokenizer/chat_template/相关渲染配置的启动配方当前需另行绑定有效来源，不能当作模型原生模板自动处理；新观察会明确阻塞这些覆盖项，不静默忽略。

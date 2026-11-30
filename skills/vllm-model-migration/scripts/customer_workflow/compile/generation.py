@@ -7,6 +7,7 @@ from model_cache import checked
 
 OUTPUT_TOKENS = 8192
 QUESTION = '请计算 17 + 25，并简短回答。'
+EXPECTED_ANSWERS = ('42', '42。', '四十二', '四十二。', '17 + 25 = 42', '17+25=42')
 
 
 def model_files(asset):
@@ -80,7 +81,8 @@ def cases(model, functional):
             if functional['chat_template_kwargs']:
                 payload['chat_template_kwargs'] = copy.deepcopy(functional['chat_template_kwargs'])
         rows.append({'id': kind, 'kind': kind, 'route': '/v1/completions' if kind == 'text' else '/v1/chat/completions',
-                     'required': True, 'payload': payload, 'semantic': {'mode': 'review'},
+                     'required': True, 'payload': payload,
+                     'semantic': {'mode': 'exact_or_review', 'expected': list(EXPECTED_ANSWERS)},
                      'expected_prompt_tokens': functional['prompt_tokens']})
     # usage须存在以复核实际服务分词；SSE默认不返回usage，显式请求。
     rows[2]['payload']['stream_options'] = {'include_usage': True}

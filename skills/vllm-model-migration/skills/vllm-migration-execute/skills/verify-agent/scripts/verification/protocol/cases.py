@@ -24,9 +24,12 @@ def validate_response(response, model):
 
 
 def semantic(case, text):
-    expected = case['semantic']
-    if expected['mode'] == 'review':return 'review_required'
-    return 'pass' if text.strip() in expected['expected'] else 'fail'
+    policy = case['semantic']
+    if policy['mode'] == 'review':
+        return 'review_required'
+    if text.strip() in policy['expected']:
+        return 'pass'
+    return 'review_required' if policy['mode'] == 'exact_or_review' else 'fail'
 
 
 def execute_one(request, case, attempt):
