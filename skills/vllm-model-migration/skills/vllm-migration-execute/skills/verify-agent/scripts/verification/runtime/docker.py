@@ -6,13 +6,14 @@ import uuid
 
 from .command import run
 from .capture.launch import command as launch_command
-from ..evidence import write_json
+from ..evidence import safe_text, write_json
 from ..devices.policy import creation_environment
 from .execution import docker_prefix
+from . import startup
 
 
-def inspect(container, attempt, phase):
-    value = json.loads(run(['docker', 'inspect', container], attempt / phase))[0]
+def inspect(container, attempt, phase, timeout=120):
+    value = json.loads(run(['docker', 'inspect', container], attempt / phase, timeout=timeout))[0]
     return {'container_id': value['Id'], 'image_id': value['Image'],
             'started_at': value['State']['StartedAt'], 'pid': value['State']['Pid'],
             'running': value['State']['Running'], 'labels': value['Config'].get('Labels') or {},
@@ -65,13 +66,53 @@ def create(request, attempt, nonce):
 
 
 def launch(request, resource, attempt):
-    container = resource['identity']['container_id']
-    path = '/tmp/vllm-verify-' + resource['nonce'] + '.log'
-    resource['log_path'] = path
-    code = 'import subprocess,sys; f=open(sys.argv[1], "ab", buffering=0); raise SystemExit(subprocess.call(sys.argv[2:], stdout=f, stderr=f))'
-    run([*docker_prefix(resource, request['runtime']['env'], ('-d',)), request['runtime']['python'], '-c', code,
-         path, *launch_command(request)], attempt / 'service-launch')
+    resource['log_path'] = '/tmp/vllm-verify-' + resource['nonce'] + '.log'
     write_json(attempt / 'resource-pending.json', resource)
+    prefix = docker_prefix(resource, request['runtime']['env'], ('-d',))
+    run([*prefix, *monitor_command(request, resource, 'launch'), *launch_command(request)], attempt / 'service-launch')
+
+
+def monitor_command(request, resource, action):
+    # 服务启动继承目标解释器初始化环境，短探针只需标准库。
+    flags = ['-I', '-S', '-B'] if action == 'probe' else []
+    return [request['runtime']['python'], *flags, '-c', Path(startup.__file__).read_text(),
+            action, resource['nonce'], resource['log_path']]
+
+
+class StartupFailure(RuntimeError):
+    def __init__(self, message, **details):
+        super().__init__(message)
+        self.diagnostic = {'service_startup': details}
+
+
+def startup_state(request, resource, attempt, timeout):
+    argv = [*docker_prefix(resource, request['runtime']['env']), *monitor_command(request, resource, 'probe')]
+    try:
+        raw = run(argv, attempt / 'startup-probe', timeout=min(120, timeout))
+    except (OSError, RuntimeError, ValueError) as error:
+        raise StartupFailure('无法读取本次启动监控状态：' + safe_text(error), state='monitor_error') from error
+    try:
+        return check_startup_record(json.loads(raw))
+    except (ValueError, KeyError, TypeError) as error:
+        raise StartupFailure('本次启动监控记录无效', state='monitor_error') from error
+
+
+def check_startup_record(record):
+    state = record['state']
+    if state == 'exited':
+        code = record['returncode']
+        if type(code) is not int:
+            raise ValueError('退出状态缺少有效退出码')
+        if code < 0:
+            raise StartupFailure(f'vLLM 就绪前被信号 {-code} 终止', state=state, signal=-code)
+        raise StartupFailure(f'vLLM 就绪前已退出，退出码 {code}', state=state, exit_code=code)
+    if state == 'launch_error':
+        raise StartupFailure('vLLM 命令启动失败：' + safe_text(record['reason']), state=state)
+    if state == 'lost':
+        raise StartupFailure('启动监控进程已退出，退出码未知', state=state)
+    if state in ('pending', 'starting', 'running'):
+        return state
+    raise StartupFailure('无法识别本次启动监控状态', state='monitor_error')
 
 
 def logs(resource, attempt):

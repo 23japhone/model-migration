@@ -36,6 +36,7 @@ python3 /实际技能目录/scripts/verify.py \
 
 ## 证据与失败边界
 
+- 新建 Docker 服务时，就绪探测逐轮核对本次 vLLM 启动进程状态。若进程提前退出，查看 `service` 步骤诊断中的退出码或信号、日志末尾及完整日志路径；进程仍在加载时按请求的就绪时限等待。[启动失败回执](references/contract.md#docker-服务就绪前的退出)
 - 共同结果 schema_version=1.0，保留 success、summary、detailed_report、report_path。success 来自本次所有必需检查；协议失败或语义待复核时不能为 true。
 - 使用完整 container ID、image ID、StartedAt 或 Linux PID/starttime/进程组身份；新建容器额外绑定 owner nonce。不以名称、模型名、端口或主进程退出推导资源已释放。
 - 在请求前后核对API与NPU worker的PID/starttime，变化时不能交付成功。Docker短检查采用独立任务身份及Linux subreaper边界，取消先清理自有派生树，再退出客户端，不停止borrowed模型服务。

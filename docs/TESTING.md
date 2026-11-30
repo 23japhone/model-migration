@@ -4,6 +4,12 @@
 
 ## 当前验证基准
 
+### 自有 Docker 服务启动失败
+
+运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration/functional -p test_startup_monitor.py -v`。22 项离线回归通过。真实 Python 子进程的参数解析失败返回退出码 2，信号终止保留信号编号。模拟容器持续运行时，部署入口在下一轮报告进程退出；模拟进程持续加载时，可在就绪预算的最后一轮成功。失败回执用例检查通信错误原文、脱敏摘要、取日志失败和取消后的资源清理。[启动回归](../tests/vllm-model-migration/functional/test_startup_monitor.py)
+
+本次全量离线回归共 1112 项，1109 项通过，3 项因缺少可选 msProbe 跳过。测试在 Docker CLI 边界使用替身，双卡通信错误使用模拟日志。真实 Docker、vLLM 权重加载和 NPU 通信仍待环境验收。结构审计为 0 个错误、478 条软提示。新增的一条来自 `verification/runtime` 的 11 个直属源码文件，其中 `startup.py` 需要独立在容器的目标 Python 中执行。阈值保持原值。[启动监控契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md#docker-服务就绪前的退出)
+
 ### vLLM 镜像实测版本与部署交接
 
 2026-11-30，`9140981` 的[全量离线回归](#路径兼容回归)共运行 1090 项，1087 项通过，3 项因缺少可选 msProbe 跳过。结构审计为 0 个错误、477 条软提示。真实客户镜像与 NPU 端到端验收仍待完成。

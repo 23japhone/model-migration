@@ -37,9 +37,9 @@ def prepare(request, attempt):
     return resource
 
 
-def validate(resource, attempt):
+def validate(resource, attempt, timeout=120):
     if resource['kind'] == 'docker':
-        observed = docker.inspect(resource['identity']['container_id'], attempt, 'current-container')
+        observed = docker.inspect(resource['identity']['container_id'], attempt, 'current-container', timeout=timeout)
         docker.assert_identity(resource['identity'], observed)
         if not observed['running']:raise ValueError('容器未运行')
     elif resource.get('identity'):
@@ -60,17 +60,58 @@ def check_registration(request, resource, attempt):
     return check(request, resource, prefix, attempt)
 
 
+def inspect_startup(request, resource, attempt, limit):
+    try:
+        validate(resource, attempt, timeout=min(120, max(0, limit - time.monotonic())))
+    except TimeoutError as error:
+        raise docker.StartupFailure('启动期间核对容器状态超时', state='monitor_error') from error
+    remaining = limit - time.monotonic()
+    if remaining <= 0:
+        return None
+    return docker.startup_state(request, resource, attempt, timeout=remaining)
+
+
+def monitored_docker_polls(request, resource, attempt, deadline):
+    handshake = min(deadline, time.monotonic() + 10)
+    while time.monotonic() < (handshake or deadline):
+        state = inspect_startup(request, resource, attempt, handshake or deadline)
+        if state is None:
+            break
+        if state == 'pending':
+            if handshake is None:
+                raise docker.StartupFailure('已建立的启动监控状态丢失', state='monitor_error')
+        else:
+            handshake = None
+            if state == 'running':
+                yield
+                continue
+        time.sleep(min(.2, max(0, (handshake or deadline) - time.monotonic())))
+    if handshake is not None:
+        raise docker.StartupFailure('时限内未建立本次 vLLM 启动监控', state='monitor_error')
+
+
+def startup_checks(request, resource, attempt, deadline):
+    if resource['kind'] == 'docker' and resource['ownership'] == 'owned':
+        yield from monitored_docker_polls(request, resource, attempt, deadline)
+    else:
+        while time.monotonic() < deadline:
+            validate(resource, attempt)
+            yield
+
+
 def wait_ready(request, resource, attempt):
     deadline = time.monotonic() + request['service']['timeout_seconds']
     polls = attempt / 'readiness'
     polls.mkdir()
-    number = 0
-    while time.monotonic() < deadline:
-        validate(resource, attempt)
-        folder = polls / str(number);folder.mkdir();number += 1
+    for number, _ in enumerate(startup_checks(request, resource, attempt, deadline)):
+        folder = polls / str(number)
+        folder.mkdir()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
         try:
             models, _ = exchange(request['service']['endpoint'], '/v1/models', None, folder,
-                                 min(5, max(1, deadline - time.monotonic())))
+                                 min(5, remaining))
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:
             write_json(folder / 'error.json', {'message': str(error)})
         else:
@@ -136,7 +177,9 @@ def service_logs(resource, attempt):
 
 
 def failure_logs(resource, attempt):
-    (attempt / 'failure-service.log').write_text(service_logs(resource, attempt))
+    text = service_logs(resource, attempt)
+    (attempt / 'failure-service.log').write_text(text)
+    return text
 
 
 def recover(attempt):
