@@ -41,7 +41,9 @@
 }
 ```
 
-`deployment` 必须与完整流程固定的部署交接内容一致。`processes` 保留采集时的原始 JSON 数组，每项包含 `identity`、`argv`、`environment`；其他采集字段可保留。导出器从数组中选择唯一匹配原交接 `workers.listener_identities` 的 API 进程，核对整数 pid/pgid、字符串 start_ticks 及完整 argv；不使用 worker 或无关进程的环境。原交接缺少监听进程身份、快照摘要变化、匹配不唯一或命令不同均阻塞。该绑定只证明文件内容和已记录身份一致，不证明当前进程仍存活，也不是签名。
+`deployment` 必须与完整流程固定的部署交接内容一致。`processes` 保留采集时的原始 JSON 数组，每项包含 `identity`、`argv`、`environment`，也可保留其他采集字段。导出器按 `workers.listener_identities` 中的整数 pid/pgid 和字符串 start_ticks 选择唯一匹配的 API 监听进程。快照摘要变化、进程身份缺失或匹配不唯一均阻塞。绑定记录的是采集当时的进程身份。
+
+实际 argv 等于原 `service.command` 时直接通过。对于 msProbe 包装启动，导出器按本次部署交接中的 `worker_capture.receipt` 读取并核对回执 SHA256。准备状态须为 `prepared`，且 `adapter_files` 中有 `bootstrap.py` 的 SHA256 记录。导出器按启动器的规则，用部署声明的 `runtime.python`、回执的 `config.runtime_path` 和原始参数构造完整 argv，与监听进程快照逐项比较。模块入口使用 `bootstrap.py module`，CLI 入口使用 `bootstrap.py cli serve`。命令不符时停止交付。`deployment.json.server` 始终从原声明的 vLLM 参数生成。采集目录清理后，可凭保留的准备回执和进程快照完成这项核对。
 
 仅从该进程读取两个 CANN 路径变量。显式环境与快照均提供路径时，两边所有已提供的路径必须与 cann_path 一致；不静默覆盖冲突。只要显式提供了快照，就必须完整核验，不能因旧来源可用而忽略坏快照。`env_variables` 使用经过映射验证的有效环境，不补入该路径快照中的 CANN 或其他继承环境。
 
