@@ -1,6 +1,7 @@
 """最终资源交接与取消收束；只恢复一次已授权的精确身份清理。"""
 from contextlib import contextmanager
 import json
+import re
 import signal
 
 from .evidence import finish as save_result, safe_text, sha256, write_json
@@ -8,6 +9,9 @@ from .runtime import carrier
 from .runtime.capture.prepare import publish as publish_capture
 
 ERRORS = (OSError, ValueError, RuntimeError, KeyError)
+SENSITIVE_LOG_LINE = re.compile(
+    r'authorization|bearer\s|basic\s|password|secret[_-]?key|api[_-]?key|'
+    r'(?:access|auth|hf)[_-]?token|--token\b|\btoken["\']?\s*[:=]', re.IGNORECASE)
 
 
 def diagnostic(error):
@@ -37,13 +41,26 @@ def settle(effect, recover):
     return outcome
 
 
+def capture_failure(resource, attempt, manifest):
+    try:
+        logs = carrier.failure_logs(resource, attempt)
+    except ERRORS as error:
+        manifest['detailed_report']['log_capture_error'] = safe_text(error)
+        return
+    startup = manifest.get('diagnostic', {}).get('service_startup')
+    if startup is not None:
+        startup['log_path'] = str(attempt / 'failure-service.log')
+        lines = logs.rstrip().rsplit('\n', 12)[-12:]
+        startup['log_tail'] = '\n'.join('[已隐藏]' if SENSITIVE_LOG_LINE.search(line) else safe_text(line)
+                                        for line in lines)[-2048:]
+
+
 def cleanup(request, resource, attempt, manifest, failed):
     if resource is None:resource = carrier.recover(attempt)
     if resource is None:return
     manifest['detailed_report']['resource'] = resource
     if failed and resource['ownership'] == 'owned':
-        try:carrier.failure_logs(resource, attempt)
-        except ERRORS as error:manifest['detailed_report']['log_capture_error'] = safe_text(error)
+        capture_failure(resource, attempt, manifest)
     if resource['ownership'] == 'owned' and (failed or request['service']['retention'] == 'stop'):
         final = carrier.stop(resource, attempt)
     else:

@@ -13,11 +13,11 @@ description: 在授权目标环境部署或核验 vLLM-Ascend 模型服务，复
 
 ## 执行步骤
 
-1. 读取[请求与交接契约](references/contract.md)。消费准备清单、支持度及必要适配/注册证据，核对实际 config、完整权重和版本。独立调用可以提供等价显式身份，不冒充已有交接。
+1. 读取[请求与交接契约](references/contract.md)。消费准备清单、支持度及必要适配/注册证据，核对实际 config、完整权重和运行环境。将目标解释器实测的完整 vLLM 版本填入 `runtime.versions.vllm`。Docker 部署使用实际部署镜像的观察结果，最终载体按该值复核。独立调用可以提供等价显式身份，不冒充已有交接。
 2. 将已批准的适配纳入最终载体。需要构建时固定整个 context 和 Dockerfile 内容；记录基础与实际 image ID。已有派生镜像须逐文件核对，不能把本地 diff 当作容器中已生效。配方方法见[运行说明](references/recipes.md)。
 3. 在目标环境使用完整资源副本；远程执行沿用已授权连接，不另建 SSH 调度。不得要求安装维护后端。先执行 --plan，再执行本次 verify。
 4. CLI 在最终载体先查询物理卡、逻辑卡和进程索引映射，再以同一有效环境执行运行检查、vllm-model-register 的公开 check.py 和服务启动。查询缺失或冲突必须阻断；不能固定将物理号写入 ASCEND_RT_VISIBLE_DEVICES，也不能自动换成 privileged。随后启动 owned 服务或核验 borrowed 服务，HTTP 200 不能代替真实模型功能。
-5. 逐项查看原始响应、完整 SSE 和功能覆盖。图像必须有不同的真实图片输入。exact 仅用于预先确定的完整答案；开放语义使用 review，待复核时 success=false。读取完整文本及图像后，用绑定原始报告及响应 SHA256 的 review 请求记录逐项理由，不能修改原报告冒充初次成功。
+5. 逐项核验协议并保存原始响应和完整 SSE。图像用例须使用不同的真实图片。答案已预先确定时，`exact` 要求完整匹配，`exact_or_review` 将未命中的回答交给 Agent。开放语义使用 `review`。待复核时 success=false。Agent 阅读待复核用例的原始问题、完整回答及适用的图像，用绑定原报告及响应 SHA256 的 review 请求逐项提交结论和理由。
 6. 交付实际源码、镜像、资产、命令、载体、监听者、NPU worker、请求/响应和服务状态。成功默认 keep；需要临时停止时显式选择 stop。borrowed 不自动停止，资源不足不得清理其他任务。
 
 ```bash
@@ -36,6 +36,7 @@ python3 /实际技能目录/scripts/verify.py \
 
 ## 证据与失败边界
 
+- 新建 Docker 服务时，就绪探测逐轮核对本次 vLLM 启动进程状态。若进程提前退出，查看 `service` 步骤诊断中的退出码或信号、日志末尾及完整日志路径；进程仍在加载时按请求的就绪时限等待。[启动失败回执](references/contract.md#docker-服务就绪前的退出)
 - 共同结果 schema_version=1.0，保留 success、summary、detailed_report、report_path。success 来自本次所有必需检查；协议失败或语义待复核时不能为 true。
 - 使用完整 container ID、image ID、StartedAt 或 Linux PID/starttime/进程组身份；新建容器额外绑定 owner nonce。不以名称、模型名、端口或主进程退出推导资源已释放。
 - 在请求前后核对API与NPU worker的PID/starttime，变化时不能交付成功。Docker短检查采用独立任务身份及Linux subreaper边界，取消先清理自有派生树，再退出客户端，不停止borrowed模型服务。

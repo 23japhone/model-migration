@@ -148,6 +148,7 @@ flowchart TD
 ### 4.2 支持度分流与明确续接
 
 - `supported_candidate`：静态证据允许继续部署验证，不是模型已经运行通过。
+- `runtime_trial` 允许在指定的本地镜像中验证已注册的模型实现。官方资料覆盖不足时，预检保留 `support=not_evaluated`。适用条件见[预检契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/references/contract.md)。
 - `registration_required`：先完成实现映射注册，再进入最终载体复验和功能验证。
 - `adaptation_required`：Agent 按 `adapt-agent` 分析并实现适配，完成公开检查后提交固定回执；迁移 CLI 不自动生成模型代码。缺回执时保留缺口，使用新请求续接。
 - `blocked`：保留原因，只阻塞真实依赖；不自动换模型、改架构名称、升级环境或进入修复循环。
@@ -172,11 +173,11 @@ flowchart TD
 
 客户 JSON 由 `model`、`environment`、`accuracy` 三组组成，任务质量对齐使用可选的 `accuracy.gpu_baselines`。环境字段为 image_name/container_name/available_npu_devices，设备池只允许在指定范围内分配。服务地址和空闲端口由内部策略生成。
 
-客户模式从 prompt + [task.json](../skills/vllm-model-migration/assets/template.json) 开始。总入口 customer_workflow 负责按字段的缺失/null/整数 -1 语义、Agent 观察绑定、逐阶段请求生成及续接：contract 先校验显式值，context 合成一次 prompt 后应用静态默认，前置检查和 runner 共享结果；原 inputs 快照只用于追溯。自然语言、官方资料、源码适配和语义判断仍归 Agent。准备阶段拥有模型/镜像/数据准备，客户 EvalScope 每次调用共用安装脚本，AISBench/资产 SDK 保留既有流程；verify-agent 唯一操作服务，精度任务只操作自有评测进程，tuning_handoff 从有效证据生成并联合校验三文件。全流程和独立任务共用原公开 CLI，不导入兄弟私有模块。详细流程见[客户契约](../skills/vllm-model-migration/references/customer-task.md)。
+客户模式从 prompt + [task.json](../skills/vllm-model-migration/assets/template.json) 开始。总入口 customer_workflow 负责按字段的缺失/null/整数 -1 语义、Agent 观察绑定、逐阶段请求生成及续接：contract 先校验显式值，context 合成一次 prompt 后应用静态默认，前置检查和 runner 共享结果；原 inputs 快照只用于追溯。自然语言、官方资料、源码适配和语义判断仍归 Agent。准备阶段拥有模型/镜像/数据准备，客户 EvalScope 由总入口决定复用已绑定环境或委托安装，AISBench/资产 SDK 保留既有流程；verify-agent 唯一操作服务，精度任务只操作自有评测进程，tuning_handoff 从有效证据生成并联合校验三文件。全流程和独立任务共用原公开 CLI，不导入兄弟私有模块。详细流程见[客户契约](../skills/vllm-model-migration/references/customer-task.md)。
 
 数据集 prompt 保留列表接口，由 intent.compose 一次返回合成声明与冲突；名称序列一致时逐字段补齐 path/subset_list/limit。contract 共用明确字段规则，并分别校验客户完整条目和 prompt 部分条目。未改变原生 catalog、准备、精度和交付所有权；它们消费同一合成选择并继续核对实际证据。
 
-镜像观察的来源转换归 `customer_workflow/compile/deployment.py`：保留原观察，将安装包的 `runtime_path` 分离为容器路径映射，预检仅消费契约允许的来源字段。新部署或未完成部署的续接在模型/镜像准备完成后，由 effects 调用公开 `precheck.py --plan`，通过后才进入功能输入观察、容量分配和容器处理。`precheck_plan=not_run` 只证明请求形状有效，正式支持度仍由迁移预检判断；路径映射作为证据保存，不替代 `runtime.files`。字段与失败证据见[镜像来源转换与提前校验](../skills/vllm-model-migration/references/customer-observations.md#镜像来源转换与提前校验)。
+镜像观察的来源转换归 `customer_workflow/compile/deployment.py`：保留原观察，将安装包的 `runtime_path` 分离为容器路径映射，预检仅消费契约允许的来源字段。新部署或未完成部署的续接在模型/镜像准备完成后，由 effects 取得规范化的预检计划。相同请求和规范路径可在本次任务复用计划，否则调用公开 `precheck.py --plan`。取得计划后才进入功能输入观察、容量分配和容器处理。`precheck_plan=not_run` 只证明请求形状有效，正式支持度仍由迁移预检判断；路径映射作为证据保存，不替代 `runtime.files`。字段与失败证据见[镜像来源转换与提前校验](../skills/vllm-model-migration/references/customer-observations.md#镜像来源转换与提前校验)。
 
 新部署在设备分配和容器替换前，由 effects 委托 verify-agent 的公开 functional_inputs 操作；原生 tokenizer 效果归 verify，观察绑定、生成预算与请求编译归 customer_workflow/compile/generation.py。功能与精度最大输入长度共同参与容量规划，真实服务 usage 须与功能观察一致，详见[功能输入与生成预算](../skills/vllm-model-migration/references/customer-observations.md#功能输入与生成预算)。
 
@@ -188,10 +189,11 @@ flowchart TD
 | --- | --- |
 | 模型来源、revision、本地权重和配置 | model-prepare 固定资产身份；客户入口核对 Agent 对仓库与本地模型的身份复核证据，一致后复用；precheck、adapt、register、verify 消费实际产物 |
 | 客户 model.model_name | 同一名称用于任务记录、展示、vLLM 服务名及功能/精度 API model；客户输入不兼容旧 served_model_name；原生 vLLM 字段由新名称生成 |
-| 镜像、目标版本与运行载体 | 客户缺省镜像由准备阶段的 `operation=image` 选版。客户入口核对配方并将选中的身份写入准备请求，image-prepare 核验本地镜像或按平台 digest 拉取，迁移任务核对代码和运行环境。见[缺省镜像契约](../skills/vllm-model-migration/references/customer-task.md#缺省镜像选择) |
+| 部署镜像 | 客户通过 `environment.image_name` 指定镜像，省略时由准备阶段的 `operation=image` 选版。客户入口核对配方并将选中的镜像身份写入准备请求，image-prepare 核验本地镜像或按平台 digest 拉取。[缺省镜像选择](../skills/vllm-model-migration/references/customer-task.md#缺省镜像选择) |
+| vLLM 版本 | `target.vllm` 记录准备配方和预检使用的目标声明。Agent 将实际部署镜像（包括派生镜像）探测到的完整版本写入 `runtime.versions.vllm`。两者不同可继续迁移、注册和部署。verify-agent 在最终载体复核实测值，再交给精度评测和导出阶段。[部署请求与交接契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md) |
 | 目标主机、设备、端口、TP、启动参数 | verify-agent 按本次明确请求执行；示例数字和历史服务器配方不是通用默认值 |
 | 数据来源、split/subset、样本范围 | dataset-prepare 固定数据身份；精度任务使用一致的选择与评分配置 |
-| 评测解释器、backend、版本及配置 | 客户 EvalScope 继承安装选择、固定首次成功版本，本次开关不继承；已有绑定先只读核验，每次有效正式准备仍调用原版脚本；精度核验原生配置与结果，AISBench/资产 SDK 保持原流程 |
+| 评测解释器、backend、版本及配置 | 客户 EvalScope 继承安装选择、固定首次成功版本，本次开关不继承；普通续接凭成功回执核验并复用已绑定环境；精度核验原生配置与结果，AISBench/资产 SDK 保持原流程 |
 | GPU 基线、精度目标和指标单位 | 精度任务分别判断测量、可比性和目标；缺项不伪造对齐或达标结果 |
 | 性能负载及部署交接参数 | 客户模式按实际服务和版本化配方生成候选，旧接口接受显式候选；独立导出器联合核验并发布，不执行性能测试 |
 
@@ -219,7 +221,7 @@ flowchart TD
 
 ### 6.1 精度工具边界
 
-新评测默认 EvalScope；显式 AISBench 与旧 Python 配置按原契约处理。客户 EvalScope 每次有效正式准备调用随包原版 install_evalscope.py，首次默认共享 /data/evalscope-venv。可选 context.evalscope_install 传递原脚本六个参数；续接省略环境字段继承原选择，成功后固定实际版本，操作开关仅本次有效。customer_workflow/evaluation 分别拥有选择证据恢复、参数合成、30 秒只读前检及绑定生命周期；context 与执行消费同一安装计划。安装选项写在 Agent context 中。安装回执保留日志、实际 Python/版本/CLI 与性能环境交接；help/dry_run 独立记录并停止业务，正式环境失败不阻止独立资产步骤。显式换配置在安装前拒绝且不修改原绑定；确认实际变化则永久失效。旧原版安装回执仅凭一致请求/结果/绑定恢复，证据不足或更早 selection 须新任务。资产 SDK 单独准备，本地模型不以评测环境为前提。旧 --request 的 latest 规则不变；完整依赖与行为见[安装契约](../skills/vllm-model-migration/references/evalscope-installation.md)。
+新评测默认 EvalScope；显式 AISBench 与旧 Python 配置按原契约处理。客户 EvalScope 首次正式准备默认使用共享目录 /data/evalscope-venv。已有成功回执的普通续接只读核验绑定的解释器、venv、版本和 CLI。首次准备、需重新执行准备或显式升级时调用随包的 install_evalscope.py。可选 context.evalscope_install 传递原脚本六个参数；续接省略环境字段继承原选择，成功后固定实际版本，操作开关仅本次有效。customer_workflow/evaluation 分别拥有选择证据恢复、参数合成、30 秒只读前检及绑定生命周期；context 与执行消费同一安装计划。安装选项写在 Agent context 中。安装回执保留日志、实际 Python/版本/CLI 与性能环境交接；help/dry_run 独立记录并停止业务，正式环境失败不阻止独立资产步骤。显式换配置在安装前拒绝且不修改原绑定；确认实际变化则永久失效。旧原版安装回执仅凭一致请求/结果/绑定恢复，证据不足或更早 selection 须新任务。资产 SDK 单独准备，本地模型不以评测环境为前提。旧 --request 的 latest 规则不变；完整依赖与行为见[安装契约](../skills/vllm-model-migration/references/evalscope-installation.md)。
 
 精度任务使用已有独立评测环境和原生配置、模板及评分。当前契约描述的服务测量范围是 EvalScope Native/openai_api 与 AISBench、同执行主机 HTTP（含运行时核验的本机其他 IP）、非流式和单次生成；不扩写成任意认证方式、多模态或远程评测协议已经验证。详细边界见[精度任务契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/contract.md)。
 
@@ -309,7 +311,8 @@ Python 控制入口要求 Python 3.10+；总入口与阶段本身按契约使用
 | 实际目标资产、模型/NPU 与精度 | 镜像、catalog、长度/预算和退出容器替换已有原服务器证据；Qwen3.5-27B 复用及新建服务功能通过，一项 C-Eval 子集有效。后续服务被停止，完整精度及三文件未完成；具体范围见 TESTING，不推导当前服务存活 |
 | 任务质量对齐 | Qwen3.5-27B 的 GSM8K 单题原生重跑和同题只读复用已在 NPU 验收。GPU 合成分数用于核验比较逻辑，真实双端精度结论仍待可比 GPU 实测证据。[单题验收](TESTING.md#2026-11-25-任务质量对齐单题验收) |
 | 张量与算子对齐 | 单卡离线用例覆盖误差坐标和 CPU 复核。双卡合成数据覆盖分片对齐、仅 rank 1 超差及缺 rank 1。真实 TP=2 定向采集待验收。[单机 TP 验收记录](TESTING.md#单卡与单机纯-tp-的三层对齐) |
-| 宿主发现、取消与超时专项 | 本次未验证；不从目录嵌套或路径回归推断 |
+| 服务启动、取消与超时 | 自有 Docker 服务已有启动进程提前退出、就绪超时和启动期间取消的离线回归。启动退出检测仍待在真实 Docker/NPU 环境复验，完整编排链的取消与超时也待验收。[启动回归与证据范围](TESTING.md#自有-docker-服务启动失败) |
+| Agent 宿主发现 | 仍待在目标宿主验证嵌套 Skill 的发现与调用。 |
 
 ### 原生目录输入长度核验
 

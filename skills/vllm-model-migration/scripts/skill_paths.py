@@ -201,11 +201,8 @@ def resource_snapshot(files, root=None):
         key = Path(path).relative_to(root).as_posix()
         path = contained(key, root)
         _require_file(path)
-        digest = hashlib.sha256()
-        with path.open('rb') as stream:
-            for chunk in iter(lambda: stream.read(1024*1024), b''):
-                digest.update(chunk)
-        result[key] = digest.hexdigest()
+        from task_assets import sha256
+        result[key] = sha256(path)
     return result
 
 

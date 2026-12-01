@@ -114,11 +114,11 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 
 ### EvalScope 环境准备
 
-客户 JSON 不增加安装配置。每次新任务或续接进入准备时，由公开准备操作调用随包原版 install_evalscope.py，默认安装到主机共享 /data/evalscope-venv。Agent 可在可选 context.evalscope_install 中传 python、venv、version、upgrade、dry_run、help；完整参数、来源摘要和依赖见[共用环境安装契约](evalscope-installation.md)。AISBench 与该对象同时提供时拒绝，不切换后端。
+客户 JSON 不增加安装配置。新任务首次正式准备或显式升级时，由公开准备操作调用随包原版 install_evalscope.py，默认安装到主机共享 /data/evalscope-venv。Agent 可在可选 context.evalscope_install 中传 python、venv、version、upgrade、dry_run、help；完整参数、来源摘要和依赖见[共用环境安装契约](evalscope-installation.md)。AISBench 与该对象同时提供时拒绝，不切换后端。
 
 只有退出码 0、success 且返回环境与配置一致才就绪；记录实际 Python、EvalScope 版本和 CLI，精度请求不另查 latest。帮助或预览返回 not_run 并停止业务执行。超时、失败或结果不一致保留日志，不自动重试或清理部分安装，独立资产步骤继续。
 
-续接省略安装配置时继承原基础 Python/venv，首次成功后固定实际 EvalScope 版本；操作开关不继承。先检查配置变化和已有绑定环境，再调用安装脚本：显式换环境要求新 run-id，不修改原绑定；确认实际环境变化则使绑定永久失效，不先安装恢复旧版本。未知探测失败保留绑定和诊断。历史原版安装回执只有一致的请求/成功结果/绑定才能恢复选择，更早 selection 或证据不足须新任务。精度 API、配置、数据、tokenizer、服务和原生结果仍在各消费者核验，perf 帮助通过不能替代这些检查。
+续接省略安装配置时继承原基础 Python/venv，首次成功后固定实际 EvalScope 版本；操作开关不继承。普通续接核对成功回执绑定的解释器、venv、版本和 CLI 后复用环境。显式换环境要求新 run-id，不修改原绑定；确认实际环境变化则使绑定永久失效，不先安装恢复旧版本。未知探测失败保留绑定和诊断。历史原版安装回执只有一致的请求/成功结果/绑定才能恢复选择，更早 selection 或证据不足须新任务。精度 API、配置、数据、tokenizer、服务和原生结果仍在各消费者核验，perf 帮助通过不能替代这些检查。
 
 本地模型解析与评测环境独立。完整本地权重不要求 ModelScope/Hugging Face SDK；远程解析明确报告缺少资产 SDK 时才另建 SDK 环境，不向共享评测环境补装资产 SDK。资产 SDK 与评测回执分别记录；未知 SDK 错误仍阻塞。
 
@@ -161,7 +161,7 @@ work-root/run-id/
 
 `--resume` 绑定原 task.json、run-id 与原回执。通常要求输入文件摘要一致。可在原路径补填、移除或修改 `accuracy.tensor_alignment` 的容差，并更新 `context.task_source` 摘要。已交付三文件且已有单题 Token 报告时，可复用已核验的上游报告并刷新诊断请求。同一题的首差证据可用于生成新的 NPU/CPU 诊断请求。
 
-进入常规准备时，已准备文件重新核对摘要，已执行配方冻结，环境继承原选择。每次有效正式准备仍调用安装脚本，安装前后核对实际 Python 与 EvalScope 版本绑定。迁移和评测原始引用均保留；有效评测通过公开 analyze 只读复核后复用。导出重试不部署、不重新评测；发布前仍重新核验完整来源。
+进入常规准备时，已准备文件重新核对摘要，已执行配方冻结，环境继承原选择。已有成功安装回执的普通续接只核对实际 Python、CLI 和 EvalScope 版本绑定。迁移和评测原始引用均保留；有效评测通过公开 analyze 只读复核后复用。导出重试不部署、不重新评测；发布前仍重新核验完整来源。
 
 退出码：0=计划/安装帮助/安装预览有效或完整交付完成；2=客户字段/顶层引用错误；3=依赖、人工决策、语义复核、AISBench 交付边界或其他未完成；1=执行/证据失败或取消。以 status、steps 和独立回执共同判断，计划 not_run 不表示执行成功。资源状态以原始 verify 回执及本次观察为准，历史 retained 不等于当前存活。
 

@@ -87,7 +87,7 @@ def image_source(asset, request):
     origins = [d for d in digests if d.startswith(repository(source)+'@sha256:')]
     if '@' in source and origins and source not in origins:
         raise ValueError('镜像来源 digest 与固定配方不一致')
-    expected = 'registry_record' if origins else 'declared_recipe'
+    expected = 'registry_record' if origins and repository(source).endswith('/vllm-ascend') else 'declared_recipe'
     if asset.get('source_status') != expected:
         raise ValueError('镜像来源证明声明与 RepoDigests 不一致')
 

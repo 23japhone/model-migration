@@ -119,7 +119,8 @@ def inspect_assets(request, source=None):
     available_before = enumerate_files(root)
     names, expectations = inventory_inputs(root, request, source)
     before = {name: file_state(checked_file(root, name)) for name in names}
-    files = scan(root, names, expectations)
+    wanted = {name: {**request["expected_files"].get(name, {}), **expectations.get(name, {})} for name in names}
+    files = scan(root, names, wanted)
     for row in files:
         verify_record(row, request["expected_files"].get(row["path"], {}), row["path"])
     config, weights = validate_requested_assets(root, request, names)

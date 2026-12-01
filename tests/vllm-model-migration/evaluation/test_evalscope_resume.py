@@ -26,6 +26,9 @@ class ResumeInstallationTests(unittest.TestCase):
         self.session = Session(self.root / 'runs', self.source, self.task, 'resume')
         self.venv = self.root / 'shared'
         (self.venv / 'bin').mkdir(parents=True)
+        cli = self.venv / 'bin/evalscope'
+        cli.touch()
+        cli.chmod(0o700)
         (self.venv / 'bin/python').write_text('synthetic interpreter; never execute')
 
     def plan(self, options=None):
@@ -69,7 +72,7 @@ class ResumeInstallationTests(unittest.TestCase):
         for provided in (None, {}, {'upgrade': True}, {'version': '1.2.3'}):
             with self.subTest(provided=provided):
                 result, operation, inspect = self.install(provided)
-                options = operation.call_args.args[3]['install']
+                options = self.plan(provided).options
                 self.assertEqual(options['venv'], str(self.venv))
                 self.assertEqual(options['python'], sys.executable)
                 self.assertEqual(options['version'], '1.2.3')
@@ -77,7 +80,7 @@ class ResumeInstallationTests(unittest.TestCase):
                 self.assertFalse(options.get('help', False))
                 self.assertFalse(options.get('dry_run', False))
                 self.assertEqual(result['python'], str(self.venv / 'bin/python'))
-                operation.assert_called_once()
+                self.assertEqual(operation.call_count, int(provided == {'upgrade': True}))
                 inspect.assert_called_once()
 
     def test_selection_survives_failed_first_attempt(self):
@@ -166,7 +169,7 @@ class ResumeInstallationTests(unittest.TestCase):
                 patch.object(effects, 'operation', return_value={'python': str(self.venv / 'bin/python'),
                                                                'versions': {'evalscope': '2.0.0'}}) as operation:
             with self.assertRaisesRegex(ValueError, '新 run-id'):
-                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan({'upgrade': True}))
         operation.assert_called_once()
         self.assertTrue(self.session.value['evalscope_environment']['invalidated'])
 
@@ -200,7 +203,8 @@ class ResumeInstallationTests(unittest.TestCase):
         del self.session.value['evalscope_install_selection']
         self.session.save()
         result, operation, _ = self.install()
-        self.assertEqual(operation.call_args.args[3]['install']['venv'], str(self.venv))
+        operation.assert_not_called()
+        self.assertEqual(result['venv'], str(self.venv))
         self.assertEqual(result['versions']['evalscope'], '1.2.3')
         self.assertIn('evalscope_install_selection', self.session.value)
 
@@ -248,7 +252,7 @@ class ResumeInstallationTests(unittest.TestCase):
         with patch.object(probe.subprocess, 'run', side_effect=[self.observe(), self.observe(version='2.0.0')]), \
                 patch.object(effects, 'operation', side_effect=ValueError('installer rejected changed version')):
             with self.assertRaises(ValueError):
-                effects.evaluator(self.session, 'evalscope', self.root, self.plan())
+                effects.evaluator(self.session, 'evalscope', self.root, self.plan({'upgrade': True}))
         self.assertTrue(self.session.value['evalscope_environment'].get('invalidated'))
 
     def test_inherited_venv_symlink_redirection_is_actual_drift(self):

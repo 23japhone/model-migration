@@ -106,7 +106,7 @@
         "kind": "source"
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime": {
-        "files": 10,
+        "files": 11,
         "kind": "source"
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture": {
@@ -370,7 +370,7 @@
         "kind": "test"
       },
       "tests/vllm-model-migration/functional": {
-        "files": 2,
+        "files": 3,
         "kind": "test"
       },
       "tests/vllm-model-migration/gpu_collection": {
@@ -761,7 +761,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/recovery.py": {
         "kind": "source",
-        "lines": 135
+        "lines": 132
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py": {
         "kind": "source",
@@ -833,7 +833,7 @@
       },
       "skills/vllm-model-migration/scripts/skill_paths.py": {
         "kind": "source",
-        "lines": 228
+        "lines": 225
       },
       "skills/vllm-model-migration/scripts/tuning_handoff/__init__.py": {
         "kind": "source",
@@ -893,7 +893,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/binding.py": {
         "kind": "source",
-        "lines": 112
+        "lines": 117
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/cli.py": {
         "kind": "source",
@@ -1053,7 +1053,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/devices/workers.py": {
         "kind": "source",
-        "lines": 60
+        "lines": 56
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/evidence.py": {
         "kind": "source",
@@ -1105,11 +1105,11 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/inputs.py": {
         "kind": "source",
-        "lines": 131
+        "lines": 128
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py": {
         "kind": "source",
-        "lines": 111
+        "lines": 128
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/outputs.py": {
         "kind": "source",
@@ -1689,7 +1689,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py": {
         "kind": "source",
-        "lines": 157
+        "lines": 200
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/command.py": {
         "kind": "source",
@@ -1697,7 +1697,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py": {
         "kind": "source",
-        "lines": 112
+        "lines": 153
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/execution.py": {
         "kind": "source",
@@ -1723,6 +1723,10 @@
         "kind": "source",
         "lines": 80
       },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py": {
+        "kind": "source",
+        "lines": 72
+      },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verify.py": {
         "kind": "source",
         "lines": 8
@@ -1741,7 +1745,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry.py": {
         "kind": "source",
-        "lines": 209
+        "lines": 195
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry_safety.py": {
         "kind": "source",
@@ -1965,7 +1969,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/inventory.py": {
         "kind": "source",
-        "lines": 113
+        "lines": 103
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/providers.py": {
         "kind": "source",
@@ -2835,6 +2839,10 @@
         "kind": "test",
         "lines": 171
       },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py": {
+        "kind": "test",
+        "lines": 267
+      },
       "tests/vllm-model-migration/gpu_collection/__init__.py": {
         "kind": "test",
         "lines": 0
@@ -3061,7 +3069,7 @@
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py": {
         "kind": "test",
-        "lines": 367
+        "lines": 378
       },
       "tests/vllm-model-migration/test_customer_assets.py": {
         "kind": "test",
@@ -3077,7 +3085,7 @@
       },
       "tests/vllm-model-migration/test_customer_delivery.py": {
         "kind": "test",
-        "lines": 165
+        "lines": 167
       },
       "tests/vllm-model-migration/test_customer_generation.py": {
         "kind": "test",
@@ -3089,7 +3097,7 @@
       },
       "tests/vllm-model-migration/test_customer_runtime.py": {
         "kind": "test",
-        "lines": 473
+        "lines": 555
       },
       "tests/vllm-model-migration/test_dataset_prompt.py": {
         "kind": "test",
@@ -4075,11 +4083,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/coordination/runtime/continuation.py::finalized": {
-        "branches": 7,
-        "complexity": 14,
+        "branches": 6,
+        "complexity": 13,
         "line": 29,
         "path": "skills/vllm-model-migration/scripts/coordination/runtime/continuation.py",
-        "statements": 25
+        "statements": 23
       },
       "skills/vllm-model-migration/scripts/coordination/runtime/continuation.py::migration_inputs": {
         "branches": 3,
@@ -5206,7 +5214,7 @@
         "complexity": 3,
         "line": 90,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/deployment.py",
-        "statements": 11
+        "statements": 10
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/deployment.py::extensions": {
         "branches": 1,
@@ -5290,7 +5298,7 @@
         "complexity": 2,
         "line": 23,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/generation.py",
-        "statements": 6
+        "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::declaration": {
         "branches": 2,
@@ -5307,11 +5315,11 @@
         "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::load": {
-        "branches": 7,
-        "complexity": 10,
+        "branches": 4,
+        "complexity": 6,
         "line": 18,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/context.py",
-        "statements": 19
+        "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::next_actions": {
         "branches": 0,
@@ -5329,14 +5337,14 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::start": {
         "branches": 6,
-        "complexity": 15,
+        "complexity": 14,
         "line": 41,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/context.py",
         "statements": 21
       },
       "skills/vllm-model-migration/scripts/customer_workflow/context.py::verify_evidence": {
-        "branches": 2,
-        "complexity": 3,
+        "branches": 1,
+        "complexity": 2,
         "line": 12,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/context.py",
         "statements": 3
@@ -5693,10 +5701,10 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/effects.py::precheck_plan": {
         "branches": 5,
-        "complexity": 6,
+        "complexity": 4,
         "line": 88,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/effects.py",
-        "statements": 23
+        "statements": 22
       },
       "skills/vllm-model-migration/scripts/customer_workflow/effects.py::preview": {
         "branches": 1,
@@ -7015,11 +7023,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/recovery.py::asset_files": {
-        "branches": 6,
-        "complexity": 9,
+        "branches": 4,
+        "complexity": 7,
         "line": 88,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/recovery.py",
-        "statements": 13
+        "statements": 10
       },
       "skills/vllm-model-migration/scripts/customer_workflow/recovery.py::capacity_decision": {
         "branches": 1,
@@ -7820,11 +7828,11 @@
         "statements": 6
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::resource_snapshot": {
-        "branches": 4,
-        "complexity": 4,
+        "branches": 3,
+        "complexity": 3,
         "line": 196,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
-        "statements": 13
+        "statements": 10
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::shared_resource": {
         "branches": 0,
@@ -8305,7 +8313,7 @@
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/binding.py::capabilities": {
         "branches": 3,
         "complexity": 7,
-        "line": 104,
+        "line": 109,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/binding.py",
         "statements": 10
       },
@@ -8333,7 +8341,7 @@
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/binding.py::registry_derivative": {
         "branches": 0,
         "complexity": 3,
-        "line": 99,
+        "line": 104,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/binding.py",
         "statements": 1
       },
@@ -8346,10 +8354,10 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/binding.py::versions": {
         "branches": 5,
-        "complexity": 5,
+        "complexity": 6,
         "line": 92,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/binding.py",
-        "statements": 7
+        "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/cli.py::ChineseParser.error": {
         "branches": 0,
@@ -8583,11 +8591,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/runner.py::finalize": {
-        "branches": 10,
-        "complexity": 14,
+        "branches": 9,
+        "complexity": 13,
         "line": 188,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/runner.py",
-        "statements": 36
+        "statements": 33
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execution/runner.py::finish": {
         "branches": 3,
@@ -9563,11 +9571,11 @@
         "statements": 14
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/devices/workers.py::verify_library": {
-        "branches": 3,
-        "complexity": 5,
+        "branches": 2,
+        "complexity": 4,
         "line": 8,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/devices/workers.py",
-        "statements": 12
+        "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/evidence.py::begin": {
         "branches": 0,
@@ -10160,7 +10168,7 @@
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/inputs.py::collect": {
         "branches": 5,
         "complexity": 8,
-        "line": 98,
+        "line": 95,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/inputs.py",
         "statements": 21
       },
@@ -10172,16 +10180,16 @@
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/inputs.py::precheck_identity": {
-        "branches": 7,
-        "complexity": 9,
+        "branches": 4,
+        "complexity": 7,
         "line": 80,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/inputs.py",
-        "statements": 16
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/inputs.py::ready_handoff": {
         "branches": 5,
         "complexity": 9,
-        "line": 121,
+        "line": 118,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/inputs.py",
         "statements": 13
       },
@@ -10199,59 +10207,66 @@
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/inputs.py",
         "statements": 3
       },
-      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::cleanup": {
-        "branches": 6,
-        "complexity": 9,
-        "line": 40,
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::capture_failure": {
+        "branches": 4,
+        "complexity": 5,
+        "line": 44,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
-        "statements": 17
+        "statements": 9
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::cleanup": {
+        "branches": 5,
+        "complexity": 8,
+        "line": 58,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
+        "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::complete": {
         "branches": 1,
         "complexity": 2,
-        "line": 103,
+        "line": 120,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::defer_interrupts": {
         "branches": 3,
         "complexity": 3,
-        "line": 18,
+        "line": 22,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::diagnostic": {
         "branches": 0,
         "complexity": 2,
-        "line": 13,
+        "line": 17,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
         "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::finalize": {
         "branches": 3,
         "complexity": 9,
-        "line": 72,
+        "line": 89,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
         "statements": 14
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::seal_handoff": {
         "branches": 2,
         "complexity": 6,
-        "line": 58,
+        "line": 75,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
         "statements": 10
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::settle": {
         "branches": 3,
         "complexity": 4,
-        "line": 28,
+        "line": 32,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
         "statements": 10
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py::stop": {
         "branches": 3,
         "complexity": 8,
-        "line": 91,
+        "line": 108,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/lifecycle.py",
         "statements": 8
       },
@@ -10589,7 +10604,7 @@
         "complexity": 5,
         "line": 70,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/review.py",
-        "statements": 3
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/review.py::verify_review": {
         "branches": 4,
@@ -16243,7 +16258,7 @@
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::capture": {
         "branches": 2,
         "complexity": 5,
-        "line": 100,
+        "line": 141,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 15
       },
@@ -16257,14 +16272,14 @@
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::failure_logs": {
         "branches": 0,
         "complexity": 1,
-        "line": 138,
+        "line": 179,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
-        "statements": 1
+        "statements": 3
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::final_handoff": {
         "branches": 1,
         "complexity": 2,
-        "line": 126,
+        "line": 167,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 4
       },
@@ -16275,19 +16290,33 @@
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 2
       },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::inspect_startup": {
+        "branches": 2,
+        "complexity": 3,
+        "line": 63,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
+        "statements": 7
+      },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::launch": {
         "branches": 1,
         "complexity": 2,
-        "line": 93,
+        "line": 134,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::model_card": {
         "branches": 3,
         "complexity": 8,
-        "line": 83,
+        "line": 124,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 9
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::monitored_docker_polls": {
+        "branches": 7,
+        "complexity": 10,
+        "line": 74,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
+        "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::prepare": {
         "branches": 4,
@@ -16299,7 +16328,7 @@
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::recover": {
         "branches": 3,
         "complexity": 6,
-        "line": 142,
+        "line": 185,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 10
       },
@@ -16313,14 +16342,21 @@
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::service_logs": {
         "branches": 1,
         "complexity": 2,
-        "line": 133,
+        "line": 174,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 3
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::startup_checks": {
+        "branches": 3,
+        "complexity": 4,
+        "line": 93,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
+        "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::stop": {
         "branches": 1,
         "complexity": 2,
-        "line": 155,
+        "line": 198,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 3
       },
@@ -16332,16 +16368,16 @@
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::wait_ready": {
-        "branches": 3,
-        "complexity": 3,
-        "line": 63,
+        "branches": 4,
+        "complexity": 4,
+        "line": 102,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 16
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py::worker_signature": {
         "branches": 0,
         "complexity": 2,
-        "line": 120,
+        "line": 161,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/carrier.py",
         "statements": 3
       },
@@ -16366,59 +16402,87 @@
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/command.py",
         "statements": 31
       },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::StartupFailure.__init__": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 83,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
+        "statements": 2
+      },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::assert_identity": {
         "branches": 2,
         "complexity": 4,
-        "line": 22,
+        "line": 23,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::build": {
         "branches": 2,
         "complexity": 4,
-        "line": 28,
+        "line": 29,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
         "statements": 11
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::check_startup_record": {
+        "branches": 6,
+        "complexity": 7,
+        "line": 100,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
+        "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::create": {
         "branches": 8,
         "complexity": 8,
-        "line": 42,
+        "line": 43,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
         "statements": 21
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::inspect": {
         "branches": 0,
         "complexity": 2,
-        "line": 14,
+        "line": 15,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
         "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::launch": {
         "branches": 0,
         "complexity": 1,
-        "line": 67,
+        "line": 68,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
-        "statements": 6
+        "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::logs": {
         "branches": 1,
         "complexity": 2,
-        "line": 77,
+        "line": 118,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
         "statements": 4
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::monitor_command": {
+        "branches": 2,
+        "complexity": 2,
+        "line": 75,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::recover_intent": {
         "branches": 4,
         "complexity": 8,
-        "line": 98,
+        "line": 139,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
         "statements": 14
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::startup_state": {
+        "branches": 2,
+        "complexity": 3,
+        "line": 88,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
+        "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py::stop": {
         "branches": 2,
         "complexity": 3,
-        "line": 85,
+        "line": 126,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/docker.py",
         "statements": 11
       },
@@ -16634,7 +16698,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/registration.py::check": {
         "branches": 4,
-        "complexity": 8,
+        "complexity": 5,
         "line": 64,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/registration.py",
         "statements": 12
@@ -16647,11 +16711,46 @@
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/registration.py::stage": {
-        "branches": 6,
-        "complexity": 7,
+        "branches": 1,
+        "complexity": 3,
         "line": 29,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/registration.py",
-        "statements": 30
+        "statements": 13
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py::observe": {
+        "branches": 4,
+        "complexity": 6,
+        "line": 49,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py",
+        "statements": 10
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py::process_stamp": {
+        "branches": 2,
+        "complexity": 3,
+        "line": 10,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py",
+        "statements": 6
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py::publish": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 20,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py",
+        "statements": 3
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py::read_record": {
+        "branches": 1,
+        "complexity": 2,
+        "line": 42,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py",
+        "statements": 4
+      },
+      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py::supervise": {
+        "branches": 3,
+        "complexity": 3,
+        "line": 26,
+        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/startup.py",
+        "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/evidence.py::begin_attempt": {
         "branches": 1,
@@ -16899,11 +16998,11 @@
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry.py::source_inventory": {
-        "branches": 7,
-        "complexity": 10,
+        "branches": 1,
+        "complexity": 2,
         "line": 115,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry.py",
-        "statements": 21
+        "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/scripts/model_precheck/registry.py::validate_mapping": {
         "branches": 4,
@@ -17404,7 +17503,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-register/scripts/registration/probe.py::check_sdk": {
         "branches": 4,
-        "complexity": 8,
+        "complexity": 9,
         "line": 29,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-register/scripts/registration/probe.py",
         "statements": 17
@@ -18306,11 +18405,11 @@
         "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py::file_hash": {
-        "branches": 1,
-        "complexity": 2,
+        "branches": 0,
+        "complexity": 1,
         "line": 11,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py",
-        "statements": 5
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py::generic_layout": {
         "branches": 3,
@@ -18320,11 +18419,11 @@
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py::inspect_dataset": {
-        "branches": 7,
-        "complexity": 15,
+        "branches": 3,
+        "complexity": 12,
         "line": 94,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py",
-        "statements": 20
+        "statements": 16
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/assets.py::layout": {
         "branches": 3,
@@ -18404,7 +18503,7 @@
         "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/native_layout.py::prepare_asset": {
-        "branches": 7,
+        "branches": 5,
         "complexity": 9,
         "line": 51,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/scripts/dataset_prepare/native_layout.py",
@@ -18880,11 +18979,11 @@
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-image-prepare/scripts/image_prepare/request.py::validate_recipe": {
-        "branches": 8,
-        "complexity": 14,
+        "branches": 5,
+        "complexity": 10,
         "line": 32,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-image-prepare/scripts/image_prepare/request.py",
-        "statements": 17
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-image-prepare/scripts/image_prepare/results.py::begin_attempt": {
         "branches": 0,
@@ -19111,11 +19210,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/inventory.py::hash_file": {
-        "branches": 2,
-        "complexity": 4,
+        "branches": 0,
+        "complexity": 1,
         "line": 72,
         "path": "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/inventory.py",
-        "statements": 13
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/model_prepare/inventory.py::ignored": {
         "branches": 0,
@@ -23224,7 +23323,7 @@
         "complexity": 8,
         "line": 115,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py",
-        "statements": 29
+        "statements": 22
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py::subset_samples": {
         "branches": 4,
@@ -29120,6 +29219,230 @@
         "path": "tests/vllm-model-migration/functional/test_generation.py",
         "statements": 13
       },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.setUp": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 193,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 5
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.supervise": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 200,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 2
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.test_atomic_exit_published_during_liveness_probe_wins": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 261,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 5
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.test_atomic_exit_published_during_liveness_probe_wins.exit_between_reads": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 264,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 1
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.test_child_signal_not_collapsed_to_an_exit_code": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 245,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 3
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.test_command_cannot_start": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 239,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 4
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.test_launch_and_probe_execute_the_same_nonce_bound_protocol": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 214,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 12
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.test_launch_and_probe_execute_the_same_nonce_bound_protocol.local_exec": {
+        "branches": 2,
+        "complexity": 2,
+        "line": 223,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 7
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.test_pid_reuse_and_zombie_do_not_count_as_live": {
+        "branches": 1,
+        "complexity": 2,
+        "line": 250,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 9
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ContainerMonitorTests.test_real_cli_argparse_failure": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 205,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 6
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.advance": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 39,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 1
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.docker_cli": {
+        "branches": 1,
+        "complexity": 2,
+        "line": 42,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 3
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.launch": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 47,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 1
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.refuse": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 63,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 1
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.run_service_stage": {
+        "branches": 0,
+        "complexity": 2,
+        "line": 143,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 19
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.setUp": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 19,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 15
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_borrowed_docker_and_native_process_use_their_existing_checks": {
+        "branches": 1,
+        "complexity": 2,
+        "line": 130,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 11
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_cancel_during_monitor_keeps_cancel_and_cleanup": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 185,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 4
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_cold_start_can_use_full_service_budget": {
+        "branches": 2,
+        "complexity": 2,
+        "line": 58,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 3
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_container_failure_precedes_monitor": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 124,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 4
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_container_running_service_exited": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 50,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 5
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_engine_init_failure_report_contains_log_and_original_exit": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 164,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 11
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_exit_zero_before_ready_is_failure": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 71,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 4
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_invalid_exit_record_preserves_monitor_error": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 112,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 4
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_log_read_failure_preserves_exit_code_and_cleanup": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 177,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 6
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_lost_wrapper_has_no_invented_exit_code": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 105,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 5
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_missing_file_obeys_monitor_deadline": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 91,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 5
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_missing_initial_file_can_appear": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 83,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 6
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_model_identity_still_checked_on_http_success": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 118,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 4
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_running_until_deadline_is_readiness_timeout": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 66,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 3
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_short_request_caps_initial_handshake": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 98,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 5
+      },
+      "tests/vllm-model-migration/functional/test_startup_monitor.py::ReadinessTests.test_signal_is_preserved": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 77,
+        "path": "tests/vllm-model-migration/functional/test_startup_monitor.py",
+        "statements": 4
+      },
       "tests/vllm-model-migration/gpu_collection/test_collector.py::EmbeddedTextForward.capture": {
         "branches": 2,
         "complexity": 2,
@@ -33295,42 +33618,42 @@
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.export": {
         "branches": 0,
         "complexity": 1,
-        "line": 274,
+        "line": 275,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 4
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.export_request": {
         "branches": 0,
         "complexity": 2,
-        "line": 252,
+        "line": 253,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 9
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.make_baseline": {
         "branches": 0,
         "complexity": 1,
-        "line": 190,
+        "line": 191,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 13
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.make_dataset": {
         "branches": 0,
         "complexity": 1,
-        "line": 177,
+        "line": 178,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 9
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.make_entry": {
         "branches": 0,
         "complexity": 1,
-        "line": 219,
+        "line": 220,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 23
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.make_migration": {
         "branches": 0,
         "complexity": 2,
-        "line": 156,
+        "line": 157,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 11
       },
@@ -33386,56 +33709,56 @@
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.test_export_rejects_changed_request_origin_and_public_plan": {
         "branches": 2,
         "complexity": 2,
-        "line": 295,
+        "line": 306,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 15
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.test_local_receipt_cannot_leave_original_copy_location": {
         "branches": 0,
         "complexity": 1,
-        "line": 347,
+        "line": 358,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 8
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.test_local_registration_keeps_existing_request_normalization": {
         "branches": 0,
         "complexity": 1,
-        "line": 357,
+        "line": 368,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 5
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.test_missing_saved_request_does_not_fall_back_to_old_location": {
         "branches": 0,
         "complexity": 1,
-        "line": 321,
+        "line": 332,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 4
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.test_origin_identity_and_remote_receipt_paths_remain_bound": {
         "branches": 1,
         "complexity": 2,
-        "line": 327,
+        "line": 338,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 8
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.test_public_plan_status_and_normalized_inputs_remain_bound": {
         "branches": 1,
         "complexity": 2,
-        "line": 337,
+        "line": 348,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 6
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.test_registration_result_reuse_and_three_json_export": {
-        "branches": 1,
-        "complexity": 7,
-        "line": 281,
+        "branches": 2,
+        "complexity": 8,
+        "line": 282,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
-        "statements": 12
+        "statements": 22
       },
       "tests/vllm-model-migration/test_container_registration_continuation.py::ContainerRegistrationContinuationTests.test_saved_request_mismatch_rejects_even_if_old_location_matches": {
         "branches": 0,
         "complexity": 1,
-        "line": 315,
+        "line": 326,
         "path": "tests/vllm-model-migration/test_container_registration_continuation.py",
         "statements": 4
       },
@@ -33682,12 +34005,12 @@
         "complexity": 2,
         "line": 108,
         "path": "tests/vllm-model-migration/test_customer_delivery.py",
-        "statements": 18
+        "statements": 20
       },
       "tests/vllm-model-migration/test_customer_delivery.py::RequestCompilationTests.test_per_subset_selection_and_metadata_are_bound_without_expanding_limit": {
         "branches": 2,
         "complexity": 5,
-        "line": 139,
+        "line": 141,
         "path": "tests/vllm-model-migration/test_customer_delivery.py",
         "statements": 19
       },
@@ -33799,217 +34122,259 @@
       "tests/vllm-model-migration/test_customer_runtime.py::AddressTests.test_container_restart_invalidates_delete_consent": {
         "branches": 0,
         "complexity": 1,
-        "line": 132,
+        "line": 214,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 7
       },
       "tests/vllm-model-migration/test_customer_runtime.py::AddressTests.test_customer_pool_selects_fitting_subset_and_never_outside_devices": {
         "branches": 1,
         "complexity": 3,
-        "line": 97,
+        "line": 179,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 16
       },
       "tests/vllm-model-migration/test_customer_runtime.py::AddressTests.test_explicit_docker_context_cannot_hide_a_remote_daemon": {
         "branches": 0,
         "complexity": 1,
-        "line": 123,
+        "line": 205,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 6
       },
       "tests/vllm-model-migration/test_customer_runtime.py::AddressTests.test_generated_launch_rejects_allocation_outside_customer_pool": {
         "branches": 0,
         "complexity": 1,
-        "line": 116,
+        "line": 198,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 5
       },
       "tests/vllm-model-migration/test_customer_runtime.py::AddressTests.test_numeric_address_shape_and_local_runtime_check": {
         "branches": 2,
         "complexity": 3,
-        "line": 144,
+        "line": 226,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 11
       },
       "tests/vllm-model-migration/test_customer_runtime.py::AddressTests.test_resource_selection_respects_explicit_devices_and_tp": {
         "branches": 0,
         "complexity": 1,
-        "line": 157,
+        "line": 239,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 11
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.fake_environment": {
         "branches": 0,
         "complexity": 1,
-        "line": 261,
+        "line": 343,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 8
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.invoke_replacement": {
         "branches": 1,
         "complexity": 2,
-        "line": 306,
+        "line": 388,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 8
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.setUp": {
         "branches": 0,
         "complexity": 1,
-        "line": 174,
+        "line": 256,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 7
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_exited_replacement_needs_no_consent_and_never_forces": {
         "branches": 0,
         "complexity": 1,
-        "line": 192,
+        "line": 274,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 6
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_explicit_consent_retains_legacy_path_and_rejects_wrong_identity": {
         "branches": 1,
         "complexity": 2,
-        "line": 244,
+        "line": 326,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 11
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_failed_removal_never_retries_with_force": {
         "branches": 0,
         "complexity": 1,
-        "line": 225,
+        "line": 307,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 6
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_identity_name_and_exit_state_are_rechecked_before_deletion": {
         "branches": 1,
         "complexity": 3,
-        "line": 202,
+        "line": 284,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 9
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_invalid_identity_is_rejected_before_docker": {
         "branches": 1,
         "complexity": 2,
-        "line": 217,
+        "line": 299,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 6
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_observation_includes_fresh_exit_state": {
         "branches": 0,
         "complexity": 1,
-        "line": 185,
+        "line": 267,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 3
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_public_cli_deletes_exited_identity_then_allows_same_name_rebuild": {
         "branches": 0,
         "complexity": 3,
-        "line": 317,
+        "line": 399,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 21
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_public_cli_does_not_delete_a_new_container_with_the_same_name": {
         "branches": 0,
         "complexity": 2,
-        "line": 351,
+        "line": 433,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 9
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_public_cli_refuses_container_restarted_after_final_inspect": {
         "branches": 0,
         "complexity": 3,
-        "line": 342,
+        "line": 424,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 7
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ContainerReplacementTests.test_removed_container_must_disappear": {
         "branches": 0,
         "complexity": 1,
-        "line": 235,
+        "line": 317,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 5
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ImagePackageProbeTests.fixture": {
         "branches": 8,
         "complexity": 6,
-        "line": 364,
+        "line": 446,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 24
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ImagePackageProbeTests.probe": {
         "branches": 0,
         "complexity": 1,
-        "line": 390,
+        "line": 472,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 3
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ImagePackageProbeTests.test_duplicate_package_records_are_not_an_editable_fallback": {
         "branches": 0,
         "complexity": 1,
-        "line": 454,
+        "line": 536,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 5
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ImagePackageProbeTests.test_editable_requires_valid_local_origin_and_existing_package": {
         "branches": 9,
         "complexity": 9,
-        "line": 427,
+        "line": 509,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 24
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ImagePackageProbeTests.test_image_probe_keeps_the_full_local_version": {
         "branches": 0,
         "complexity": 1,
-        "line": 406,
+        "line": 488,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 8
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ImagePackageProbeTests.test_shadowed_packages_cannot_replace_installed_sources": {
         "branches": 1,
         "complexity": 2,
-        "line": 416,
+        "line": 498,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 9
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ImagePackageProbeTests.test_wheel_and_editable_layouts_resolve_without_importing_packages": {
         "branches": 2,
         "complexity": 3,
-        "line": 395,
+        "line": 477,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 9
       },
       "tests/vllm-model-migration/test_customer_runtime.py::ImagePackageProbeTests.test_zip_packages_are_explicitly_unsupported": {
         "branches": 0,
         "complexity": 1,
-        "line": 461,
+        "line": 543,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 8
+      },
+      "tests/vllm-model-migration/test_customer_runtime.py::RegistrationVersionTests.install_version": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 135,
+        "path": "tests/vllm-model-migration/test_customer_runtime.py",
+        "statements": 1
+      },
+      "tests/vllm-model-migration/test_customer_runtime.py::RegistrationVersionTests.invoke": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 139,
+        "path": "tests/vllm-model-migration/test_customer_runtime.py",
+        "statements": 7
+      },
+      "tests/vllm-model-migration/test_customer_runtime.py::RegistrationVersionTests.setUp": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 105,
+        "path": "tests/vllm-model-migration/test_customer_runtime.py",
+        "statements": 19
+      },
+      "tests/vllm-model-migration/test_customer_runtime.py::RegistrationVersionTests.test_carrier_check_rejects_ascend_mismatch_and_changed_sources": {
+        "branches": 1,
+        "complexity": 2,
+        "line": 167,
+        "path": "tests/vllm-model-migration/test_customer_runtime.py",
+        "statements": 6
+      },
+      "tests/vllm-model-migration/test_customer_runtime.py::RegistrationVersionTests.test_registration_and_carrier_check_record_observed_version": {
+        "branches": 1,
+        "complexity": 2,
+        "line": 150,
+        "path": "tests/vllm-model-migration/test_customer_runtime.py",
+        "statements": 15
       },
       "tests/vllm-model-migration/test_customer_runtime.py::VersionIdentityTests.inputs": {
         "branches": 0,
         "complexity": 1,
-        "line": 20,
+        "line": 28,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 3
       },
       "tests/vllm-model-migration/test_customer_runtime.py::VersionIdentityTests.test_deployment_rejects_missing_or_invalid_version_identity": {
         "branches": 1,
         "complexity": 2,
-        "line": 55,
+        "line": 63,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 10
       },
       "tests/vllm-model-migration/test_customer_runtime.py::VersionIdentityTests.test_migration_and_deployment_agree_without_rewriting_versions": {
-        "branches": 4,
-        "complexity": 4,
-        "line": 28,
+        "branches": 2,
+        "complexity": 3,
+        "line": 36,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
-        "statements": 14
+        "statements": 10
+      },
+      "tests/vllm-model-migration/test_customer_runtime.py::VersionIdentityTests.test_migration_requires_observed_vllm_and_keeps_ascend_version_check": {
+        "branches": 2,
+        "complexity": 3,
+        "line": 49,
+        "path": "tests/vllm-model-migration/test_customer_runtime.py",
+        "statements": 12
       },
       "tests/vllm-model-migration/test_customer_runtime.py::VersionIdentityTests.test_runtime_probe_still_requires_full_versions_and_file_identity": {
         "branches": 3,
         "complexity": 3,
-        "line": 67,
+        "line": 75,
         "path": "tests/vllm-model-migration/test_customer_runtime.py",
         "statements": 20
       },

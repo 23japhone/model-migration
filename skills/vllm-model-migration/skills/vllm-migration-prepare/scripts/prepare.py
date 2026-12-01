@@ -45,7 +45,8 @@ def execute(request, tasks, parent, root, run_id, base):
             item.update(status='failed', conclusions={'assets': 'fail'}, diagnostic={
                 'type': type(error).__name__, 'message': '子任务执行或回执复核失败：'+safe_text(error)})
         save(attempt, manifest)
-    conclusion, records, reason = review_versions(request, base, attempt)
+    from migration_contracts.local_image import prepared
+    conclusion, records, reason = review_versions(request, base, attempt, prepared(manifest))
     manifest['conclusions']['version_materials'] = conclusion
     manifest['version_review'] = records
     if reason:

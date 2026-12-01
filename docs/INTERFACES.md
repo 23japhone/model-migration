@@ -4,7 +4,7 @@
 
 ## 公开入口
 
-下表脚本相对于对应 Skill 目录；每行链接指向权威契约。14 个主入口保留 --request --work-root --run-id 和 --plan；总入口另有互斥 --task。8 个辅助入口不计为新 Skill；resolve.py 使用 --model/--request；原版 install_evalscope.py 使用自身安装参数和 --dry-run/--help，其他参数按各自契约读取。
+下表脚本相对于对应 Skill 目录；每行链接指向权威契约。14 个主入口保留 --request --work-root --run-id 和 --plan；总入口另有互斥 --task。辅助入口单独计数；resolve.py 使用 --model/--request；原版 install_evalscope.py 使用自身安装参数和 --dry-run/--help，其他参数按各自契约读取。
 
 | Skill / 契约 | 公开脚本 | 操作或职责 |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 | [vllm-image-prepare](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-image-prepare/references/contract.md) | `scripts/prepare.py` | 镜像获取与复用 |
 | [vllm-dataset-prepare](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md) | `scripts/prepare.py` | 数据获取与选择；可选 default_local 先读官方默认位置，layout=evalscope 生成原生目录，详见契约 |
 | [vllm-migration-execute](../skills/vllm-model-migration/skills/vllm-migration-execute/references/contract.md) | `scripts/execute.py` | `--action run/finalize` |
-| [vllm-model-precheck](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/references/contract.md) | `scripts/precheck.py` | 静态支持候选和路线；客户新部署先转换镜像来源，再调用 `--plan` 校验请求，返回 `not_run` 不表示支持通过，见[转换与提前校验](../skills/vllm-model-migration/references/customer-observations.md#镜像来源转换与提前校验) |
+| [vllm-model-precheck](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-precheck/references/contract.md) | `scripts/precheck.py` | 静态支持候选和路线；客户新部署先转换镜像来源，再获取或复用 `--plan` 的规范化请求，返回 `not_run` 不表示支持通过，见[转换与提前校验](../skills/vllm-model-migration/references/customer-observations.md#镜像来源转换与提前校验) |
 | [adapt-agent](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/adapt-agent/reference/contract.md) | `scripts/adapt.py` | `--action capture/check`，不自动生成适配代码 |
 | [vllm-model-register](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/vllm-model-register/references/contract.md) | `scripts/register.py`、`scripts/check.py` | 注册与只读载体复验 |
 | [verify-agent](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md) | `scripts/verify.py` | `--action verify/review/stop/inspect-devices/capture-one/capture-session/capture-read`；采集会话消费部署报告并交付独立采集回执，见[输入输出](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md) |
@@ -46,11 +46,11 @@
 
 客户 `task.json` 必须包含 model、environment、accuracy 三组。每个显式数据集声明 name 和 evaluator，客户用 gpu_baselines 提供已有 EvalScope 成绩，按交集和 max_drop 比较普通 NPU 评测。已确认的失败项自动进入 Token 对齐；有同前文首差时签发 NPU/CPU 请求并执行模块和 API 对照。`precision.py --action tensor` 可以直接读取该单题 JSON。[客户输入](../skills/vllm-model-migration/references/customer-task.md) · [客户回执](../skills/vllm-model-migration/references/task-quality.md)
 
-执行时先校验显式 JSON，再由 context 一次合成 prompt、应用静态默认；前置检查与业务执行共享实际参数。inputs 保留原归一化快照用于续接比较。--plan 不读取 context，仅作尚未合成 prompt 的 JSON 预览，其后端与默认参数不表示最终执行选择。
+执行时先校验显式 JSON，再由 context 一次合成 prompt、应用静态默认；前置检查与业务执行共享实际参数。inputs 保留原归一化快照用于续接比较。`--plan` 只预览客户 JSON。`--check-context` 读取已提交的 Agent 观察与所引用的资料，在创建运行目录前报告可判定的字段错误。用法和退出码见[部署检查与重试](../skills/vllm-model-migration/references/deployment-checks.md)。
 
 accuracy.datasets 的 prompt 仍为列表：两边均已选择时 name 序列须一致，条目内部 path/subset_list/limit 按明确值与未指定项合成；prompt 可省略未改字段，但不能省略已选名称。选择增删/重排或明确字段不同沿用集中冲突，非法结构沿用 invalid_input；不增加数组索引接口。完整语义以[数据集补值契约](../skills/vllm-model-migration/references/customer-task.md#prompt-补齐数据集字段)为准。
 
-旧内部请求默认 EvalScope，显式 backend/version 优先，旧 .py 保留 AISBench 识别；省略版本或 latest 才查询稳定版本。客户普通 EvalScope 评测每次有效正式准备调用共用安装脚本，续接继承基础 Python/venv 并固定首次成功版本，本次开关不继承；向精度传递实际 Python 与版本，不额外查询 latest。已有绑定先只读核验，实际变化不可先安装恢复。原版安装回执仅凭一致请求/结果/绑定恢复选择；证据不足和更早 selection 回执须新 run-id。历史 analyze 不联网重选版本、不重新评分。
+旧内部请求默认 EvalScope，显式 backend/version 优先，旧 .py 保留 AISBench 识别；省略版本或 latest 才查询稳定版本。客户普通 EvalScope 评测在首次准备或显式升级时调用安装脚本。同一任务普通续接核对成功回执绑定的 Python、venv、版本和 CLI，将实际 Python 与版本交给精度阶段。操作开关仅对当次有效，确认环境漂移后须新建任务。原版安装回执仅凭一致请求/结果/绑定恢复选择；证据不足和更早 selection 回执须新 run-id。历史 analyze 不联网重选版本、不重新评分。
 
 保持原生指标、单位、数据选择、模板和生成条件。EvalScope 的正整数 limit 是每个所选 subset 的上限，省略或 null 表示所选范围全量。缺 GPU 不声明对齐，缺目标不声明达标；截断按现行任务契约记录，不能另加未经要求的零截断门槛。
 

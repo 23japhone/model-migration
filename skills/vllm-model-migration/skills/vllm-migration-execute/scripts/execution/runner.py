@@ -87,8 +87,12 @@ def delegate(name,request,attempt,run_id,timeout,*,container=None,action=None):
             '--work-root',str(children),'--run-id',run_id]
     if action:args.extend(['--action',action])
     write(attempt/(name+'.request.json'),request,redact=False)
-    code,text = call([*args,'--plan'],min(timeout,60),attempt,name+'-plan')
-    normalized = receipts.plan(text,code);write(attempt/(name+'.request.json'),normalized,redact=False)
+    from task_assets import precheck as plans
+    normalized = plans.previous(request) if name == 'precheck' else None
+    if normalized is None:
+        code,text = call([*args,'--plan'],min(timeout,60),attempt,name+'-plan')
+        normalized = receipts.plan(text,code)
+    write(attempt/(name+'.request.json'),normalized,redact=False)
     code,text = call(args,timeout,attempt,name)
     value,reference = receipts.child(text,code,name,normalized,children,run_id)
     return value,reference
@@ -202,9 +206,8 @@ def finalize(request,work_root,run_id):
     try:
         for key in ['route','tasks','images','deployment','uncovered']:manifest[key] = source.get(key)
         if manifest['deployment']:bound(manifest['deployment'])
-        validated,validated_ref = delegate('verify',review['inputs'],attempt,run_id,60,action='review')
-        if not receipts.verification(validated):raise ValueError('原始验证证据复验未通过')
-        manifest['review'] = request['review'];manifest['review_revalidated'] = validated_ref
+        manifest['review'] = request['review']
+        manifest.update(confirm_review(request['review'], review, original, attempt, run_id))
         manifest['conclusions']['preparation'] = 'pass'
         manifest['tasks']['verify'] = {**manifest['tasks']['verify'],'review':request['review'],'conclusions':review['conclusions']}
     except EvidenceError:raise
@@ -224,3 +227,13 @@ def recheck_stage(source,original,values):
     if source['route'] in ('registration_required','adaptation_required'):
         registered = receipts.completed(source['tasks']['register']['receipt'],'vllm-model-register','registration')
         binding.carrier_request(source['inputs']['register'],values['verify'],registered)
+
+def confirm_review(reference, review, original, attempt, run_id):
+    if 'evidence_binding' in review.get('detailed_report', {}):
+        from migration_contracts.review import confirm
+        confirm(original, review)
+        return {'review_bound': reference}
+    validated, validated_ref = delegate('verify', review['inputs'], attempt, run_id, 60, action='review')
+    if not receipts.verification(validated):
+        raise ValueError('原始验证证据复验未通过')
+    return {'review_revalidated': validated_ref}

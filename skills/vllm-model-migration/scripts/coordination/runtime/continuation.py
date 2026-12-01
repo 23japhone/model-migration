@@ -44,14 +44,25 @@ def finalized(value):
     if any(raw['conclusions'].get(key) != 'pass' for key in VERIFY_KEYS-{'semantic'}):
         raise ValueError('原始 verify 存在其他未通过必需检查')
     approved = reviewed(inputs['review'], raw_source, source['deployment'])
-    rechecked = reviewed(value['review_revalidated'], raw_source, source['deployment'], value['run_id'])
-    if rechecked['inputs'] != approved['inputs']:
-        raise ValueError('finalize 复验输入与批准 review 不一致')
+    rechecked = confirm_review(value, approved, raw, raw_source)
     expected = copy.deepcopy(source['tasks'])
     expected['verify'].update(review=inputs['review'], conclusions=approved['conclusions'])
     if value['tasks'] != expected or any(value.get(key) != source.get(key) for key in ('route','deployment')):
         raise ValueError('finalize 更换了原始任务、路线或部署交接')
     return rechecked, sources.bound(source['tasks']['precheck']['receipt'])
+
+
+def confirm_review(value, approved, raw, raw_source):
+    if 'review_bound' in value:
+        if value['review_bound'] != value['inputs']['review'] or 'review_revalidated' in value:
+            raise ValueError('finalize 的摘要绑定与批准回执不一致')
+        from migration_contracts.review import confirm
+        confirm(raw, approved)
+        return approved
+    rechecked = reviewed(value['review_revalidated'], raw_source, value['deployment'], value['run_id'])
+    if rechecked['inputs'] != approved['inputs']:
+        raise ValueError('finalize 复验输入与批准 review 不一致')
+    return rechecked
 
 
 def adaptation(value, precheck):

@@ -69,20 +69,9 @@ def file_state(path):
             info.st_mtime_ns, info.st_ctime_ns)
 
 
-def hash_file(path):
-    before = file_state(path)
-    size = before[4]
-    sha256 = hashlib.sha256()
-    git_sha1 = hashlib.sha1(f"blob {size}\0".encode(), usedforsecurity=False)
-    count = 0
-    with path.open("rb") as stream:
-        while chunk := stream.read(1024 * 1024):
-            sha256.update(chunk)
-            git_sha1.update(chunk)
-            count += len(chunk)
-    if before != file_state(path) or size != count:
-        raise ValueError(f"模型文件在计算摘要期间变化：{path.name}")
-    return {"size": size, "sha256": sha256.hexdigest(), "git_blob_sha1": git_sha1.hexdigest()}
+def hash_file(path, git=False):
+    from task_assets import record
+    return record(path, git=git)
 
 
 def verify_record(record, expected, name):
@@ -98,7 +87,8 @@ def scan(root, names, expected=None):
     before = {name: file_state(checked_file(root, name)) for name in names}
     files = []
     for name in sorted(names):
-        record = {"path": name, **hash_file(checked_file(root, name))}
+        record = {"path": name, **hash_file(checked_file(root, name),
+                                             git=bool((expected or {}).get(name, {}).get("git_blob_sha1")))}
         verify_record(record, (expected or {}).get(name, {}), name)
         files.append(record)
     after = {name: file_state(checked_file(root, name)) for name in names}

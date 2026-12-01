@@ -9,7 +9,7 @@ description: 在已有 vLLM/vLLM-Ascend 服务上执行数据集精度测试（�
 
 使用实际评测配置执行评测，新请求默认 EvalScope，分别交付测量结果、评测有效性、比较条件和目标判定。数据集由请求选择；示例数据集不构成名称白名单。完整回答的语义检查不能代替数据集规定的评分方法。
 
-客户流程先由准备阶段每次调用原版安装脚本，精度消费其实际 Python 与 EvalScope 版本，不另查 latest。安装 perf 帮助检查不证明精度兼容。用 scripts/catalog.py 的 metadata_only=true 先发现原生子集；准备后携带 dataset_manifest 引用重新取得真实样本数及 tokenizer 长度，绑定最终数据目录；不推理或评分。调用与映射见[客户观察契约](../../../../references/customer-observations.md)，不能省略子集或替代原生评分器。
+客户流程首次准备或显式升级时调用原版安装脚本，普通续接只读核验环境，精度消费其实际 Python 与 EvalScope 版本，不另查 latest。安装 perf 帮助检查不证明精度兼容。用 scripts/catalog.py 的 metadata_only=true 先发现原生子集；准备后携带 dataset_manifest 引用重新取得真实样本数及 tokenizer 长度，绑定最终数据目录；不推理或评分。调用与映射见[客户观察契约](../../../../references/customer-observations.md)，不能省略子集或替代原生评分器。
 
 catalog 发现指定路径不存在时仍由 Agent 查官方来源；source_resolution 要求先核对官方默认本地位置。Agent 将有依据的候选及资料引用交给 dataset-prepare 的 default_local，先尝试读取，明确缺失后下载到客户原路径；catalog 自身不联网下载。metadata_only 也返回此缺路径指引，不把原生科目 metadata 当作本地数据已就绪。
 

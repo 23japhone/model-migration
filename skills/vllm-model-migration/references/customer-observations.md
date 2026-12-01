@@ -33,7 +33,7 @@ prompt_fields 必须为对象，只使用 `model.model_name`、`model.path`、`e
 | 所有者/入口 | 请求 | 返回用途 |
 | --- | --- | --- |
 | 准备 `skills/vllm-migration-prepare/scripts/customer.py` | operation=environment，packages 字符串列表；续接用 versions 映射 | 任务 venv 的 python、实际版本、完整依赖冻结回执；失败后不修改系统环境 |
-| 同上 | operation=evalscope_environment，可选 install 对象对应 context.evalscope_install | 每次调用原版安装脚本；返回 python、venv、evalscope_executable、versions.evalscope 与内部 performance_handoff；帮助/预览为 not_run |
+| 同上 | operation=evalscope_environment，可选 install 对象对应 context.evalscope_install | 直接调用此操作会委托原版安装脚本。客户入口复用成功绑定时跳过此操作。返回 python、venv、evalscope_executable、versions.evalscope 与内部 performance_handoff；帮助/预览为 not_run |
 | 同上 | operation=image，reference 为客户镜像值（含 -1），platform 为目标 Linux 镜像平台 | 缺省时从 Quay 基础标签选版并冻结平台 digest；明确镜像可按本地身份复用 |
 | 模型 `skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/resolve.py` | `--model` 引用包含客户 model 三字段的对象；也接受 --request 别名 | 本地完整性与身份待复核候选，或明确远程仓库及固定 revision；不下载 |
 | 部署 `skills/vllm-migration-execute/skills/verify-agent/scripts/customer.py` | operation=observe，host、port，可选 container_name、capacity=true | 本机检查、空闲端口、NPU 原始表、CPU/内存、同名容器精确身份及 status/running；容量模式另生成结构化设备和来源证据 |
@@ -60,9 +60,9 @@ environment 操作只供显式 AISBench 和资产 SDK 使用，不能安装 Eval
 - `model_resolution` 为公开模型 resolver 的 result；通常由 runner 自动生成。本地完整性不证明与指定仓库身份一致；存在仓库 ID 时按下节复核。远程权重需要先按 resolver 的固定请求执行模型准备，取得真实 config、文件清单和权重大小后规划部署。
 - 缺省镜像由客户入口根据 `target.platform` 调用准备阶段的 `operation=image`，以 `image_resolution` 回执中的标签和平台 digest 生成准备请求。Quay 标签的 `tag_manifest_digest` 在准备请求中对应 `expected_index_digest`，目标平台的 `expected_digest` 用于拉取。若 Agent 填写 `expected_image_id`，必须能用所选平台 manifest 的 `config.digest` 核实，否则在拉取前阻塞。
 - Agent 提供 `target`、官方资料和 `image_request.recipe`，硬件可沿用 `target.hardware`。已有完整 `image_request` 的身份字段须与选择一致，配方须指向选中的镜像并与目标版本匹配。发生冲突时根据回执补正资料，再续接同一任务。Quay 标签分页和资料链接留在发现证据中。
-- 显式镜像继续提交完整的 `image_request`，保留客户原 reference，使用原 image-prepare 契约的 source、platform、固定身份、hardware 和官方 recipe。
+- 显式镜像继续提交完整的 `image_request`，保留客户原 reference，按[镜像准备契约](../skills/vllm-migration-prepare/skills/vllm-image-prepare/references/contract.md)填写 source、platform、身份、hardware 和 recipe。固定 ID 的本地 `reuse` 镜像可使用精简配方。
 - 同任务续接先读原选择回执。若上次镜像发现失败，`selection_frozen=false` 表示当时尚未选中标签，允许订正平台；已冻结或无法证实冻结状态时保留原平台。升级前已执行过镜像子任务的续接依据原阶段和镜像子回执恢复可核实的固定请求，再由镜像任务核验本机资产。旧证据不足时提示建立新 run-id。
-- `target` 与 `version_review` 使用准备阶段原契约；版本必须匹配实际镜像包，硬件适配结论来自官方版本资料。image helper 不替 Agent 宣告兼容。
+- `target` 与 `version_review` 记录准备配方声明和官方版本、硬件依据。Agent 对实际部署的镜像 ID 调用 verify-agent 的 `operation=image`，将返回的 `versions.vllm` 原样填入 `deployment.runtime.versions.vllm`，包括 `+empty` 等构建后缀。使用派生镜像时取派生镜像的实测值。与 `target.vllm` 有差异时继续注册和部署检查。 若镜像中 vLLM-Ascend 的实测版本为 `0.30.0+empty`，运行时版本保留完整值，注册请求的可选 `target.vllm_ascend` 应写 `0.30.0`。预检按同一规则报告冲突。见[注册契约](../skills/vllm-migration-execute/skills/vllm-model-register/references/contract.md)。
 - 旧 evaluator_candidates 已移除；安装选项放在顶层可选 evalscope_install，不增加客户 task.json 字段。
 - `evaluator` 由本次安装回执填入实际 python/version；不沿用旧观察。`asset_python` 可提供独立资产 SDK 解释器，未提供则先用控制 Python；最终采用 resolver 返回的解释器。本地权重不等待评测环境，资产准备保持独立。
 
@@ -119,6 +119,8 @@ catalog 在原生加载前后核对整个实际数据目录的文件集合及摘
 generic 请求可用 supporting_files 纳入 README、dataset_info 等非样本文件；这些文件只记录大小和摘要，rows=0，不进入选择。selection.file 只选择一个原始文件，limit 仍按该文件最多前 N 行。全量不写 limit。不得仅遗漏目录中文件来绕过原生 local_path 的完整性核验。
 
 ### 固定部署配方
+
+观察字段的批量检查、固定本地镜像、通信资料和原生参数表见[部署检查与重试](deployment-checks.md)。
 
 `deployment` 是 Agent 根据实际版本/架构/机器形成的内部配方：
 
@@ -177,9 +179,9 @@ ids 必须非空、唯一、非负整数；deployment.devices 必须覆盖完全
 
 公开 image 观察的 `sources` 可直接作为 `deployment.sources`：其中 `path` 是宿主机源码快照根，`runtime_path` 是容器内包目录，两者不能互换。客户编译器仅将已识别的 `runtime_path` 从预检来源中分离，生成按包名索引的 `runtime_paths`，不修改原始观察。该字段仅允许出现在 installed_package 来源中，须为无 `..` 的非空容器绝对路径；其他未知字段明确拒绝。Git 来源及不含 runtime_path 的既有安装包配方保持兼容；包版本、镜像ID、源码摘要等语义仍由预检公开入口核验。
 
-新部署或未完成部署的续接在取得准备模型后，先生成预检请求并调用公开 `precheck.py --plan`，通过后才执行功能输入观察、容量分配及同名容器处理。该顺序依赖准备回执里的真实模型配置，不表示校验早于模型/镜像准备；独立准备结果仍保留。已有完成部署和语义复核的续接不因此重复启动服务。
+新部署或未完成部署的续接在取得准备模型后，先生成预检请求。相同任务中，规范绝对路径和请求内容均匹配时复用已有计划，否则调用公开 `precheck.py --plan`。取得计划后才执行功能输入观察、容量分配及同名容器处理。这个预检计划使用准备回执中的真实模型配置。可直接从已提交观察判定的字段矛盾由客户入口在创建运行目录前报告。已有完成部署和语义复核的续接不因此重复启动服务。
 
-客户台账新增 `precheck_plan`：成功记录 not_run，仅表示请求形状有效；正式静态支持度仍由后续迁移预检判定。失败保存 blocked 与诊断，取消保存 failed；每次尝试的命令及 stdout/stderr 单独保存。`source_projection` 引用包含原始来源对象引用、转换后的 `precheck` 来源与 `runtime_paths` 的证据，输入及其摘要保持可追溯。runtime_paths 仅记录容器源码根映射，不自动生成或替代 `runtime.files`，后者仍须声明实际文件及摘要并在载体核验。
+客户台账新增 `precheck_plan`：成功记录 not_run，仅表示请求形状有效；正式静态支持度仍由后续迁移预检判定。失败保存 blocked 与诊断，取消保存 failed；调用计划子进程时单独保存命令和 stdout/stderr，命中缓存时计划回执带 `reused_plan=true`。`source_projection` 引用包含原始来源对象引用、转换后的 `precheck` 来源与 `runtime_paths` 的证据，输入及其摘要保持可追溯。runtime_paths 仅记录容器源码根映射，不自动生成或替代 `runtime.files`，后者仍须声明实际文件及摘要并在载体核验。
 
 ### 同名容器替换
 
@@ -212,6 +214,8 @@ evaluation_results 可显式补充原精度回执；通常无需填写，runner 
 
 观察记录原生模板摘要、Transformers 版本、渲染文本、真实 token 数与 chat_template_kwargs。模板声明 enable_thinking 时尝试传 false；模板不声明则不传，不推断模型一定不思考。渲染失败保留实际原因。显式使用无 padding/截断的单条整数 ID 列表；模板直接分词须与渲染文本按 add_special_tokens=false 再分词完全一致。
 
-文本用例向 /v1/completions 提交原生渲染字符串并关闭重复特殊 token；Chat/SSE 提交相同消息及已观察模板选项。三项共用客户生成预算8192，保持 temperature=0 和语义 review。SSE 请求 include_usage；每项 expected_prompt_tokens 必须与实际 usage.prompt_tokens 完全相等，发现服务端 tokenizer/模板差异时阻塞验收。finish_reason=length、缺少流结束标记、空回答仍不能通过。
+文本用例向 /v1/completions 提交原生渲染字符串并关闭重复特殊 token。Chat/SSE 提交相同消息及已观察模板选项。三项共用 8192 输出预算和 temperature=0。SSE 请求 include_usage。每项 expected_prompt_tokens 都必须与实际 usage.prompt_tokens 相等。生成截断、流结束标记缺失、回答为空或输入 token 数不符时，协议检查失败。
+
+三个接口都要求模型计算 17 + 25 并简短回答，各自使用 `exact_or_review` 核对结果。每条请求预先保存的完整答案为 `42`、`42。`、`四十二`、`四十二。`、`17 + 25 = 42` 和 `17+25=42`。协议通过后，回答去掉首尾空白，完整命中即通过。Agent 只复核未命中的必需用例。三条均命中且其他必需检查通过时，迁移直接完成。已有待复核回执仍按原请求执行 review 和 finalize。
 
 部署上下文取精度与功能输入最大长度加8192，再校验模型与设备容量；独立数据尚未就绪时保留原先 model_max_context 策略，同时验证功能输入可容纳。客户 task.json 与三个交付 JSON 无新增字段。显式覆盖 tokenizer/chat_template/相关渲染配置的启动配方当前需另行绑定有效来源，不能当作模型原生模板自动处理；新观察会明确阻塞这些覆盖项，不静默忽略。

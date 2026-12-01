@@ -73,6 +73,13 @@ def run(session, work_root, plan, operation):
             probe.check(session, plan.options, binding)
         except probe.Changed as error:
             invalidate(session, str(error))
+        if not plan.options.get('upgrade'):
+            previous = session.ready('environment')
+            if previous and previous.get('operation') == 'evalscope_environment':
+                result = previous['result']
+                probe.cli(result, plan.options, binding)
+                remember(session, plan, request)
+                return result
     remember(session, plan, request)
     result = attempt(session, work_root, request, operation)
     bind_environment(session, result)

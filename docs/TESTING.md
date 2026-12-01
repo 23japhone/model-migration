@@ -4,6 +4,37 @@
 
 ## 当前验证基准
 
+### 部署前观察检查与重试复用
+
+2026-11-30，功能提交 `dac852c` 的离线回归运行 1123 项。合入自动语义判定改动后的本地 `dev`（`0574787`）运行 1129 项，1126 项通过，3 项因缺少可选 msProbe 跳过。执行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q` 可复验。结构审计为 0 个错误、491 条软提示。与上一基准相比净增 13 条软提示，涉及输入校验、证据复用、迁移路线及测试。按审计结果收紧了 52 项已有指标基线。真实昇腾镜像启动耗时和双卡通信仍待实机测量。
+
+普通运行和只读检查接收同一份含七处错误的观察，两条路径都在创建输出目录前返回字段清单。摘要用例使用两个分别为 5 字节和 6 字节的分片，首次计算读取 11 字节，重复校验读取 0 字节，等长改写第二个分片并还原修改时间后仅重读 6 字节。两个 C-Eval 子集共享一次文件复制，仍分别选取 2 题和 5 题。[部署专项用例](../tests/vllm-model-migration/deployment/) · [各阶段检查和复用条件](../skills/vllm-model-migration/references/deployment-checks.md)
+
+### 部署算术用例的语义验收
+
+2026-11-30，在 `0574787` 上执行以下两条命令，6 项语义用例和 1 项复核回执用例均通过。
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/functional -p test_generation.py -k SemanticAcceptanceTests -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/deployment -p test_reuse_contracts.py -k test_finalize_checks_current_raw_bytes_without_second_review -v
+```
+
+模拟接口返回预设完整答案时，三个用例的协议和语义均通过。仅流式回答使用其他措辞时，只需复核该条。生成截断、空回答、输入 token 数不符或缺少流结束标记时，协议检查失败。带证据绑定的回执可直接核验，改动原始响应后核验失败。真实 NPU 部署的节时仍待同环境测量。[语义验收用例](../tests/vllm-model-migration/functional/test_generation.py) · [复核回执用例](../tests/vllm-model-migration/deployment/test_reuse_contracts.py)
+
+### 自有 Docker 服务启动失败
+
+2026-11-30，修复提交 `df4e15d` 的 22 项启动回归全部通过。可用 `python3.12 -B -m unittest discover -s tests/vllm-model-migration/functional -p test_startup_monitor.py -v` 复验。真实 Python 子进程的参数解析失败返回退出码 2，信号终止保留信号编号。模拟容器持续运行时，部署入口在下一轮报告进程退出。模拟进程持续加载时，可在就绪预算的最后一轮成功。失败回执用例检查通信错误原文、脱敏摘要、取日志失败和取消后的资源清理。[启动回归](../tests/vllm-model-migration/functional/test_startup_monitor.py)
+
+本次全量离线回归共 1112 项，1109 项通过，3 项因缺少可选 msProbe 跳过。测试在 Docker CLI 边界使用替身，双卡通信错误使用模拟日志。真实 Docker、vLLM 权重加载和 NPU 通信仍待环境验收。结构审计为 0 个错误、478 条软提示。新增的一条来自 `verification/runtime` 的 11 个直属源码文件，其中 `startup.py` 需要独立在容器的目标 Python 中执行。阈值保持原值。[启动监控契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md#docker-服务就绪前的退出)
+
+### vLLM 镜像实测版本与部署交接
+
+2026-11-30，`9140981` 的[全量离线回归](#路径兼容回归)共运行 1090 项，1087 项通过，3 项因缺少可选 msProbe 跳过。结构审计为 0 个错误、477 条软提示。真实客户镜像与 NPU 端到端验收仍待完成。
+
+九组目标与实测版本覆盖了相同版本、构建后缀、公开版本及 rc/dev/post 差异。迁移和部署均接受这些组合，公开 `register.py` 初检和 `check.py` 复验均记录完整实测版本。vLLM-Ascend 不匹配、注册表或模型实现摘要错误、最终载体版本偏离镜像探测记录的用例仍会阻塞。[版本与注册用例](../tests/vllm-model-migration/test_customer_runtime.py)
+
+续接用例复用注册结果后，精度阶段和三文件导出器都从部署交接读到 `0.30.1+vendor`，导出回执为 `ready`。[续接与导出用例](../tests/vllm-model-migration/test_container_registration_continuation.py)
+
 ### 第一层成绩与 Token 选题
 
 2026-11-30 合入本地 `dev` 的版本 `16adf60` 已完成[全量离线回归](#路径兼容回归)，1087 项中 1084 项通过，3 项因缺少可选 msProbe 跳过。结构审计为 0 个错误、477 条软提示。
@@ -267,7 +298,7 @@ Quay 分页与排序归准备阶段，客户默认值模块绑定选中身份与
 
 **任务与版本。** 沿用 `qwen35-27b-json-20261103b`，原任务 SHA256 为 `3d7229d889e2b3c1c9eb8b89716707982955beb7a0d8bbd38c479c4be26ed946`。任务为 Qwen/Qwen3.5-27B，允许池0–3，C-Eval accountant、advanced_mathematics和GSM8K default各最多15题；原任务与历史失败回执未覆盖。镜像继续复用 `quay.io/ascend/vllm-ascend:v0.20.2rc1`，实际 ID `sha256:27d1146419e99981c0a676a3fff102d2119fa6ecf5ae00e5c83aab611f5b7733`；容器 vLLM 模块版本为0.20.2，发行包元数据为0.20.2+empty，vLLM-Ascend为0.20.2rc1，宿主 EvalScope为1.14.1。
 
-收尾时的服务器资源与起点 `68c147a` 的本地资源进行了完整文件集合及 SHA256 比较：服务器329文件、本地331文件；服务器缺少 `verification/customer/npu_capacity.py` 和 `verification/devices/capacity_table.py`，另有10文件内容不同，涉及客户编译/执行/冻结、容量观察入口、verify输入校验及文档。因此该次续跑不证明当前 dev 的最新容量观察、提前预检及版本匹配代码均已实机通过；不得用当前仓库提交替代实际服务器资源身份。
+收尾时的服务器资源与起点 `68c147a` 的本地资源进行了完整文件集合及 SHA256 比较：服务器329文件、本地331文件；服务器缺少 `verification/customer/npu_capacity.py` 和 `verification/devices/capacity_table.py`，另有10文件内容不同，涉及客户编译/执行/冻结、容量观察入口、verify输入校验及文档。此次实机记录只覆盖当时服务器上的资源，容量观察、提前预检及版本匹配的验证范围须按上述资源差异判断。
 
 **Skill 续接与直接执行的边界。** 按授权精确停止四个仅有保活进程的占卡容器后，一次设备探针通过但注册目标版本不符；新建 `registration-check-02.json` 和 `agent-context-08.json` 将目标公共版本与迁移目标统一为0.20.2。随后尝试再次在设备阶段报 `aclInit failed: 500000`，注册步骤未执行，不能将“请求已修正”写成“注册复验通过”。1号卡上的另一个容器在停止前复核时已启动真实服务，故未停止。内核曾记录1号卡 `Conflict open udevid`；仅无计算进程或显存可用不能证明可被另一个容器使用，采样也不构成设备预约。
 
@@ -350,9 +381,9 @@ RED：Python 3.12 下原实现先出现 allocation，缺少 observation 引用�
 
 ### 2026-11-03 vLLM local 版本匹配修复
 
-部署前检查原先只移除运行版本的 `+` 后缀，目标与运行均为 `0.20.2+empty` 时误判不一致。方案沿用迁移阶段既有规则：目标不含 `+` 时比较公开版本，含 `+` 时精确比较完整字符串；不改写安装包版本、镜像身份、准备配方或冻结记录。生产变更仅在 verify-agent 的 `verification/inputs.py::precheck_identity`，无新模块、共享依赖或 Schema；用现有客户运行环境测试约束两阶段行为，避免引入跨 Skill 私有依赖。
+当时的部署前检查移除运行版本的 `+` 后缀，导致目标与运行均为 `0.20.2+empty` 时误判不一致。11 月 3 日的修复让 verify-agent 沿用当时的迁移规则，按目标是否含 `+` 比较完整版本或公开版本。2026-11-30 已移除该目标比对，现行结果见 [vLLM 镜像实测版本与部署交接](#vllm-镜像实测版本与部署交接)。
 
-新增4项回归：14组版本关系分别经过迁移及部署检查，拒绝不同公开版本/local构建以及 rc/dev/post 与正式版本混用；另覆盖缺失/空/非字符串版本、最终载体完整版本及文件内容漂移、镜像探针保留 `0.20.2+empty`。每次比较保留原始请求及回执。旧代码上相同 `+empty` 和 `+vendor.1` 均误拒绝，同时复现空版本误通过、null版本抛出非预期异常；修复后定向25项、全量341项通过，无跳过。
+当时新增的 4 项回归用 14 组版本关系验证了旧规则对不同公开版本、local 构建以及 rc/dev/post 与正式版本混用的拒绝行为。用例还覆盖版本缺失、空值或类型错误，最终载体版本或文件内容漂移，以及镜像探针保留 `0.20.2+empty`。每次比较保留原始请求及回执。旧代码上相同 `+empty` 和 `+vendor.1` 均误拒绝，同时复现空版本误通过、null版本抛出非预期异常；修复后定向25项、全量341项通过，无跳过。
 
 ```bash
 python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_customer_runtime.py' -v

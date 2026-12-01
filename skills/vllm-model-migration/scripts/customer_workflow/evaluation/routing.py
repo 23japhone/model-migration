@@ -32,9 +32,11 @@ def environment(observations, backend):
 
 
 def functional_python(observations):
-    if 'evaluators' not in observations:
-        return observations['evaluator']['python']
+    import sys
+    if observations.get('tokenizer_python'):
+        return observations['tokenizer_python']
     for name in ('evalscope', 'aisbench'):
-        if name in observations['evaluators']:
-            return observations['evaluators'][name]['python']
-    raise ValueError('功能输入观察等待可用的评测解释器')
+        actual = observations.get('evaluators', {}).get(name)
+        if actual:
+            return actual['python']
+    return observations.get('evaluator', {}).get('python') or sys.executable

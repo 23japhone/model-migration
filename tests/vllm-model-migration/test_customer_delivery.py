@@ -117,7 +117,7 @@ class RequestCompilationTests(unittest.TestCase):
                 {'path': name, 'sha256': 'a' * 64} for name in ('config.json', 'model.safetensors')],
                 'weights': {'files': ['model.safetensors']}}
             recipe = {'runtime_model_path': '/model', 'model_max_context': 16000, 'dtype': 'bfloat16',
-                'runtime': {'python': '/usr/bin/python3', 'versions': {'vllm': '1.0.0'},
+                'runtime': {'python': '/usr/bin/python3', 'versions': {'vllm': '0.30.1+vendor'},
                             'files': {'/packages/vllm.py': 'c' * 64}, 'env': {}},
                 'mounts': [], 'control_devices': ['/dev/davinci_manager'],
                 'container_resources': {'memory': '8g', 'shm_size': '1g', 'cpus': '2'},
@@ -125,12 +125,14 @@ class RequestCompilationTests(unittest.TestCase):
                 'weight_markers': ['weights loaded'], 'max_num_seqs': 8}
             task = {'model': {'model_name': 'model'},
                     'environment': {'container_name': 'vllm_model', 'available_npu_devices': [0, 1, 2, 3]}}
-            value = verify(task, asset, {'tasks': {'image': {'receipt': ref(image)}}}, {'deployment': recipe},
+            observations = {'target': {'vllm': '0.30.0'}, 'deployment': recipe}
+            value = verify(task, asset, {'tasks': {'image': {'receipt': ref(image)}}}, observations,
                            {'devices': [3], 'tensor_parallel_size': 1, 'memory_fraction': 0.8}, 8001, 9000,
                            {'prompt': 'native', 'prompt_tokens': 1, 'chat_template_kwargs': {}})
             path = root / 'verify.json'
             path.write_text(json.dumps(value))
             self.assertEqual(load(path), value)
+            self.assertEqual(value['runtime']['versions']['vllm'], '0.30.1+vendor')
             self.assertEqual(value['runtime']['env']['ASCEND_VISIBLE_DEVICES'], '3')
             self.assertNotIn('ASCEND_RT_VISIBLE_DEVICES', value['runtime']['env'])
             command = value['service']['command']

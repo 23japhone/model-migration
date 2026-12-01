@@ -21,15 +21,15 @@ EvalScope 输出达到已配置上限时，由 [verify-agent-plus](skills/vllm-p
 
 prompt 对数据集内部补值仍使用 accuracy.datasets 列表：与 JSON 的名称序列一致，逐字段补齐 path/subset_list/limit；不修改的条目只写 name，明确值冲突集中确认。不新增索引路径、不合并子集列表、不改变显式数据集选择。完整规则与示例见[数据集补值](references/customer-task.md#prompt-补齐数据集字段)。
 
-缺省镜像由正式流程按[Quay 基础镜像选版规则](references/customer-task.md#缺省镜像选择)解析，Agent 依据选中镜像补齐官方配方。需要 A3、310P 或 openEuler 等变体时显式提供完整镜像名。
+缺省镜像由正式流程按[Quay 基础镜像选版规则](references/customer-task.md#缺省镜像选择)解析，Agent 依据选中镜像补齐官方配方，并将实际部署镜像探针返回的完整 vLLM 版本写入部署请求的 `runtime.versions.vllm`。需要 A3、310P 或 openEuler 等变体时显式提供完整镜像名。
 
 1. 理解 prompt，确定完整部署意图及显式条件。部署并精度、部署并性能、部署并精度与性能三种意图都执行完整流程。`model.model_name` 统一作为任务记录、结果标识、展示和 API 服务调用名，由它生成 vLLM `--served-model-name`、功能验证及精度请求的 API `model`。prompt/JSON 冲突集中询问；仓库 ID 与本地路径同时提供时，按来源证据核对身份，一致后复用完整本地权重，冲突时先确认，不自动覆盖或重新下载。
 2. 用 `migrate.py --task ... --plan` 先做无外部效果的 JSON 校验；计划不读取 context、尚未合成 prompt，不能将预览后端当成最终选择。执行时先合成明确 prompt，再应用默认，环境边界与消费者共享同一结果。最终选择 AISBench 须在执行前说明本轮只支持精度执行，不支持三文件交付，不自动切换工具。
-3. Agent 在包外生成 context，绑定 task.json 摘要、意图及实际证据。每次有效正式准备调用原版 install_evalscope.py；首次默认共享 /data/evalscope-venv，续接省略 evalscope_install 时继承环境并固定首次成功版本，操作开关不继承。已有绑定先只读核验，配置变更或实际漂移在安装前拦截，详见[安装契约](references/evalscope-installation.md)。安装帮助/预览独立记录并停止业务执行；正式环境阻塞仍继续独立资产步骤。使用各所有者的公开入口补齐模型、镜像、版本配方、硬件、原生数据与 token 长度，不要求客户补写内部配置。
-4. 运行 `--task ... --context ...`；缺 Agent 观察时继续发现并用 `--resume 上次/customer-manifest.json` 续接。已解析版本、已执行配方和资产身份保持冻结；不重新选 latest。数据和部署的独立就绪步骤继续执行。新部署自动通过公开功能输入观察生成原生模板请求，将其真实长度纳入8192输出预算；详见[功能输入与生成预算](references/customer-observations.md#功能输入与生成预算)。
+3. Agent 在包外生成 context，绑定 task.json 摘要、意图及实际证据。首次正式准备或显式升级调用原版 install_evalscope.py；首次默认共享 /data/evalscope-venv，续接省略 evalscope_install 时继承环境并固定首次成功版本，操作开关不继承。已有绑定先只读核验，配置变更或实际漂移在安装前拦截，详见[安装契约](references/evalscope-installation.md)。安装帮助/预览独立记录并停止业务执行；正式环境阻塞仍继续独立资产步骤。使用各所有者的公开入口补齐模型、镜像、版本配方、硬件、原生数据与 token 长度，不要求客户补写内部配置。
+4. 可先使用 `--task ... --context ... --check-context` 一次查看可静态判定的观察问题，详见[部署检查与重试](references/deployment-checks.md)。运行 `--task ... --context ...`；缺 Agent 观察时继续发现并用 `--resume 上次/customer-manifest.json` 续接。已解析版本、已执行配方和资产身份保持冻结；不重新选 latest。数据和部署的独立就绪步骤继续执行。新部署自动通过公开功能输入观察生成原生模板请求，将其真实长度纳入8192输出预算；详见[功能输入与生成预算](references/customer-observations.md#功能输入与生成预算)。
 
 客户新部署默认空闲卡优先，逐卡剩余显存满足预算时允许共享占用卡；共享组合每张卡额外预留本次剩余显存的5%。容量不足形成用户更换卡决策，独立准备继续；选卡、两次启动前复核及运行归属规则见[共享部署契约](references/customer-observations.md#空闲优先与共享部署)。
-5. 遇到适配或注册，读对应 Skill，完成公开流程并通过 context 补充交接。遇到 semantic_review_required，读实际响应执行 verify review → execute finalize，把最终迁移引用写入 context.migration_result 后续接；禁止脚本代判通过或重复启动服务。
+5. 遇到适配或注册，读对应 Skill，完成公开流程并通过 context 补充交接。客户新部署的固定算术题按请求内预设的完整答案逐条匹配。若迁移回执为 semantic_review_required，Agent 逐条阅读待复核的实际回答，执行 verify review → execute finalize，把最终迁移引用写入 context.migration_result 后续接。复核沿用原始响应与部署交接。
 6. 逐数据集执行 `accuracy.datasets[].evaluator` 指定的普通评测。普通 EvalScope 的有效结果直接与客户 `gpu_baselines` 中的成绩取交集，无额外 NPU 评分请求。缺少基线时列出缺项，出现失败项时自动进入 Token 诊断。有同题同前文首差时生成 NPU/CPU 诊断请求。见[任务质量和 Token 续接](references/task-quality.md)。
 7. 向客户汇报 `alignment_summary` 中的任务质量、Token 首差、模块与 API 诊断结果及采集缺项。任务质量列出可比范围、分差、阈值和单端缺项。全 EvalScope 任务独立核验三文件交付，混合工具任务保留全部已执行的普通评测结果。
 8. 后续性能启动前，调用 [check_evalscope_handoff.py](scripts/check_evalscope_handoff.py) 核验同一客户任务的环境；具体请求与调用约定见[启动前核验](references/evalscope-installation.md#性能启动前只读核验)。仅使用 ready 返回的 benchmark_python 和 env，以 argv 列表及子进程 env 启动获准的性能入口，保存实际解释器和 EvalScope 命令路径。阻塞时不启动性能，也不安装修复；本仓不代跑性能或修改性能插件。两端实际证据齐备才报告共用成功，版本绑定不等于全部依赖锁定。
@@ -59,7 +59,7 @@ context、发现报告与回执是 Agent 工作文件，不是第三份客户输
 
 ## 精度工具与历史来源
 
-客户模式默认 EvalScope，按[共用环境安装契约](references/evalscope-installation.md)每次准备调用安装脚本，绑定实际 Python 与版本；实际环境变化要求新 run-id。统一精度方案及原生核验不变。旧 --request 的省略 version/latest 行为、显式版本和已有环境前提保持原样。显式 AISBench 保留原精度流程，与 evalscope_install 同时提供时报告不适用。
+客户模式默认 EvalScope，按[共用环境安装契约](references/evalscope-installation.md)首次准备调用安装脚本，普通续接核验已有环境，绑定实际 Python 与版本；实际环境变化要求新 run-id。统一精度方案及原生核验不变。旧 --request 的省略 version/latest 行为、显式版本和已有环境前提保持原样。显式 AISBench 保留原精度流程，与 evalscope_install 同时提供时报告不适用。
 
 EvalScope 的 `limit` 由用户选择：填写正整数 N 时，每个所选 subset 最多测前 N 题；未填写或为 null 时，评测所选 split/subset 全量，无需追问数量或填入示例中的小样本数。该值写入被引用的 EvalScope 配置，不新增顶层请求字段。数据准备按单个原文件/子集分别交接，使用相同上限；未限量时 selection 不填 limit，offset=0，不使用随机 seed。根据准备结果生成实际 sample_ids，不能按上限虚构不存在的题目。输入、实际执行和最终 accuracy_plan 的 limit 保持同一含义；导出固定字段用 `limit: null` 表示全量，不把历史分科题数配置自动改写成 null。
 

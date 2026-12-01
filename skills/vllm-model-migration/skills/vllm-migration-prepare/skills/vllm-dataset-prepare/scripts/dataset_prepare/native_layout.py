@@ -3,6 +3,7 @@ import json
 import csv
 from pathlib import Path
 import shutil
+import tempfile
 
 from .assets import file_hash, inspect_dataset
 
@@ -52,21 +53,51 @@ def prepare_asset(request, path, attempt):
     original = inspect_dataset(request, path)
     if request.get('layout', 'raw') == 'raw':
         return original
-    root = Path(original['path']); destination = attempt / 'evalscope-data'
-    destination.mkdir()
+    from task_assets.store import location
+    root = Path(original['path'])
+    shared = location('evalscope-layout-v1', [str(root), original['identity'], request['recipe'], request['split']])
+    if shared is None:
+        destination = attempt / 'evalscope-data'
+        destination.mkdir()
+        populate(original, root, destination, request)
+    else:
+        destination = publish(original, root, shared, request)
+    derived = {key: value for key, value in request.items() if key != 'expected_identity'}
+    derived['supporting_files'] = ['README.md']
+    asset = inspect_dataset(derived, destination)
+    if inspect_dataset(request, path) != original:
+        raise ValueError('生成评测目录期间原始数据发生变化')
+    expected = {row['path']: row['sha256'] for row in original['files'] if row['split'] is not None}
+    actual = {row['path']: row['sha256'] for row in asset['files'] if row['split'] is not None}
+    if actual != expected or asset['selection'] != original['selection']:
+        raise ValueError('生成评测目录改变了原始样本选择')
+    asset.update(layout='evalscope', provenance={'format': 'evalscope-layout-v1', 'source_root': str(root),
+                 'source_identity': original['identity'], 'source_files': original['files']})
+    return asset
+
+
+def populate(original, root, destination, request):
     for row in original['files']:
         if row['split'] is not None:
             copy_verified(root, destination, row)
     metadata = (ceval_metadata(original['files'], root, request['split'])
                 if request['recipe'] == 'ceval' else gsm8k_metadata())
     (destination / 'README.md').write_text(metadata, encoding='utf-8')
-    derived = {key: value for key, value in request.items() if key != 'expected_identity'}
-    derived['supporting_files'] = ['README.md']
-    asset = inspect_dataset(derived, destination)
-    if inspect_dataset(request, path) != original:
-        raise ValueError('生成评测目录期间原始数据发生变化')
-    if asset['selection'] != original['selection']:
-        raise ValueError('生成评测目录改变了原始样本选择')
-    asset.update(layout='evalscope', provenance={'format': 'evalscope-layout-v1', 'source_root': str(root),
-                 'source_identity': original['identity'], 'source_files': original['files']})
-    return asset
+    return metadata
+
+
+def publish(original, root, destination, request):
+    from task_assets.store import exclusive
+    with exclusive(destination):
+        if destination.exists():
+            expected = (ceval_metadata(original['files'], root, request['split'])
+                        if request['recipe'] == 'ceval' else gsm8k_metadata())
+            if (destination / 'README.md').read_text(encoding='utf-8') != expected:
+                raise ValueError('评测目录元数据与原始配方不符')
+            return destination
+        with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+            stage = Path(tmp) / 'data'
+            stage.mkdir()
+            populate(original, root, stage, request)
+            stage.rename(destination)
+    return destination

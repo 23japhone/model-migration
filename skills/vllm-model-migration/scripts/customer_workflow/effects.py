@@ -97,16 +97,14 @@ def precheck_plan(session, asset, observations, work_root):
             'source': original, **deployment.source_projection(observations['deployment']['sources'])})
         request = session.artifact('precheck', deployment.precheck(asset, observations))
         session.step('precheck_plan', 'running', request=request, source_projection=projection)
-        argv = [sys.executable, '-B', str(skill_root('vllm-model-precheck') / 'scripts' / 'precheck.py'),
-                '--request', request['path'], '--work-root', str(work_root),
-                '--run-id', session.value['run_id'], '--plan']
-        code, output = call(argv, 60, folder, 'precheck-plan')
-        if code:
-            diagnostic = (folder / 'precheck-plan.stderr.txt').read_text(encoding='utf-8')
-            raise ValueError('预检请求计划校验失败：' + diagnostic.strip()[:4096])
-        result = sources.parse(output)
-        if result.get('status') != 'not_run' or not isinstance(result.get('request'), dict):
-            raise ValueError('预检计划未返回有效 not_run 请求')
+        from task_assets import precheck as plans
+        original_request = sources.bound(request)
+        normalized = plans.previous(original_request)
+        if normalized is None:
+            result = run_precheck_plan(request, session.value['run_id'], folder, work_root)
+            plans.remember(original_request, result['request'])
+        else:
+            result = {'status': 'not_run', 'request': normalized, 'reused_plan': True}
         receipt = session.artifact('precheck-plan-result', result)
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, KeyboardInterrupt) as error:
         session.step('precheck_plan', 'failed' if isinstance(error, KeyboardInterrupt) else 'blocked',
@@ -114,3 +112,17 @@ def precheck_plan(session, asset, observations, work_root):
         raise
     session.step('precheck_plan', 'not_run', request=request, source_projection=projection, receipt=receipt, diagnostic=None)
     return request
+
+
+def run_precheck_plan(request, run_id, folder, work_root):
+    argv = [sys.executable, '-B', str(skill_root('vllm-model-precheck') / 'scripts' / 'precheck.py'),
+            '--request', request['path'], '--work-root', str(work_root),
+            '--run-id', run_id, '--plan']
+    code, output = call(argv, 60, folder, 'precheck-plan')
+    if code:
+        diagnostic = (folder / 'precheck-plan.stderr.txt').read_text(encoding='utf-8')
+        raise ValueError('预检请求计划校验失败：' + diagnostic.strip()[:4096])
+    result = sources.parse(output)
+    if result.get('status') != 'not_run' or not isinstance(result.get('request'), dict):
+        raise ValueError('预检计划未返回有效 not_run 请求')
+    return result

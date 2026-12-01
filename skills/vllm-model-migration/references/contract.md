@@ -8,7 +8,7 @@
 
 ## 当前实现边界
 
-总入口提供客户 task 模式、静态计划、完整链路、仅准备、仅部署、已有服务精度与历史分析，以及适配后继续、finalize 续接、服务策略和末端导出。[客户模式](customer-task.md)新增 --task、--context、--resume，与旧 --request 互斥；其数字 -1 语义不改变旧请求。EvalScope 支持完整三文件；显式 AISBench 保留精度执行但本轮不交付三个 JSON。随包资源和独立脚本检查不代替真实模型验收。
+总入口提供客户 task 模式、静态计划、完整链路、仅准备、仅部署、已有服务精度与历史分析，以及适配后继续、finalize 续接、服务策略和末端导出。[客户模式](customer-task.md)新增 --task、--context、--resume，与旧 --request 互斥，客户字段的整数 -1 语义仅适用于 --task。可通过 `--check-context` 只读校验客户任务和观察，字段清单及退出码见[部署检查与重试](deployment-checks.md)。EvalScope 支持完整三文件；显式 AISBench 保留精度执行但本轮不交付三个 JSON。随包资源和独立脚本检查不代替真实模型验收。
 
 公开 CLI：`--request --work-root --run-id --action run|analyze --plan`，action 默认 run。Python 3.10+ 标准库。整个执行发生在调用该 CLI 的主机；不接受远程路径冒充本机路径。
 
@@ -75,7 +75,7 @@ precision.request 节点可另含 `bindings`：以精度阶段 evaluations 中�
 
 ### 评测工具透传与历史兼容
 
-在本契约的旧 `--request` 模式中，evaluator 属于精度任务请求，总入口和阶段都不补写 backend/version，不导入评测 SDK 或兄弟 Skill 私有实现。新精度请求默认 EvalScope；显式 evalscope/aisbench、旧 Python 配置识别和省略 version/latest 的官方最新稳定版核验均由精度任务负责。旧明确版本保留为请求中的期望值，不解释为允许自动降级。环境缺失、索引不可达、版本或配置不兼容时，由原任务阻塞相应项，其他具备前提的精度项继续；不自动安装、升级、切换工具或重试。客户 `--task` 则按[安装契约](evalscope-installation.md)每次准备安装共用环境并绑定实际 Python 与版本，生成带实际明确 backend/version 的精度请求；不能将两种入口的准备策略混用。
+在本契约的旧 `--request` 模式中，evaluator 属于精度任务请求，总入口和阶段都不补写 backend/version，不导入评测 SDK 或兄弟 Skill 私有实现。新精度请求默认 EvalScope；显式 evalscope/aisbench、旧 Python 配置识别和省略 version/latest 的官方最新稳定版核验均由精度任务负责。旧明确版本保留为请求中的期望值，不解释为允许自动降级。环境缺失、索引不可达、版本或配置不兼容时，由原任务阻塞相应项，其他具备前提的精度项继续；不自动安装、升级、切换工具或重试。客户 `--task` 在首次正式准备或显式升级时调用安装脚本，普通续接核验成功回执中的绑定环境。精度请求使用实际 backend、Python 和版本。详见[安装契约](evalscope-installation.md)。
 
 analyze 的 source 支持原精度报告、evalscope-native-v1、aisbench-native-v1；没有 backend 的旧 AISBench 报告保留原 conditions，不因新默认值改成 EvalScope。历史分析不导入 SDK、不读取当前最新版本、不发送推理或重新评分；缺少原始身份/执行证据仍按原任务契约阻塞或待复核。明确续接和 finalize 复用只绑定允许的 deployment/dataset，不改变 evaluator、目标或原始配置。
 
@@ -125,7 +125,7 @@ run/analyze 不带 --plan：缺顶层必需输入退出 3，返回静态缺口�
 
 复用准备结果时，用其固定输入通过原准备入口复核现有资产；复用迁移结果时校验原始准备、迁移输入、任务、部署交接及 finalize 的原始待复核来源、批准 review 和本次 revalidated review；独立精度任务仍核对当前服务和权重。历史分析只能报告来源时的观察。服务状态记录观察时间和来源，不能将旧 retained 写成当前仍在运行。
 
-适配缺口及 semantic_review_required 保留原阶段 next_action。migration.request 可显式提交 adapt-agent check 的完成交接，仍由迁移阶段核验适配范围。语义复核后提交 execute finalize 的 migration.result；精度消费 review_revalidated，不重新部署。旧 owned 结果的复用不会将服务所有权转移给本次总入口。总入口不写适配代码、不替代人工语义结论，不自动恢复或重试。
+适配缺口及 semantic_review_required 保留原阶段 next_action。migration.request 可显式提交 adapt-agent check 的完成交接，仍由迁移阶段核验适配范围。语义复核后提交 execute finalize 的 migration.result；精度消费 review_bound 或历史 review_revalidated，不重新部署。旧 owned 结果的复用不会将服务所有权转移给本次总入口。总入口不写适配代码、不替代人工语义结论，不自动恢复或重试。
 
 局部失败只阻塞真实消费者；独立成功产物保留。显式取消、共享证据无法保存或继续不安全时停止后续效果。取消先通知自有阶段 CLI 收敛，清理未确认时不能报告资源已释放。
 

@@ -18,16 +18,14 @@
 | npu | devices 为唯一的宿主物理卡编号数组；可选 allocation={path,sha256} 绑定 completed allocate 回执。仅校验后的共享回执允许同卡其他任务；无回执保持独占。本载体越界用卡始终阻塞。最终载体实测物理→逻辑→进程索引，核对集合与顺序，详见下节 |
 | required_features | 必需 text/chat/stream/image，用 required=true 的用例覆盖；image 至少两个内容不同的内嵌图片用例 |
 | cases | id、kind、route、payload、semantic、required；可选 min_prompt_tokens、expected_prompt_tokens。text 对应 /v1/completions；其他为 /v1/chat/completions。payload.model 必须匹配 name，n=1；stream 为布尔值。图片用 data:image/png/jpeg/webp;base64 URI 固定内容 |
-| semantic | mode=exact，expected 为预先确定的完整答案数组；或 mode=review，在读取完整内容及原始问题/图片后独立复核。exact 不等于正式数据集评分 |
+| semantic | `exact` 和 `exact_or_review` 要求 `expected` 是非空字符串数组，每项须有非空白内容。协议通过后去掉回答首尾空白，全文匹配任一预设答案即为 `pass`。未命中时，`exact` 返回 `fail`，`exact_or_review` 返回 `review_required`。`review` 始终要求 Agent 阅读原问题和完整回答后复核。 |
 | build | 仅 owned Docker：context、files（整个context全部文件SHA256）、dockerfile（清单内相对路径）；可选 builder=default/legacy，仅显式legacy才对该命令设置DOCKER_BUILDKIT=0，不修改全局环境或失败后自动切换。校验后一次构建，使用实际 --iidfile 结果覆盖无build时的image_id输入，不依赖可变tag。SDK/适配源码及原Dockerfile的构建选择由授权运行输入明确提供 |
-| handoffs | 可选 prepare/model/image/precheck/adaptation/registration→{path,sha256}，核对对应 task_id 及完整 1.0 completed 共同外层；precheck 另绑定原始 config、版本及允许路线，并保留来源；registration_required/adaptation_required 的静态 support=review_required 仅在对应 completed/pass 注册/适配交接齐备时允许，其他失败或待复核结论仍阻塞；不能代替当前资产/载体/注册/NPU/请求核验。原始支持度/适配允许范围仍须按Skill步骤核对 |
+| handoffs | 可选 prepare/model/image/precheck/adaptation/registration→{path,sha256}，核对对应 task_id 及完整 1.0 completed 共同外层；precheck 另核对原始 config、目标版本声明、资料结论及允许路线，并保留来源；registration_required/adaptation_required 的静态 support=review_required 仅在对应 completed/pass 注册/适配交接齐备时允许，其他失败或待复核结论仍阻塞；不能代替当前资产/载体/注册/NPU/请求核验。原始支持度/适配允许范围仍须按Skill步骤核对 |
 | api_key_env | 可选目标执行环境已有 API key 环境变量名，认证值只在请求时读取；不得将 token/password/API key 写入 env、argv 或报告 |
 
 --plan 只检查请求形状和输出边界；不验证资产是否存在或支持情况，不写目录、不安装、不构建、不启动。运行目录为 work-root/run-id/verify-agent/独立attempt；不得位于技能、资产或构建context内，不覆盖旧尝试。
 
-预检目标 vLLM 与 `runtime.versions.vllm` 的比较沿用迁移阶段规则：目标不含 `+` 时，仅对比运行版本中 `+` 之前的完整公开版本；目标包含 `+` 时，要求完整字符串一致。例如 `0.20.2` 接受 `0.20.2+empty`，`0.20.2+empty` 仅接受同一完整版本，不接受 `0.20.2` 或 `0.20.2+other`。`rc`、`dev`、`post` 等部分不被去除，空值或缺失版本拒绝。
-
-这只用于目标匹配，不改写输入、冻结版本或镜像观察。`runtime.versions` 保留安装包完整版本，最终载体探针仍逐项精确核对完整版本及源码/模型文件内容；镜像和容器仍绑定完整 ID。准备配方与目标声明继续精确一致，不能借版本匹配规则绕过冻结或替换运行构建。
+`target.vllm` 是预检目标声明。`runtime.versions.vllm` 取自实际部署载体的安装包，保留完整版本（如 `0.30.0+empty`）。两项均须为非空字符串，两者不同可继续部署。最终载体探针逐项核对 `runtime.versions` 中的完整版本以及源码和模型文件摘要，部署交接将核实后的运行环境传给精度和导出阶段。
 
 所有操作均保护完整总 Skill 根，包括嵌套 Skill 及共同契约，不依赖插件标记。verify的计划根据显式请求核对模型/注册资源/构建根；review、stop及inspect-devices的计划不读取来源交接，实际操作读取并绑定来源后核对已声明的保护根。路径无效不得执行停止效果。
 
@@ -84,6 +82,12 @@ JSON与SSE共用usage校验：可省略或为null，提供时必须为对象；�
 owned 服务失败或取消只处理已核对的自有资源；成功默认 keep，临时 stop 策略明确记录。borrowed 始终保留。创建过程取消会按创建意图的唯一 owner nonce、image、完整CID及名称进行一致核验；不以名称单独证明归属。停止不删除镜像、容器或运行证据。SIGTERM/SIGINT视为取消；目标短任务使用Linux subreaper收养派生进程，按PID/starttime取消自有任务树，再结束Docker客户端；独立SDK子进程创建新session也不能绕过任务回收。
 
 最终清理或独立stop期间取消，记录原始取消诊断，在暂缓后续SIGINT/SIGTERM的区间只恢复一次精确身份清理；沿用已有停止/命令时限，不无限重试。恢复失败明确记录cleanup_error，不能假称释放；borrowed只重核交接。被取消操作始终failed且success=false，即使清理已确认，lifecycle也仅描述资源结果。终态写入期间收到取消也归档failed，并恢复原信号处理器。服务最终状态、取消、恢复错误及暂缓信号分别保留。
+
+### Docker 服务就绪前的退出
+
+新建的自有 Docker 服务在本次容器中记录启动监控进程的 PID、Linux 启动时间和本次身份。就绪循环在请求 `/v1/models` 前核对容器与启动状态。首次监控记录最多等待 10 秒，并受 `service.timeout_seconds` 剩余时间约束。记录建立后，服务可在请求的就绪预算内加载权重和初始化引擎。等待期间，命令提前退出（包括退出码 0）、被信号终止或无法执行都会结束本次启动。监控进程消失且无最终状态时，回执明确标记退出码未知。
+
+启动失败时，`verification-manifest.json` 的 `diagnostic` 和返回结果的 `detailed_report.ledger` 中的 `service` 步骤保留失败原因。`diagnostic.service_startup` 包含状态，以及适用的 `exit_code` 或 `signal`。取证成功时，`log_path` 指向本次尝试的 `failure-service.log`，`log_tail` 提供经过脱敏的末尾最多 12 行、2048 个字符。取日志失败时，原始退出诊断和 `detailed_report.log_capture_error` 分别保留。记录完成后按现有归属规则清理自有容器。进程持续存活且服务在整个预算内未就绪时，返回原有的就绪超时。
 
 ## review 和 stop 输入
 

@@ -5,7 +5,7 @@
 ## 授权与环境
 
 - 下载、Docker 操作、目标框架源码注册、模型实现适配、服务启停和评测须匹配本次授权的主机、载体、路径、设备和操作。客户完整流程可按公开契约准备共用 EvalScope，以及任务专属 AISBench/资产 SDK 环境；不自动安装驱动、CANN、Docker 或切换工具。旧内部请求的环境前提保持原样。
-- 客户 EvalScope 每次准备调用原版安装脚本，可显式传 version/upgrade；默认共享 /data/evalscope-venv，不自动选择其他环境。验证 venv 与技能、输入、资产、证据不重叠；失败保留日志和部分安装，不重试或清理。安装与评测按串行约定运行，本次不提供锁。实际 Python 或 EvalScope 版本变化要求新 run-id，旧精度结果不能复用；详见[安装契约](../skills/vllm-model-migration/references/evalscope-installation.md)。
+- 客户 EvalScope 首次准备或显式升级时调用原版安装脚本，可显式传 version/upgrade；默认共享 /data/evalscope-venv，不自动选择其他环境。验证 venv 与技能、输入、资产、证据不重叠；失败保留日志和部分安装，不重试或清理。安装与评测按串行约定运行，本次不提供锁。实际 Python 或 EvalScope 版本变化要求新 run-id，旧精度结果不能复用；详见[安装契约](../skills/vllm-model-migration/references/evalscope-installation.md)。
 - 本地控制入口与目标 Linux/NPU 环境分开验证。macOS 静态检查不证明 Linux `/proc`、Docker、CANN、NPU 或原生评测可用。
 - 操作前重新核对实际版本、镜像、资产、设备占用、端口和资源归属。历史模型名、TP、设备编号或服务器状态不作默认值。
 - 参考代码和外部配置先确认来源、版本、许可及允许的执行范围；不能为读取文档执行配置脚本、远程代码或加载权重。

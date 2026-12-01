@@ -108,7 +108,9 @@ def preparation_complete(value, required):
     if value['inputs'].get('purpose') == 'deployment':
         if any(tasks.get(k, {}).get('status') != 'completed' for k in ('model','image')):
             raise ValueError('部署准备缺少模型或镜像')
-        if value['conclusions'].get('version_materials') != 'pass':
+        from migration_contracts.local_image import prepared
+        materials = value['conclusions'].get('version_materials')
+        if materials != 'pass' and not (materials == 'not_evaluated' and prepared(value)):
             raise ValueError('部署版本资料未通过')
 
 
@@ -288,10 +290,15 @@ def preparation_task_matches(item, spec, row, planned):
 
 def migration_route(value, precheck):
     route = value.get('route')
-    if route not in ('supported_candidate', 'registration_required', 'adaptation_required') or precheck is None:
+    if route not in ('supported_candidate', 'registration_required', 'adaptation_required', 'runtime_trial') or precheck is None:
         raise ValueError('迁移 completed 缺少本切片可完成的预检路线')
     if not isinstance(precheck.get('details'), dict) or precheck['details'].get('route') != route:
         raise ValueError('阶段路线与原始预检不一致')
+    if route == 'runtime_trial':
+        from migration_contracts.local_image import matches
+        verify = bound(value['tasks']['verify']['receipt'])
+        if not matches(precheck, verify['inputs']):
+            raise ValueError('迁移实测路线与最终 verify 的镜像不一致')
     if route in ('registration_required', 'adaptation_required'):
         row = value['tasks'].get('register', {})
         if row.get('status') != 'completed' or row.get('conclusions', {}).get('registration') != 'pass':
