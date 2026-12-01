@@ -134,7 +134,6 @@ class ContainerRegistrationContinuationTests(unittest.TestCase):
                   'service': {'ownership': 'owned', 'endpoint': self.endpoint, 'command': [
                       'vllm', 'serve', str(self.model_root), '--served-model-name', 'synthetic',
                       '--host', '127.0.0.1', '--port', '18000']}, 'cases': [planned], 'handoffs': handoffs}
-        self.verify_source = self.write('inputs/verify.json', {k: v for k, v in inputs.items() if k != 'handoffs'})
         response = self.write('verify/response.json', {'synthetic': 'response'})
         raw = self.write('verify/http.json', {'synthetic': 'HTTP bytes'})
         cases = [{**planned, 'response': {'path': str(response), 'sha256': sources.ref(response)['sha256'],
@@ -144,8 +143,7 @@ class ContainerRegistrationContinuationTests(unittest.TestCase):
         self.handoff.update(endpoint=self.endpoint, final_service={'state': 'retained'})
         self.handoff['resource'] = {'kind': 'docker', 'ownership': 'owned', 'nonce': 'synthetic-owner',
             'identity': {k: self.container[k] for k in ('container_id', 'image_id', 'started_at')}}
-        from devices.fixtures import attach
-        self.effective_runtime = attach(self.base / 'synthetic-devices', inputs, self.handoff)
+        self.bind_deployment(inputs)
         handoff_path = self.write('verify/deployment.json', self.handoff)
         value = self.task('verify-agent', inputs, {key: 'pass' for key in execution_receipts.VERIFY_KEYS},
                           operation='verify', success=True, detailed_report={
@@ -153,6 +151,11 @@ class ContainerRegistrationContinuationTests(unittest.TestCase):
         value['evidence'] = {'cases': str(case_path), 'handoff': str(handoff_path)}
         self.verify_path = self.write('verify/verify-manifest.json', value)
         return value, sources.ref(handoff_path)
+
+    def bind_deployment(self, inputs):
+        from devices.fixtures import attach
+        self.verify_source = self.write('inputs/verify.json', {k: v for k, v in inputs.items() if k != 'handoffs'})
+        self.effective_runtime = attach(self.base / 'synthetic-devices', inputs, self.handoff)
 
     def make_migration(self):
         preparation = self.make_preparation()

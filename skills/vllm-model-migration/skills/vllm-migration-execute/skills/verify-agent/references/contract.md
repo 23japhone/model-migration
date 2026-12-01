@@ -39,6 +39,8 @@
 
 每次声明采集的 verify 尝试在其证据目录生成 `worker-capture-preparation.json`。其中有 `run_id`、`attempt_id`、适配器、目标解释器；随进度记录实际版本、`config={path,runtime_path,sha256}`、`dump={path,runtime_path}`、探针观察及读写结果。宿主消费者用 `path`，worker 用 `runtime_path`。结果见 `verification-manifest.json` 的 `detailed_report.worker_capture={status,reason,receipt:{path,sha256}}`，不参与普通功能成功判定。已完成最后一次 worker 身份复核的部署交接也包含该字段，和 `final_service` 一起写入后再计算交接摘要。
 
+准备成功时，回执的 `adapter_files["bootstrap.py"]` 记录本次启动脚本的 SHA256。`config.runtime_path` 的同级 `adapters/` 是服务进程使用的脚本目录。客户交付可凭归档的回执解释监听进程快照中的包装 argv，见[三文件交付的进程快照核对](../../../../../references/tuning-handoff.md#cann-的两种证据来源)。
+
 | status | 可依据的证据 |
 |---|---|
 | `prepared` | 目标解释器解析了初始关闭的配置，宿主确认载体可写入指定目录。复用在线服务前同时核对最终部署成功及 `final_service.state=retained`。worker 挂接与正式采集另行验收。 |

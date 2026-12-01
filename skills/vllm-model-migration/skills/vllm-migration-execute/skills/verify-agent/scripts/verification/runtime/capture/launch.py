@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 
 from ...evidence import sha256
+from migration_contracts.capture_argv import prepared_command
 
 
 def stage(receipt):
@@ -21,18 +22,7 @@ def stage(receipt):
 
 
 def command(request):
-    original = request['service']['command']
     receipt = request.get('_capture_preparation', {})
     if receipt.get('status') != 'prepared':
-        return original
-    root = Path(receipt['config']['runtime_path']).parent
-    if receipt.get('graph', {}).get('native'):
-        original = [*original, '--additional-config.dump_config_path', receipt['config']['runtime_path']]
-    shim = [request['runtime']['python'], str(root / 'adapters' / 'bootstrap.py')]
-    if Path(original[0]).name == 'vllm' and original[1:2] == ['serve']:
-        return [*shim, 'cli', *original[1:]]
-    for index in range(1, len(original) - 1):
-        if original[index:index + 2] == ['-m', 'vllm.entrypoints.openai.api_server'] and all(
-                flag in ('-B', '-u') for flag in original[1:index]):
-            return [shim[0], *original[1:index], shim[1], 'module', *original[index + 2:]]
-    return original
+        return request['service']['command']
+    return prepared_command(request, receipt)

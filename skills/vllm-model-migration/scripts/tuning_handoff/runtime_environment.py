@@ -1,9 +1,11 @@
 """只读绑定 API 进程环境快照，作为 CANN 路径的补充来源。"""
 import hashlib
 import json
+import re
 
 from coordination.request import fields, reference
 from coordination.runtime import sources
+from migration_contracts.capture_argv import prepared_command
 from .contracts import absolute, integer, require
 
 CANN_KEYS = ('ASCEND_HOME_PATH', 'ASCEND_TOOLKIT_HOME')
@@ -29,6 +31,21 @@ def process_identity(value):
             and value['start_ticks'].isdigit(), '进程身份缺少启动标识')
 
 
+def validate_argv(argv, original, handoff):
+    if argv == original['service']['command']:
+        return
+    capture = handoff.get('worker_capture')
+    require(isinstance(capture, dict) and capture.get('status') == 'prepared',
+            'API 进程环境快照 argv 与原部署不一致')
+    preparation = sources.bound(capture.get('receipt'))
+    require(preparation.get('status') == 'prepared', '采集准备回执尚未就绪')
+    files = preparation.get('adapter_files')
+    digest = files.get('bootstrap.py') if isinstance(files, dict) else None
+    require(isinstance(digest, str) and re.fullmatch(r'[a-f0-9]{64}', digest),
+            '采集准备回执缺少 bootstrap.py 的有效 SHA256')
+    require(argv == prepared_command(original, preparation), 'API 进程环境快照 argv 与本次采集包装命令不一致')
+
+
 def environment(source, original, handoff):
     binding = sources.bound(source)
     fields(binding, ('schema_version', 'deployment', 'processes'), ('path_checks',))
@@ -45,7 +62,7 @@ def environment(source, original, handoff):
     require(len(selected) == 1, '进程环境快照没有唯一匹配的 API 监听进程')
     record = selected[0]
     process_identity(record['identity'])
-    require(record.get('argv') == original['service']['command'], 'API 进程环境快照 argv 与原部署不一致')
+    validate_argv(record.get('argv'), original, handoff)
     env = record.get('environment')
     require(isinstance(env, dict), 'API 进程缺少环境快照')
     return env
