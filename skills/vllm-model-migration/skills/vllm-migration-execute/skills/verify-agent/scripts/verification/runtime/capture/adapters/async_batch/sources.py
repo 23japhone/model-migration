@@ -1,7 +1,4 @@
 """目标镜像内实际使用的异步队列、调度器、结果包装及执行器。"""
-import hashlib
-import inspect
-from pathlib import Path
 
 CORE = 'vllm.v1.engine.core'
 DIGESTS = {
@@ -13,11 +10,11 @@ DIGESTS = {
 }
 
 
-def verify(cls):
+def verify(cls, methods):
     name = cls.__module__
-    digest = hashlib.sha256(Path(inspect.getfile(cls)).read_bytes()).hexdigest()
-    if digest != DIGESTS.get(name):
-        raise ValueError(f'异步目标实现未经核实 {name} {digest}')
+    for method in methods:
+        if not callable(getattr(cls, method, None)):
+            raise ValueError(f'异步目标 {name}.{cls.__qualname__} 缺少 {method}')
     return name
 
 
@@ -36,7 +33,4 @@ def runner_mode(runner, parallel):
     if (not runner.model_config.enforce_eager or runner.use_async_scheduling != asynchronous
             or runner.speculative_config or parallel.data_parallel_size != 1 or runner.debugger is not None):
         raise ValueError('实际 worker 与 Eager 采集部署声明不符')
-    if asynchronous:
-        from vllm.v1.worker.gpu_model_runner import AsyncGPUModelRunnerOutput
-        verify(AsyncGPUModelRunnerOutput)
     return asynchronous

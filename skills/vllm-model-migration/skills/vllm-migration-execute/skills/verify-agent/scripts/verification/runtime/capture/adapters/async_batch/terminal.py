@@ -13,7 +13,7 @@ def observe(core):
         return
 
     @wraps(original)
-    def notify():
+    def notify(*args, **kwargs):
         try:
             group = members.active()
             if group:
@@ -25,6 +25,6 @@ def observe(core):
                     })
         except (OSError, ValueError, KeyError):
             pass  # 诊断文件不可用时，引擎仍须通知其真实前端。
-        return original()
+        return original(*args, **kwargs)
 
     core._send_engine_dead = notify

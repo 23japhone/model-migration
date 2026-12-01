@@ -106,10 +106,13 @@ def begin(request, target, run_id):
         if owner['pid'] not in (os.getpid(), os.getppid()): raise ValueError('控制进程不是调用方')
         folder = probe_directory(target, declared)
         ready = live(handoff, prep, folder)
-        if ready.get('coverage_capability') not in ('modules_and_registered_apis', 'graph_replay'):
+        if ready.get('coverage_capability') not in ('modules_and_registered_apis', 'graph_replay', 'request_identity'):
             raise ValueError('旧 worker 缺少完整调用清单能力，请使用新适配器部署')
         authority = {'schema_version': '1.0', 'source': request['source'], 'root': str(root), 'owner': owner,
                      'nonce': uuid.uuid4().hex, 'run_id': run_id, 'derived_config': configure(root, prep)}
+        if 'observed_hooks' in ready:
+            authority['observed_hooks'] = ready['observed_hooks']
+            authority['capture_protocol'] = ready['capture_protocol']
         path = folder / 'capture-session.json'; write_json(path, authority); reference = file_ref(path, folder)
         write_json(root / 'lease.json', {'session': reference, 'nonce': authority['nonce'], 'state': 'idle', 'sealed': []})
         return 0, {'status': 'completed', 'session': reference}
@@ -120,6 +123,8 @@ def verify_arm(request, root, ready, preparation):
         return tensor_alignment.verify_worker(ready)
     if 'profile' in request:
         return token_prediction.verify_worker(ready)
+    from .adapters.eager_calls import require_module_hooks
+    require_module_hooks(ready)
     if request.get('cache_capture', {}).get('prefix_reuse') and not ready.get('decode_cache', {}).get('prefix_reuse'):
         raise ValueError('实际 worker 缺少单卡 Eager 本地前缀缓存能力')
     if ready.get('mode') == 'aclgraph':
@@ -195,6 +200,10 @@ def operate(request, target):
             return {'status': 'completed', 'sealed': lease['sealed'], 'previous_state': lease['state']}
         attempt = probe_directory(target, declared)
         ready = operation_worker(request['operation'], root, lease, handoff, prep, attempt)
+        if ready is not None and 'observed_hooks' in authority and ready.get('observed_hooks') != authority['observed_hooks']:
+            if ready.get('service_errors'):
+                raise ValueError('; '.join(ready['service_errors']))
+            raise ValueError('会话期间实际加载的采集挂点发生变化')
         if request.get('profile') in ('batch_identity', 'batch_joint'):
             return batches.arm(request, root, lease, ready, prep)
         if request['operation'] == 'seal' and 'group_id' in lease:

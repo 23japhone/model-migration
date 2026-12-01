@@ -13,8 +13,8 @@ DIGEST = 'f891fe70cc9f5076ead734881dc984340dac2b483a5667f08af3fc9bc9a1aa77'
 recorder = None
 
 
-def install(module):
-    wrapper = module.ACLGraphWrapper
+def install(module, wrapper=None):
+    wrapper = wrapper or module.ACLGraphWrapper
     call = wrapper.__call__
     graph_cls = module.torch.npu.NPUGraph
     replay = graph_cls.replay

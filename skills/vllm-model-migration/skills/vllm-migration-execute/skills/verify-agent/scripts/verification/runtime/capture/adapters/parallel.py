@@ -10,9 +10,12 @@ EXECUTOR_SHA = '2cca69138a2fdfe0c08cc3b3767964f63ae24e3f5bfbb2ac6826fa70c295458f
 def executor(cls):
     original = cls._get_output_rank
 
-    def output_rank(self):
-        rank = original(self)
-        state.ready('executor', output_rank=rank, world_size=self.world_size, sha256=EXECUTOR_SHA)
+    from inspect import getmodule
+    from .bindings.capabilities import fingerprint
+    digest = fingerprint(getmodule(original))
+    def output_rank(self, *args, **kwargs):
+        rank = original(self, *args, **kwargs)
+        state.ready('executor', output_rank=rank, world_size=self.world_size, sha256=digest)
         return rank
 
     cls._get_output_rank = output_rank

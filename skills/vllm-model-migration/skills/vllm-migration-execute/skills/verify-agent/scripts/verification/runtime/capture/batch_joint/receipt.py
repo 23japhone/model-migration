@@ -20,7 +20,10 @@ def verify_logits(folder, frame, member, ready):
         or path.stat().st_size != item['size'] * WIDTH[item['dtype']]
     ):
         raise ValueError('成员 logits 文件或词表长度不符')
-    return {**item, **file_ref(path, folder), 'batch_row': member['batch_row']}
+    ref = file_ref(path, folder)
+    if ready.get('capture_protocol') == 2 and ref['sha256'] != item.get('sha256'):
+        raise ValueError('成员 logits 与生产时的摘要不同')
+    return {**item, **ref, 'batch_row': member['batch_row']}
 
 
 def continuity(layer, history, position):

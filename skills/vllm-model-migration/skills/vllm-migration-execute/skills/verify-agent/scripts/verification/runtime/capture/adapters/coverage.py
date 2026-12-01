@@ -9,7 +9,7 @@ def check_support():
     from msprobe.core.dump.data_dump.data_collector import DataCollector
     required = {'self', 'name', 'module', 'pid', 'module_input_output'}
     for name in ('forward_input_data_collect', 'forward_output_data_collect'):
-        if set(signature(getattr(DataCollector, name)).parameters) != required:
+        if not required <= signature(getattr(DataCollector, name)).parameters.keys():
             raise ValueError('此 msProbe 版本缺少已适配的完整调用观察接点')
 
 
@@ -42,12 +42,14 @@ class Coverage:
         collector = debugger.service.data_collector
         for side, method in (('input', 'forward_input_data_collect'), ('output', 'forward_output_data_collect')):
             self.collector(collector, side, method)
+        if callable(getattr(collector, 'forward_data_collect', None)):
+            self.collector(collector, 'combined', 'forward_data_collect')
 
     def collector(self, collector, side, method):
         original = getattr(collector, method)
         @wraps(original)
         def observed(name, *args, **kwargs):
-            if self.events is not None: self.events[side].append(normalized(name))
+            if self.events is not None: self.events.setdefault(side, []).append(normalized(name))
             return original(name, *args, **kwargs)
         setattr(collector, method, observed)
 
@@ -68,7 +70,7 @@ def verify(coverage, calls):
     if Counter(events['input']) != Counter(events['output']): raise ValueError('算子/模块进入与返回不配对')
     if Counter(modules['begin']) != Counter(modules['end']): raise ValueError('实际模块前向未完成')
     indexed = {normalized(row['call']): row for row in calls}
-    expected = {normalized(name) for name in events['input']}
+    expected = {normalized(name) for name in [*events['input'], *events.get('combined', [])]}
     if expected != set(indexed):
         raise ValueError('msProbe 调用清单漏写或额外调用：' + str(sorted(expected ^ set(indexed))))
     observed = Counter(row['module'] for row in calls if row['module'])

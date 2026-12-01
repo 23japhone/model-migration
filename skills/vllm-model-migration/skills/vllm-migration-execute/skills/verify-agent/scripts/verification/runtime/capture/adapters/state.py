@@ -15,15 +15,25 @@ def read(path):
 
 
 def write(path, value):
+    _write(path, value, os.replace)
+
+
+def publish(path, value):
+    _write(path, value, os.link)
+
+
+def _write(path, value, commit):
     temporary = path.with_suffix('.' + uuid.uuid4().hex + '.tmp')
     try:
         temporary.write_text(json.dumps(value, allow_nan=False, ensure_ascii=False))
-        os.replace(temporary, path)
+        commit(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 
 
 def active():
+    if 'VERIFY_EAGER_ROOT' not in os.environ:
+        return None
     try:
         active_record = read(root() / 'active.json')
         return None if 'group_id' in active_record else root() / active_record['directory']
@@ -44,7 +54,7 @@ def mapped():
 def ready(role, **values):
     src = Path(__file__).parent
     files = {p.relative_to(src).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in src.rglob('*.py')}
-    write(root() / (role + '.json'), {**values, 'adapter_files': files, 'pid': os.getpid(),
+    write(root() / (role + '.json'), {**values, 'adapter_files': files, 'capture_protocol': 2, 'pid': os.getpid(),
           'namespace': os.readlink('/proc/self/ns/pid'),
           'start_ticks': Path('/proc/self/stat').read_text().rsplit(')', 1)[1].split()[19]})
 

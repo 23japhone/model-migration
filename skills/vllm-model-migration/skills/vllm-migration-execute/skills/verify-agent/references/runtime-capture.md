@@ -231,9 +231,11 @@ Ascend MLA 目前支持未量化 BF16、PA 布局、128 Token 物理块、单卡
 
 begin 在第一次身份观察写日志之前创建独立尝试目录。arm、seal 和 status 的身份观察也各自使用新的目录，允许调用方使用尚不存在的 work-root/run-id；失败的观察日志保留，不创建成功租约或覆盖旧尝试。--plan 保持零写入。
 
-Chat 前端另审核了源文件 SHA256 `8c41af967ef813bf6fd2e2f16b8eedbbf6098d78c971639a58b6297d1c217c02`：`create_chat_completion(request, raw_request)` 的非流式路径从 `raw_request` 读取 trace，调用 `engine_client.generate(engine_input, sampling_params, sub_request_id, ...)` 并等待最终响应。适配器继续读取实际 generate 参数和响应 ID，不自行重建 chatcmpl ID。离线回归使用该版本真实挂点协议摘录检验位置参数、关键字参数和最终输出绑定；未登记的源码字节仍拒绝。此记录对应最初的非流式契约。双卡生成扩展见本页下节。目标实机结果仍必须由该次部署、采集回执和张量读取证据证明。
+新部署使用采集协议 2。启动时查找实际加载的请求分配、调度、worker 和前端方法，按目标方法的签名读取观察所需参数，并原样转发调用。接点移动时，也会在已加载的 vLLM 模块中按本地定义的方法集合查找。位置参数和关键字参数原样传给引擎。请求参数改名时，只有一个对象满足所需的身份字段才可绑定。实际模块、类、方法及文件 SHA256 记录在挂点回执中。begin 将本次部署的挂点记录绑定到会话，后续操作复核。更换镜像后重新探测；出现多个争用同一身份的实现，或无法取得某种能力所需的事件时，回执给出缺项或失败原因。历史部署仍用原协议核验。
 
-部分 vLLM 模型的编译装饰器在 `do_not_compile=True` 时直接调用 `forward()`，绕过 PyTorch 模块 hook。适配器核验装饰器源码摘要后，仅在采集活动期间将目标实例的这一分支接到 PyTorch 标准模块调用，确保外层模型容器也产生 msProbe 输入输出；关闭采集和其他实例保留原调用。就绪记录的 `direct_eager_modules` 列出这些模块。已有局部或全局用户 hook、未知源码或执行模式变化会阻塞该适配，不删减缺失模块来宣称覆盖完整。
+单请求的调度结果携带唯一 forward_id。worker 记录该次执行的请求、rank、有效输入与 logits 行。引擎在消费同一个调度结果时记录接受的 Token 和输出序号。预测向量在生产时固定文件名、字节摘要和行身份。seal 将它们与 HTTP 和引擎输出逐步核对，即使相邻两步恰好输出相同 Token，交换两步向量也会失败。
+
+Eager 模块观察检查实际装饰器的直接 forward 分支及模型上已有的 hook。worker 的 `module_hook_error` 给出模块观察受限的原因，`token_prediction` 和 `batch_identity` 分别报告自己的能力。版本兼容性由每个模式的实际回执确认。
 
 ## 双卡图文、流式与固定 seed 采样
 

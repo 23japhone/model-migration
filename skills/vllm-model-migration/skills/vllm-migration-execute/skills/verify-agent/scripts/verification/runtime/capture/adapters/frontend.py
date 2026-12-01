@@ -22,12 +22,16 @@ def wrap_client(client):
         target = CURRENT.get()
         if target:
             folder, trace = target
-            bound = signature.bind(*args, **kwargs)
-            external = bound.arguments['request_id']
-            target = members.publish_frontend(folder, trace, external)
-            params = bound.arguments.get('sampling_params')
-            delta = getattr(getattr(params, 'output_kind', None), 'name', '') == 'DELTA'
-            tokens, prompt = [], []
+            try:
+                bound = signature.bind(*args, **kwargs)
+                external = bound.arguments['request_id']
+                target = members.publish_frontend(folder, trace, external)
+                params = bound.arguments.get('sampling_params')
+                delta = getattr(getattr(params, 'output_kind', None), 'name', '') == 'DELTA'
+                tokens, prompt = [], []
+            except Exception as error:
+                state.fail(folder, error)
+                target = None
         async for result in original(*args, **kwargs):
             if target:
                 try:
@@ -44,8 +48,11 @@ def install(cls, method):
     @wraps(initialize)
     def init(self, *args, **kwargs):
         initialize(self, *args, **kwargs)
-        wrap_client(self.engine_client)
-        state.ready('frontend', generation_contract=1, hooks=[method, 'engine_client.generate'])
+        try:
+            wrap_client(self.engine_client)
+            state.ready('frontend', generation_contract=1, hooks=[method, 'engine_client.generate'])
+        except Exception as error:
+            state.write(state.root() / ('unavailable-' + method + '.json'), {'error': str(error)})
     @wraps(original)
     async def invoked(self, *args, **kwargs):
         bound = signature.bind(self, *args, **kwargs)
@@ -62,10 +69,13 @@ def install(cls, method):
         streaming = False
         try:
             if hasattr(raw, 'json'):
-                payload = await raw.json()
-                canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
-                state.write(folder/'frontend-payload-digest.json', {'sha256': hashlib.sha256(canonical).hexdigest(),
-                            'http_sha256': hashlib.sha256(await raw.body()).hexdigest()})
+                try:
+                    payload = await raw.json()
+                    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
+                    state.write(folder/'frontend-payload-digest.json', {'sha256': hashlib.sha256(canonical).hexdigest(),
+                                'http_sha256': hashlib.sha256(await raw.body()).hexdigest()})
+                except Exception as error:
+                    state.fail(folder, error)
             response = await original(self, *args, **kwargs)
             if hasattr(response, '__aiter__'):
                 streaming = True

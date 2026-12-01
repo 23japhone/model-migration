@@ -28,12 +28,22 @@ class Residency:
                 self.generations.clear()
             return success
 
+        from ...bindings.arguments import request_after
+        request_of = request_after(lookup, 'request_id')
+
         @wraps(lookup)
-        def lookup_blocks(request):
-            result = lookup(request)
+        def lookup_blocks(*args, **kwargs):
+            result = lookup(*args, **kwargs)
+            if self.target is None:
+                return result
+            try:
+                request = request_of(*args, **kwargs)
+            except (ValueError, TypeError) as error:
+                self.lookup = {'error': str(error)}
+                return result
             if request.request_id == self.target:
                 try:
-                    blocks, count = result
+                    blocks, count = lookup_fields(result)
                     self.lookup = {'length': count, 'groups': self.groups(blocks)}
                 except (AttributeError, TypeError, ValueError) as error:
                     self.lookup = {'error': str(error)}
@@ -51,6 +61,25 @@ class Residency:
 
     def groups(self, blocks):
         return [[self.block(b) for b in group] for group in blocks.blocks]
+
+
+def lookup_fields(result):
+    # Named returns carry their own semantics even if the producer reorders the fields.
+    counts = ('num_new_computed_tokens', 'num_computed_tokens')
+    fields = result if isinstance(result, dict) else getattr(result, '_asdict', lambda: {})()
+    if fields:
+        blocks, = [item for item in fields.values() if hasattr(item, 'blocks')]
+        count, = [fields[name] for name in counts if name in fields]
+    elif any(hasattr(result, name) for name in counts):
+        blocks = result.blocks
+        count, = [getattr(result, name) for name in counts if hasattr(result, name)]
+    else:
+        # The positional protocol declares a block collection followed by its token extent.
+        # Any further metadata remains opaque. provenance() checks actual adoption independently.
+        blocks, count, *_ = result
+    if not hasattr(blocks, 'blocks') or type(count) is not int or count < 0:
+        raise ValueError('缓存查找缺少可验证的块集合或已计算 Token 数')
+    return blocks, count
 
 
 def track_evictions(pool, generations):
@@ -97,6 +126,8 @@ def provenance(scheduler, output, internal, step):
     evidence = {'epoch': tracker.epoch, 'allocation': allocation}
     if any(req.req_id == internal for req in output.scheduled_new_reqs):
         hit = tracker.lookup
+        if hit and 'error' in hit:
+            raise ValueError(hit['error'])
         if hit is None or hit.get('length') != step['position']:
             raise ValueError('本地前缀查找与新请求已计算长度不一致')
         for actual, allocated in zip(hit['groups'], allocation, strict=True):

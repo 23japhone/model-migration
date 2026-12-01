@@ -1285,7 +1285,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/async_batch/sources.py": {
         "kind": "source",
-        "lines": 42
+        "lines": 36
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/async_batch/terminal.py": {
         "kind": "source",
@@ -1353,7 +1353,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/plan.py": {
         "kind": "source",
-        "lines": 150
+        "lines": 149
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/prefill_attention.py": {
         "kind": "source",
@@ -1377,7 +1377,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/runtime.py": {
         "kind": "source",
-        "lines": 231
+        "lines": 222
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/snapshots.py": {
         "kind": "source",
@@ -1417,7 +1417,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/image_capture.py": {
         "kind": "source",
-        "lines": 142
+        "lines": 131
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/install.py": {
         "kind": "source",
@@ -12021,11 +12021,11 @@
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/async_batch/sources.py::runner_mode": {
-        "branches": 2,
-        "complexity": 7,
+        "branches": 1,
+        "complexity": 6,
         "line": 33,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/async_batch/sources.py",
-        "statements": 8
+        "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/async_batch/sources.py::verify": {
         "branches": 1,
@@ -12606,7 +12606,7 @@
         "complexity": 1,
         "line": 55,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/hooks.py",
-        "statements": 6
+        "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/hooks.py::bind_gdn": {
         "branches": 1,
@@ -12616,11 +12616,11 @@
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/hooks.py::bind_method": {
-        "branches": 2,
-        "complexity": 2,
+        "branches": 0,
+        "complexity": 1,
         "line": 20,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/hooks.py",
-        "statements": 9
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/layer_capture.py::allocated_layers": {
         "branches": 3,
@@ -12718,7 +12718,7 @@
         "complexity": 10,
         "line": 114,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/plan.py",
-        "statements": 29
+        "statements": 28
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/plan.py::prepare_scheduler": {
         "branches": 5,
@@ -12994,11 +12994,11 @@
         "statements": 29
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/runtime.py::prepare_worker": {
-        "branches": 8,
-        "complexity": 11,
+        "branches": 6,
+        "complexity": 9,
         "line": 36,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/runtime.py",
-        "statements": 32
+        "statements": 29
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/runtime.py::preprocess_plan": {
         "branches": 1,
@@ -13029,11 +13029,11 @@
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/runtime.py::validate_backend": {
-        "branches": 9,
-        "complexity": 13,
+        "branches": 7,
+        "complexity": 10,
         "line": 96,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/runtime.py",
-        "statements": 17
+        "statements": 14
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/decode_cache/snapshots.py::SnapshotBudget.__init__": {
         "branches": 0,
@@ -13306,7 +13306,7 @@
         "complexity": 6,
         "line": 16,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/eager_calls.py",
-        "statements": 16
+        "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/eager_calls.py::EagerCalls.validate": {
         "branches": 4,
@@ -13358,11 +13358,11 @@
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/engine.py::scheduler.accept": {
-        "branches": 6,
-        "complexity": 10,
+        "branches": 4,
+        "complexity": 6,
         "line": 38,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/engine.py",
-        "statements": 15
+        "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/engine.py::scheduler.initialize": {
         "branches": 0,
@@ -13449,11 +13449,11 @@
         "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/image_capture.py::install": {
-        "branches": 4,
-        "complexity": 6,
+        "branches": 1,
+        "complexity": 3,
         "line": 92,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/image_capture.py",
-        "statements": 16
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/image_capture.py::install.encode": {
         "branches": 1,
@@ -13491,18 +13491,18 @@
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/install.py::attach": {
-        "branches": 13,
-        "complexity": 14,
+        "branches": 9,
+        "complexity": 9,
         "line": 13,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/install.py",
-        "statements": 34
+        "statements": 21
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/install.py::enable": {
-        "branches": 5,
-        "complexity": 7,
+        "branches": 3,
+        "complexity": 6,
         "line": 65,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/install.py",
-        "statements": 12
+        "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/joint/attention.py::AttentionBatch.__init__": {
         "branches": 1,
@@ -13945,13 +13945,6 @@
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/random_sampling.py",
         "statements": 2
       },
-      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/random_sampling.py::install.sampled": {
-        "branches": 2,
-        "complexity": 3,
-        "line": 32,
-        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/random_sampling.py",
-        "statements": 6
-      },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/state.py::active": {
         "branches": 3,
         "complexity": 3,
@@ -13995,11 +13988,11 @@
         "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/state.py::write": {
-        "branches": 1,
+        "branches": 0,
         "complexity": 1,
         "line": 17,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/state.py",
-        "statements": 5
+        "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/streaming.py::engine_event": {
         "branches": 7,
@@ -14020,7 +14013,7 @@
         "complexity": 12,
         "line": 48,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py",
-        "statements": 29
+        "statements": 26
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py::Recorder.candidate": {
         "branches": 0,
@@ -14037,11 +14030,11 @@
         "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py::Recorder.commit_prediction_vectors": {
-        "branches": 2,
-        "complexity": 3,
+        "branches": 1,
+        "complexity": 2,
         "line": 217,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py",
-        "statements": 6
+        "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py::Recorder.finish": {
         "branches": 4,
@@ -14933,11 +14926,11 @@
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/generation/token_prediction.py::prediction": {
-        "branches": 5,
-        "complexity": 15,
+        "branches": 3,
+        "complexity": 12,
         "line": 35,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/generation/token_prediction.py",
-        "statements": 18
+        "statements": 14
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/generation/token_prediction.py::seal": {
         "branches": 3,
@@ -38121,7 +38114,7 @@
         "complexity": 2,
         "line": 29,
         "path": "tests/vllm-model-migration/worker_capture/test_eager_calls.py",
-        "statements": 11
+        "statements": 9
       },
       "tests/vllm-model-migration/worker_capture/test_eager_calls.py::EagerCallsTests.fixture.Compiled.__call__": {
         "branches": 0,
@@ -38220,13 +38213,6 @@
         "line": 66,
         "path": "tests/vllm-model-migration/worker_capture/test_frontend.py",
         "statements": 1
-      },
-      "tests/vllm-model-migration/worker_capture/test_frontend.py::FrontendTests.test_unknown_source_is_rejected_without_installing_hook": {
-        "branches": 0,
-        "complexity": 1,
-        "line": 93,
-        "path": "tests/vllm-model-migration/worker_capture/test_frontend.py",
-        "statements": 11
       },
       "tests/vllm-model-migration/worker_capture/test_preparation.py::CaptureTests.assert_unavailable": {
         "branches": 0,
