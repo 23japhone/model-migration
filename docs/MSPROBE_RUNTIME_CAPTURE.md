@@ -1,5 +1,7 @@
 # msProbe 运行时采集交付
 
+新部署使用采集协议 2。换镜像时如何绑定挂点、何时核对文件摘要，见[启动隔离与目标源码核验](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md#启动隔离与目标源码核验)。各节的模型和设备数据对应记录中的日期、版本及运行模式。协议 2 的[本地验收记录](TESTING.md#采集协议-2-的挂点与-token-归属)单独列出。
+
 ## 单卡 Eager 的异步批次采集
 
 2026-11-26，单卡 NPU 使用 Model Runner V1、BF16、greedy、冷前缀及显式 `--async-scheduling`。Llama-3-8B-Instruct 的两条请求分别输入 7 和 35 个 Token。在身份对照中，两条请求共经历 5 个物理前向，前 4 个由两者共享。短请求生成第二个输出时消费 Token 82，占用行区间 `[0,1)`。长请求在同一个 `forward_id` 占用 `[1,16)`，消费 15 个 prompt Token，这一步没有输出。另一次自然到达的双请求运行记录到多个前向同时在途。两个 Future 逆序完成时的归属由[离线回归](TESTING.md#单卡-eager-批次的联合数值采集)覆盖。
@@ -181,7 +183,7 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/worker_capture 
 | --- | --- |
 | adapters/bootstrap.py | 主进程和 spawn 重放时隔离适配器脚本目录；真实子进程回归覆盖 module/cli 启动以及 spawn/fork，保留调用参数和用户依赖路径 |
 | session.py | begin/arm/seal/status 的身份核验在各自独立目录写日志；新 work-root/run-id 可直接使用，失败保留日志但不生成租约 |
-| adapters/sources.py | 审核目标 chat serving 的非流式 generate 参数和最终响应路径后纳入准确摘要；保留未知字节拒绝测试，具体协议见工具说明 |
+| adapters/sources.py | 当时的适配器核对非流式 generate 参数和最终响应路径后登记目标源码摘要，遇到清单外的源码即拒绝采集 |
 | adapters/eager_calls.py、worker.py | 已审核的编译装饰器直接 Eager 调用仅在采集活动时进入标准模块 hook；已有用户 hook、未知源码、模式变化拒绝，不豁免外层模块覆盖 |
 | tensors.py | 保留原生记录中实际出现的 None 和空容器返回值；缺少输入/输出字段仍拒绝，不从输入字面量补造输出 |
 | tests/worker_capture/ | 设备观察替身也执行真实日志文件写入，避免掩盖目录顺序；挂点协议片段固定单输入、greedy、非流式条件，并明确省略的 SDK 业务分支 |

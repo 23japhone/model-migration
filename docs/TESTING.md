@@ -4,6 +4,14 @@
 
 ## 当前验证基准
 
+### 采集协议 2 的挂点与 Token 归属
+
+2026-12-01，功能提交 `4183c82` 合入本地 `dev`（`ebebc38`）。全量离线回归运行 1144 项，1141 项通过，3 项因当前解释器缺少可选 msProbe 跳过。复验命令为 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q`。结构审计报告 0 个错误、498 条软提示。
+
+本机另用 vLLM 0.19.1 的真实调度器回调验证停止条件。输出上限设为两个 Token，第一次提交候选 `[7]`，第二次提交 `[7, 19]`。请求最终输出 `[7, 7]`，两条接受回执的输出序号分别为 0 和 1，各自指向本次调度的前向。候选 19 在引擎截断后没有进入回执。独立回归还检查了缺失输出历史、未完成的前向以及相邻步骤的向量互换。[调度与前向用例](../tests/vllm-model-migration/worker_capture/test_worker_events.py) · [预测向量归属用例](../tests/vllm-model-migration/worker_capture/binding_cases/test_prediction_origin.py)
+
+本次合入的验证覆盖本地回归和 CPU 回调。最终提交在目标 NPU 镜像上的端到端复验仍待完成。以往设备验收的模型、版本与运行模式见[运行时采集交付记录](MSPROBE_RUNTIME_CAPTURE.md)。
+
 ### 部署前观察检查与重试复用
 
 2026-11-30，功能提交 `dac852c` 的离线回归运行 1123 项。合入自动语义判定改动后的本地 `dev`（`0574787`）运行 1129 项，1126 项通过，3 项因缺少可选 msProbe 跳过。执行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q` 可复验。结构审计为 0 个错误、491 条软提示。与上一基准相比净增 13 条软提示，涉及输入校验、证据复用、迁移路线及测试。按审计结果收紧了 52 项已有指标基线。真实昇腾镜像启动耗时和双卡通信仍待实机测量。
