@@ -241,7 +241,7 @@ flowchart TD
 
 ### 6.2 三个交付 JSON
 
-完整 `deployment_precision/run` 流程在部署功能验证与有效精度基线之后，还须调用独立 `export_handoff.py`。总入口原阶段 `completed` 不代替导出；只有导出回执 `status=ready` 才表示三文件已发布。部分阶段、独立任务和历史分析不强制导出。
+客户入口 `migrate.py --task` 在部署功能验证和必需的 EvalScope 精度项有效后，自动生成候选配置、校验并整体发布三个 JSON。使用旧入口 `migrate.py --request` 完成 `deployment_precision/run` 后，可通过 `export_handoff.py` 提交候选配置。两条路径均以独立导出回执 `status=ready` 确认三文件已发布。部分阶段、独立任务和历史分析可单独完成。
 
 客户模式或显式 --layout flat 的最终路径：
 
@@ -251,7 +251,7 @@ work-root/run-id/deliverables/accuracy_plan.json
 work-root/run-id/deliverables/deployment.json
 ```
 
-旧导出器默认 legacy，保留原相对布局字面值作为兼容接口。新客户流程只定义输入与三个文件契约；AISBench 保留精度执行，本轮不支持三文件。
+独立导出入口默认使用 `legacy` 布局，可显式选择 `--layout flat`。AISBench 客户任务支持精度执行，三文件交付适用于全部必需评测均使用 EvalScope 的流程。
 
 导出器核验冻结候选文件、部署与基线身份、原始配置和可表达性，再整体发布；不启动服务、不评分、不执行下游调优。数据集全量使用 `limit: null`。缺参数只阻塞交接，不抹掉已完成的部署与基线，不重复运行前序任务。完整字段、CANN 来源、同配置服务重建关联及当前 EvalScope 导出限制统一见[三文件交付契约](../skills/vllm-model-migration/references/tuning-handoff.md)。
 

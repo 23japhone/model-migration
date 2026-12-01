@@ -4,6 +4,16 @@
 
 ## 当前验证基准
 
+### msProbe 包装启动后的三文件交付
+
+2026-12-02，修复 `c59ee33` 合入本地 `dev`（`e95a62b`）。全量离线回归运行 1149 项，1146 项通过，3 项因本机未加载可选 msProbe 跳过。
+
+专项用例以合成部署回执调用客户交付入口。在采集目录已删除的条件下，`python -m`、`python -B -m` 和 `vllm serve` 三种原始启动形式均导出三个 JSON，回执为 `ready`，`deployment.json.server` 保留原始 vLLM 参数。包装路径、解释器或业务参数不符时，交付被阻塞，正式目录没有部分文件。客户 NPU 上从实际采集到三文件发布的完整链路仍待验收。[交付回归用例](../tests/vllm-model-migration/deployment/test_capture_handoff.py) · [进程快照核对契约](../skills/vllm-model-migration/references/tuning-handoff.md#cann-的两种证据来源)
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration -p test_capture_handoff.py -v
+```
+
 ### 采集协议 2 的挂点与 Token 归属
 
 2026-12-01，功能提交 `4183c82` 合入本地 `dev`（`ebebc38`）。全量离线回归运行 1144 项，1141 项通过，3 项因当前解释器缺少可选 msProbe 跳过。复验命令为 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q`。结构审计报告 0 个错误、498 条软提示。
