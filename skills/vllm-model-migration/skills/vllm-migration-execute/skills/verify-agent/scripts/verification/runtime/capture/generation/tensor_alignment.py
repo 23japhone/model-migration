@@ -48,7 +48,7 @@ def verify_worker(ready):
         raise ValueError('定向张量采集需要已适配的单卡同步 Eager worker')
 
 
-def target_prediction(folder, mapped, tokens, plan, size, *, request_folder=None):
+def target_prediction(folder, mapped, tokens, plan, size, *, request_folder=None, protocol=1):
     idx = plan['position'] - 1
     if idx >= len(tokens):
         raise ValueError('请求在目标输出前结束')
@@ -65,7 +65,7 @@ def target_prediction(folder, mapped, tokens, plan, size, *, request_folder=None
     prefix = correlate(mapped['prompt_ids'], tokens, idx, frame, frame['candidate'], accepted['token_id'])
     if prefix != plan['prefix_token_ids'] or mapped['prompt_ids'] != plan['prompt_token_ids']:
         raise ValueError('模型实际消费的目标共享前文与计划不一致')
-    return frame, prediction_vectors(folder, frame, size, tokens[idx])
+    return frame, prediction_vectors(folder, frame, size, tokens[idx], protocol)
 
 
 def check_frame_files(folder, frame):
@@ -75,13 +75,14 @@ def check_frame_files(folder, frame):
     if frame != read(folder / (fid + '.json')) or read(folder / 'target-frame.json')['forward_id'] != fid:
         raise ValueError('目标调用回执未绑定实际前向')
     end = read(folder / ('end-' + fid + '.json'))
-    if (end['internal_id'], end['forward_id'], end.get('tensors')) != (frame['internal_id'], fid, frame['tensors']):
+    if (end.get('status') != 'completed' or end['internal_id'] != frame['internal_id']
+            or end['forward_id'] != fid or end.get('tensors') != frame['tensors']):
         raise ValueError('目标前向闭合事件和入选张量不一致')
 
 
-def prediction_vectors(folder, frame, size, token):
-    raw, _ = portable_vector(folder, frame, 'raw', size)
-    probs, values = portable_vector(folder, frame, 'processed_probs', size)
+def prediction_vectors(folder, frame, size, token, protocol=1):
+    raw, _ = portable_vector(folder, frame, 'raw', size, protocol)
+    probs, values = portable_vector(folder, frame, 'processed_probs', size, protocol)
     if not all(0 <= p <= 1 for p in values) or not isclose(fsum(values), 1., rel_tol=1.e-6):
         raise ValueError('处理后的全词表概率无效')
     if not 0 <= token < size or values[token] != max(values):
@@ -154,7 +155,7 @@ def seal(request, authority, handoff, folder, intent, ready):
     completed_forwards(folder)
     if read(folder / 'target-frame.json')['plan_sha256'] != digest:
         raise ValueError('前向绑定的采集计划已变化')
-    frame, prediction = target_prediction(folder, mapped, engine['token_ids'], plan, ready['vocab_size'])
+    frame, prediction = target_prediction(folder, mapped, engine['token_ids'], plan, ready['vocab_size'], protocol=ready.get('capture_protocol', 1))
     if 'topology' in plan and frame.get('device') != str(ready['physical_id']):
         raise ValueError('目标前向与实际单卡 worker 的物理设备不同')
     rows, missing = audit(folder, plan, frame)

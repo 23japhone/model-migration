@@ -22,11 +22,16 @@ def verify_worker(ready):
         raise ValueError('需要支持 token_prediction 的单卡同步 Eager worker')
 
 
-def portable_vector(folder, frame, name, vocab_size):
+def portable_vector(folder, frame, name, vocab_size, protocol=1):
+    if protocol == 2:
+        from ..adapters.alignment.vector_origin import verify
+        verify(folder, frame, name)
     meta = frame[name]
     if meta['size'] != vocab_size or Path(meta['file']).name != meta['file']:
         raise ValueError('预测向量词表长度或文件名不符')
     disk_ref = file_ref(folder / meta['file'], folder)
+    if protocol == 2 and disk_ref['sha256'] != meta['sha256']:
+        raise ValueError(f'{name} 向量与生产时的摘要不同')
     values = vector({**meta, **disk_ref})
     return {'path': meta['file'], 'sha256': disk_ref['sha256'],
             'dtype': meta['dtype'].removeprefix('torch.'), 'size': vocab_size}, values
@@ -39,19 +44,25 @@ def prediction(folder, mapped, tokens, index, ready, *, request_folder=None):
     if (frame.get('profile') != 'token_prediction' or frame['output_index'] != index
             or frame['internal_id'] != mapped['internal_id'] or any(frame[k] != accepted[k] for k in identity)):
         raise ValueError(f'第 {index} 步的 worker 与实际接受事件身份不符')
-    if frame != read(folder / (frame['forward_id'] + '.json')):
-        raise ValueError('采样行与原始前向不同')
-    end = read(folder / ('end-' + frame['forward_id'] + '.json'))
-    if end['internal_id'] != mapped['internal_id'] or end['forward_id'] != frame['forward_id']:
-        raise ValueError('前向回执身份有误')
+    verify_forward(folder, ready, frame, mapped)
     correlate(mapped['prompt_ids'], tokens, index, frame, frame['candidate'], accepted['token_id'])
-    raw, _ = portable_vector(folder, frame, 'raw', ready['vocab_size'])
-    probs, values = portable_vector(folder, frame, 'processed_probs', ready['vocab_size'])
+    raw, _ = portable_vector(folder, frame, 'raw', ready['vocab_size'], ready.get('capture_protocol', 1))
+    probs, values = portable_vector(folder, frame, 'processed_probs', ready['vocab_size'], ready.get('capture_protocol', 1))
     if not all(0 <= p <= 1 for p in values) or not math.isclose(math.fsum(values), 1., rel_tol=1e-6):
         raise ValueError('处理后的概率不是有效的全词表分布')
     if not 0 <= tokens[index] < len(values) or values[tokens[index]] != max(values):
         raise ValueError('实际接受 Token 与贪心分布不符')
     return raw, probs
+
+
+def verify_forward(folder, ready, frame, mapped):
+    if ready.get('capture_protocol') == 2 and (frame['batch_row'] != 0 or frame['rank'] != ready.get('output_rank', 0)):
+        raise ValueError('预测向量的生产 rank 或请求行与部署不同')
+    if frame != read(folder / (frame['forward_id'] + '.json')):
+        raise ValueError('采样行与原始前向不同')
+    end = read(folder / ('end-' + frame['forward_id'] + '.json'))
+    if end['internal_id'] != mapped['internal_id'] or end['forward_id'] != frame['forward_id'] or end.get('status') != 'completed':
+        raise ValueError('前向回执身份有误')
 
 
 def bound_generation(folder, request):

@@ -39,7 +39,9 @@ def validate_members(topology, records):
         if (member['layers'], member['architecture']) != (members[0]['layers'], members[0]['architecture']):
             raise ValueError(f'rank{rank} 的模型结构不同')
     executor = records['executor']
-    if (executor['world_size'], executor['output_rank'], executor['sha256']) != (size, 0, EXECUTOR_SHA):
+    if (executor['world_size'], executor['output_rank']) != (size, 0):
+        raise ValueError('实际 executor 或输出 rank 未核实')
+    if executor.get('capture_protocol', 1) == 1 and executor['sha256'] != EXECUTOR_SHA:
         raise ValueError('实际 executor 或输出 rank 未核实')
     return {**members[0], 'rank_workers': members, 'output_rank': executor['output_rank']}
 
@@ -78,16 +80,20 @@ def seal_members(folder, refs, inspect, *, size=None):
         raise ValueError('租约绑定的成员数与准备拓扑不符')
     members = [arm_member(folder, rank, size, ref) for rank, ref in enumerate(refs)]
     errors = [worker['binding_error'] for worker in members if 'binding_error' in worker]
+    observed = {}
     try:
-        current = inspect()['rank_workers']
+        live = inspect()
+        observed = {k:live[k] for k in ('observed_hooks',) if k in live}
+        current = live['rank_workers']
         if len(current) != size:
             errors.append('seal 时的 TP 成员数不同')
-        for worker, live in zip(members, current):
-            if 'binding_error' not in worker and worker != live:
+        for worker, active_member in zip(members, current):
+            if 'binding_error' not in worker and worker != active_member:
                 errors.append(f"rank{worker['rank']} 在 arm 与 seal 的身份不同")
     except (ValueError, OSError, RuntimeError) as error:
         errors.append('封存时服务身份检查失败 ' + str(error))
-    return {**members[0], 'rank_workers': members, 'worker_refs': refs, 'output_rank': 0,
+    return {**members[0], **observed,
+            'rank_workers': members, 'worker_refs': refs, 'output_rank': 0,
             'service_errors': errors}
 
 

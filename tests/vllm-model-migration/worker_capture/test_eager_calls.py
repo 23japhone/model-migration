@@ -1,5 +1,5 @@
 """编译装饰器的直接 forward 路径仍须产生模块输入输出，不能豁免覆盖。"""
-import hashlib
+from functools import wraps
 from pathlib import Path
 import sys
 from types import SimpleNamespace as NS
@@ -35,8 +35,6 @@ class EagerCallsTests(unittest.TestCase):
         Compiled.__call__.__module__ = 'vllm.compilation.decorators'
         model = Compiled(); recorder = NS(frame=None)
         root = NS(named_modules=lambda: iter([('language_model.model', model)]))
-        digest = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        self.enterContext(patch.dict(eager_calls.SOURCES, {'vllm.compilation.decorators': (digest,)}))
         globals_ = NS(**{name: {} for name in eager_calls.GLOBAL_HOOKS})
         self.enterContext(patch.dict(sys.modules, {'torch.nn': NS(Module=Module),
             'torch.nn.modules.module': globals_}))
@@ -72,7 +70,14 @@ class EagerCallsTests(unittest.TestCase):
 
     def test_unknown_decorator_and_global_hooks_are_rejected(self):
         helper, model, root, recorder = self.fixture()
-        with patch.dict(helper.SOURCES, {'vllm.compilation.decorators': ('0'*64,)}):
-            with self.assertRaisesRegex(ValueError, '源码'): helper.EagerCalls(root, recorder)
+        original = type(model).__call__
+        def changes_result(self, *args, **kwargs):
+            return self.forward(*args, **kwargs) + 1
+        changes_result.__module__ = original.__module__
+        for decorated in (False, True):
+            method = wraps(original)(changes_result) if decorated else changes_result
+            with self.subTest(decorated=decorated), patch.object(type(model), '__call__', method):
+                with self.assertRaisesRegex(ValueError, '直接转发'):
+                    helper.EagerCalls(root, recorder)
         sys.modules['torch.nn.modules.module']._global_forward_hooks[1] = object()
         with self.assertRaisesRegex(ValueError, '全局.*hook'): helper.EagerCalls(root, recorder)

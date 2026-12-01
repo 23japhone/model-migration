@@ -1,5 +1,7 @@
 """从正式前端和 generate 实参获取 ID，不推测 cmpl/chatcmpl 后缀。"""
 import asyncio
+import hashlib
+import importlib.util
 import os
 from pathlib import Path
 import sys
@@ -90,14 +92,78 @@ class FrontendTests(unittest.TestCase):
             self.assertEqual(state.read(folder/'engine-output.json')['token_ids'], [71,92])
             self.assertTrue((folder/'frontend-end.json').is_file())
 
-    def test_unknown_source_is_rejected_without_installing_hook(self):
-        from verification.runtime.capture.adapters import install, frontend, state
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, VERIFY_EAGER_ROOT=tmp):
-            path=Path(tmp)/'changed.py'; path.write_text('# unreviewed source\n')
-            module=NS(__name__='vllm.entrypoints.openai.chat_completion.serving', __file__=str(path))
-            with patch.object(frontend, 'install') as attach:
-                install.attach(module)
-            attach.assert_not_called()
-            errors=list(Path(tmp).glob('error-*.json'))
-            self.assertEqual(len(errors), 1)
-            self.assertIn('未适配的目标源码', state.read(errors[0])['error'])
+    def test_new_source_uses_observed_contract_and_installs_only_once(self):
+        from verification.runtime.capture.adapters import install, state
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, VERIFY_EAGER_ROOT=temp):
+            root = Path(temp)
+            def load_module(name, source):
+                path = root / (name + '.py')
+                path.write_text(source)
+                spec = importlib.util.spec_from_file_location(name, path)
+                module = importlib.util.module_from_spec(spec)
+                self.enterContext(patch.dict(sys.modules, {name: module}))
+                spec.loader.exec_module(module)
+                return module
+
+            vendor = load_module('vendor_input', (
+                'class Inputs:\n'
+                '    @staticmethod\n'
+                '    def assign_request_id(incoming, *, suffix):\n'
+                '        incoming.external_req_id = incoming.request_id\n'
+                '        incoming.request_id += suffix\n'
+                '        return incoming\n'))
+            module = load_module('vllm.v1.engine.input_processor', 'from vendor_input import Inputs as InputProcessor\n')
+            Inputs = vendor.Inputs
+            install.attach(module)
+            record = state.read(root / ('hook-' + module.__name__ + '.json'))
+            self.assertEqual(record['module'], vendor.__name__)
+            self.assertEqual(record['sha256'], hashlib.sha256(Path(vendor.__file__).read_bytes()).hexdigest())
+            from verification.runtime.capture.adapters.bindings import capabilities as caps
+            caps.validate_record(caps.INPUT, record)
+            self.assertEqual(record['exported_by'], dict(module=module.__name__,
+                             sha256=hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()))
+            with self.assertRaises(ValueError):
+                caps.validate_record(caps.INPUT, {k: v for k, v in record.items() if k != 'exported_by'})
+            wrapped = Inputs.assign_request_id
+            install.attach(module)
+            self.assertIs(Inputs.assign_request_id, wrapped)
+            req = NS(request_id='external', prompt_token_ids=[11])
+            self.assertIs(wrapped(req, suffix='-private'), req)
+            self.assertEqual(req.request_id, 'external-private')
+            self.assertTrue((root / ('hook-' + module.__name__ + '.json')).is_file())
+            self.assertFalse(list(root.glob('error-*.json')))
+
+    def test_missing_interface_records_reason(self):
+        from verification.runtime.capture.adapters import install, state
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, VERIFY_EAGER_ROOT=temp):
+            module = NS(__name__='vllm.v1.engine.input_processor', __file__=__file__, InputProcessor=type('Empty', (), {}))
+            install.attach(module)
+            error, = Path(temp).glob('error-*.json')
+            self.assertIn('assign_request_id', state.read(error)['error'])
+
+    def test_relocated_module_and_ambiguous_local_implementations(self):
+        from verification.runtime.capture.adapters.bindings import capabilities as caps
+        name = 'vllm.vendor.engine.input_processor'
+        first = type('InputA', (), {'__module__':name, 'assign_request_id':lambda self,request:request})
+        module = NS(__name__=name, InputA=first)
+        self.assertEqual(caps.role_for(name, {caps.INPUT}), caps.INPUT)
+        self.assertIs(caps.owner(module, caps.INPUT), first)
+        moved = 'vllm.vendor.ingress'
+        renamed = type('Dispatcher', (), dict(__module__=moved, assign_request_id=lambda self,r:r))
+        relocated = NS(__name__=moved, Dispatcher=renamed, imported=first)
+        self.assertEqual(list(caps.discover(relocated, {caps.INPUT, caps.CORE})), [caps.INPUT])
+        self.assertIs(caps.owner(relocated, caps.INPUT), renamed)
+        module.InputB = type('InputB', (), dict(__module__=name, assign_request_id=lambda self,request:request))
+        with self.assertRaisesRegex(ValueError, '唯一'):
+            caps.owner(module, caps.INPUT)
+
+    def test_renamed_request_and_named_decoy_require_unique_identity(self):
+        from verification.runtime.capture.adapters.bindings.arguments import request_after
+        def dispatch(request=None, *args, **kwargs):
+            pass
+        read = request_after(dispatch, 'request_id', 'external_req_id')
+        real = NS(request_id='internal-a', external_req_id='a')
+        decoy = NS(request_id='internal-b', external_req_id='b')
+        self.assertIs(read(None, real, duplicate=real), real)
+        with self.assertRaisesRegex(ValueError, '唯一'):
+            read(decoy, real)

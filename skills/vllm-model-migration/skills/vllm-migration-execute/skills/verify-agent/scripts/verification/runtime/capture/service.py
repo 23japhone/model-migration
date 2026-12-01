@@ -68,11 +68,17 @@ def live(handoff, preparation, attempt):
         if state.read(root/'worker.json').get('coverage_capability'):
             roles.append('frontend')
     identities = {role: verified_role(root, handoff, preparation, role, worker_roles) for role in roles}
-    verify_sources(root, preparation)
+    observed = verify_sources(root, preparation)
     read_bound(preparation['config'])
     if topology is not None:
-        return validate_members(topology, identities)
-    return worker_capabilities(root, preparation, identities)
+        if preparation.get('capture_protocol') == 2:
+            from .adapters.bindings.capabilities import EXECUTOR
+            if state.read(root / ('hook-' + EXECUTOR + '.json'))['sha256'] != identities['executor']['sha256']:
+                raise ValueError('TP 输出执行器与已安装挂点不同')
+        ready = validate_members(topology, identities)
+    else:
+        ready = worker_capabilities(root, preparation, identities)
+    return {**ready, 'observed_hooks': observed} if observed else ready
 
 
 def worker_capabilities(root, preparation, identities):
@@ -82,7 +88,8 @@ def worker_capabilities(root, preparation, identities):
         engine = state.read(root / 'async-engine.json')
         if (ready.get('synchronous') is not False or engine['pid'] != identities['engine']['pid']
                 or engine['adapter_files'] != preparation['adapter_files'] or engine['queue_depth'] < 2
-                or state.read(root / ('hook-' + CORE + '.json'))['sha256'] != DIGESTS[CORE]):
+                or (preparation.get('capture_protocol', 1) == 1
+                    and state.read(root / ('hook-' + CORE + '.json'))['sha256'] != DIGESTS[CORE])):
             raise ValueError('异步引擎、队列或 worker 的就绪身份不匹配')
         ready = {**ready, 'async_queue': {k: engine[k] for k in ('queue_depth', 'executor', 'scheduler')}}
     return ready
@@ -92,6 +99,11 @@ def verify_sources(root, preparation):
     for name, digest in preparation['adapter_files'].items():
         if sha256(root / 'adapters' / name) != digest:
             raise ValueError('已部署的适配器源码变化 ' + name)
+    if preparation.get('capture_protocol') == 2:
+        from .adapters.bindings.capabilities import verify_records
+        return verify_records(root, preparation)
+    if preparation.get('capture_protocol', 1) != 1:
+        raise ValueError('无法验证未知的采集协议')
     allowed_sources = SOURCES
     if preparation.get('graph'):
         from .adapters.aclgraph.hooks import MODULE, DIGEST
@@ -111,6 +123,8 @@ def verified_role(root, handoff, preparation, role, worker_roles):
     if not path.exists():
         raise ValueError(f'准备完成，实际 {role} 缺少就绪记录')
     record = state.read(path)
+    if record.get('capture_protocol', 1) != preparation.get('capture_protocol', 1):
+        raise ValueError(f'{role} 采集协议与准备回执不同')
     if record['adapter_files'] != preparation.get('adapter_files'):
         raise ValueError(f'{role} 适配器文件摘要不同')
     if role in worker_roles:

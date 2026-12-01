@@ -61,13 +61,16 @@ def start(rec):
     rec.capture_start = monotonic()
     rec.target_gate = gate
     collector = debugger.service.data_collector
-    hooks = gate.intercept(collector)
-    hooks.__enter__()
+    from contextlib import ExitStack
+    from .module_boundaries import module_boundaries
+    hooks = ExitStack()
+    hooks.enter_context(gate.intercept(collector))
     rec.target_hooks = hooks
     try:
         debugger.start(model=model, rank_id=rec.rank)
         if debugger.service.data_collector is not collector or debugger.service.config.async_dump is not False:
             raise ValueError('msProbe 启动时变更了定向过滤采集器或同步写盘设置')
+        hooks.enter_context(module_boundaries(collector, model, gate.errors))
         frame['native_step'] = debugger.service.current_iter
     except Exception:
         # The runner records observer errors and continues inference. Disarm before it enters the model.

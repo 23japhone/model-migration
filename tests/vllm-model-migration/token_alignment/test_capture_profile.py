@@ -46,7 +46,8 @@ class TokenProfileTests(unittest.TestCase):
         rec.start_probe = Mock(side_effect=AssertionError('不应写层张量'))
         rec.debugger = Mock()
         rec.coverage = Mock()
-        rec.select(SimpleNamespace(num_scheduled_tokens={'req1': 1}))
+        rec.select(SimpleNamespace(num_scheduled_tokens={'req1': 1},
+                                   _verify_forward={'internal_id':'req1', 'forward_id':'selected', 'count':1, 'output_index':0}))
         rec.start(None, None)
         rec.close()
         rec.input_metadata.assert_called_once()
@@ -65,10 +66,11 @@ class TokenProfileTests(unittest.TestCase):
         rec = object.__new__(worker.Recorder)
         rec.folder, rec.size = self.root, 3
         rec.pending_vectors = {}
-        rec.frame = {'profile': 'token_prediction', 'forward_id': 'chunk', 'internal_id':'r', 'output_index':0}
+        rec.frame = {'profile': 'token_prediction', 'forward_id': 'chunk', 'internal_id':'r', 'output_index':0,
+                     'batch_row':0, 'logits_indices':[0]}
         logits = torch.tensor([[1., 2., 4.]], dtype=torch.bfloat16)
         rec.runner = SimpleNamespace(execute_model_state=SimpleNamespace(logits=logits),
-                                     sampler=SimpleNamespace(greedy_sample=lambda x: x.argmax(dim=-1)),
+                                     sampler=SimpleNamespace(greedy_sample=lambda logits: logits.argmax(dim=-1)),
                                      input_batch=SimpleNamespace(sampling_metadata=SimpleNamespace(all_greedy=True)))
         rec.install_sampler()
         # This prefill chunk computes scores but contributes no sampled output to the scheduler.
@@ -77,7 +79,8 @@ class TokenProfileTests(unittest.TestCase):
         rec.finish(SimpleNamespace(sampled_token_ids=[[]], req_id_to_index={'r': 0}))
         self.assertFalse(list(self.root.glob('*.bin')))
         self.assertEqual(rec.pending_vectors, {})
-        rec.frame = {'profile':'token_prediction', 'forward_id':'step', 'internal_id':'r', 'output_index':0}
+        rec.frame = {'profile':'token_prediction', 'forward_id':'step', 'internal_id':'r', 'output_index':0,
+                     'batch_row':0, 'logits_indices':[0]}
         rec.logits()
         logits[:, 2] = -float('inf')
         self.assertEqual(rec.runner.sampler.greedy_sample(logits).item(), 1)

@@ -115,7 +115,7 @@ class TargetCapture(unittest.TestCase):
         rec.runner = SimpleNamespace(input_batch=SimpleNamespace(req_ids=['r'],sampling_metadata=SimpleNamespace(all_greedy=True)),
                                      requests={'r':data},get_model=Mock(),execute_model_state=SimpleNamespace(logits=torch.tensor([[1.,2.]])))
         rec.size = 2
-        rec.input_metadata = lambda ids, pos: rec.frame.update(input_ids=ids,positions=pos,logits_indices=[0],
+        rec.input_metadata = lambda ids, pos: rec.frame.update(input_ids=ids,positions=pos,logits_indices=[0],batch_row=0,
                                                                 output_index=len(data.output_token_ids))
         rec.debugger = Mock()
         rec.debugger.service.current_iter = 0
@@ -123,6 +123,7 @@ class TargetCapture(unittest.TestCase):
         rec.prepare_probe = Mock(return_value=rec.debugger)
         schedule = SimpleNamespace(num_scheduled_tokens={'r':1})
         for idx in range(3):
+            schedule._verify_forward = {'internal_id':'r','forward_id':f'step-{idx}','count':1,'output_index':idx}
             rec.select(schedule)
             rec.start([[1, 0, 1][idx]], [idx])
             rec.close()
@@ -134,6 +135,7 @@ class TargetCapture(unittest.TestCase):
             rec.finish(SimpleNamespace(sampled_token_ids=[[1]],req_id_to_index={'r':0}))
             data.output_token_ids.append(0 if idx==0 else 1)
         data.output_token_ids.clear()
+        schedule._verify_forward = {**schedule._verify_forward, 'forward_id':'new-forward', 'output_index':0}
         rec.select(schedule)
         with patch.object(worker.targeted, 'runtime_versions', return_value={'torch':'changed'}):
             rec.target_plan_key = None

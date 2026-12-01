@@ -122,7 +122,7 @@ def verify_files(request, resource, attempt, receipt, executable):
 
 
 def prepare(request, resource, attempt, executable):
-    receipt = {'status': 'unavailable', 'reason': '采集准备中断'}
+    receipt = {'status': 'unavailable', 'capture_protocol': 2, 'reason': '采集准备中断'}
     request['_capture_preparation'] = receipt
     try:
         prepare_files(request, attempt, receipt)

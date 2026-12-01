@@ -3,8 +3,11 @@ from functools import wraps
 
 
 def install(rec, save):
-    import vllm_ascend.sample.sampler as backend
+    from inspect import getmodule
+    from .decode_cache.native import intercept
     sampler = rec.runner.sampler.topk_topp_sampler
+    backend = getmodule(sampler.forward_native)
+    forward = sampler.forward
     filter_logits, sample = sampler.apply_top_k_top_p, backend.random_sample
 
     def record_scores(logits):
@@ -28,14 +31,26 @@ def install(rec, save):
                             'top_p': float(meta.top_p.item()) if meta.top_p is not None else None}
         frame['probabilities'] = save(rec.folder / (frame['forward_id'] + '-probabilities.bin'), probs, rec.size)
 
-    @wraps(sample)
-    def sampled(probs, generators):
-        if rec.frame is not None:
-            rec.observe(record_distribution, probs, generators)
-        result = sample(probs, generators)
-        if rec.frame is not None:
-            rec.observe(rec.candidate, result)
-        return result
+    from .bindings.arguments import observe_arguments
+    distribution = observe_arguments(sample, 'probs', 'generators')
+
+    def watch(op):
+        @wraps(op)
+        def sampled(*args, **kwargs):
+            if rec.frame is not None:
+                rec.observe(lambda: record_distribution(*distribution(*args, **kwargs)))
+            result = op(*args, **kwargs)
+            if rec.frame is not None:
+                rec.observe(rec.candidate, result)
+            return result
+        return sampled
+
+    @wraps(forward)
+    def observed(*args, **kwargs):
+        if rec.frame is None:
+            return forward(*args, **kwargs)
+        with intercept(backend, 'random_sample', watch):
+            return forward(*args, **kwargs)
 
     sampler.apply_top_k_top_p = filtered
-    backend.random_sample = sampled
+    sampler.forward = observed

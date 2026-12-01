@@ -83,7 +83,7 @@ def seal_bundle(folder, intent, ready, mapped, tokens, plan):
     if not all(versions.get(k)==v for k,v in plan['runtime_versions']['npu'].items()):
         raise ValueError('实际出词 worker 与部署版本不一致')
     actual_plan = {**plan,'runtime_versions':{'npu':versions}}
-    actual, prediction = target_prediction(output,mapped,tokens,actual_plan,ready['vocab_size'],request_folder=folder)
+    actual, prediction = target_prediction(output,mapped,tokens,actual_plan,ready['vocab_size'],request_folder=folder, protocol=ready.get('capture_protocol', 1))
     if actual['forward_id'] != fid:
         raise ValueError('目标预测与实际调度前向不同')
     for key in ('raw_logits','processed_probs'):
