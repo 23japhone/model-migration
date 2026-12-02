@@ -10,8 +10,12 @@ class Snapshots:
     def __init__(self, folder):
         self.folder = folder
         self.index = 0
+        self.shared = {}
 
-    def tensor(self, value, persist):
+    def parameter(self, value):
+        return self.tensor(value, True, shared=True)
+
+    def tensor(self, value, persist, *, shared=False):
         import torch
         if value.layout != torch.strided or value.is_quantized or value.device.type == 'meta':
             raise ValueError('只支持可读取的稠密 Tensor')
@@ -19,6 +23,9 @@ class Snapshots:
         octets = cpu.reshape(-1).view(torch.uint8).numpy()
         result = {'kind':'tensor', 'dtype':str(cpu.dtype).removeprefix('torch.'), 'shape':list(cpu.shape),
                   'value_sha256':hashlib.sha256(octets).hexdigest()}
+        key = (result['value_sha256'], result['dtype'], tuple(result['shape']))
+        if shared and key in self.shared:
+            return self.shared[key]
         if persist:
             path = self.folder / f'module-tensor-{self.index}.pt'
             self.index += 1
@@ -29,6 +36,8 @@ class Snapshots:
                 from ..alignment.gate import stream_sha
                 result.update(path=path.name, sha256=stream_sha(f))
                 os.link(f.name, path)
+        if shared:
+            self.shared[key] = result
         return result
 
     def output(self, value):

@@ -7,6 +7,8 @@ import os
 
 from ..alignment.gate import module_path, replace
 from .reference import hint, ordinary_forward, type_name
+from .qwen3.capture import Capture
+from .qwen3.descriptors import model_config, descriptor
 from .snapshots import Snapshots, input_digest
 
 
@@ -19,7 +21,9 @@ def autocast(torch):
 
 
 class ModuleGate:
-    def __init__(self, plan, folder, rank, model, *, coverage=None):
+    def __init__(self, plan, folder, rank, model, *, coverage=None, positions=()):
+        config = model_config(model, plan)
+        self.qwen = Capture(model, config, list(positions)) if config else None
         self.rank = rank
         self.level = plan['level']
         self.targets = {(t['module_path'],t['occurrence']):t for t in plan['targets'] if t['rank'] == rank}
@@ -51,6 +55,9 @@ class ModuleGate:
             self.errors.append({'rank':self.rank,'reason':'API 缺少对应的返回回调','apis':sorted(self.api)})
         for row in self.pending.values():
             self.errors.append({**self.identity(row), 'reason':'模块回调未返回'})
+        if self.qwen and self.level == 'L0':
+            for path in self.qwen.missing_boundaries(self.rows):
+                self.errors.append({'rank': self.rank, 'module_path': path, 'reason': '目标前向缺少唯一完整的 Qwen3 调用'})
         observed = {(r['module_path'],r['occurrence']) for r in self.rows}
         for key, target in self.targets.items():
             if key not in observed:
@@ -60,7 +67,10 @@ class ModuleGate:
         actual = self.coverage.finish()['modules']
         seen = Counter(actual['begin'])
         completed = Counter(actual['end'])
-        for name in sorted(seen.keys() | self.counts.keys()):
+        names = seen.keys() | self.counts.keys()
+        if self.qwen:
+            names.discard('@root')  # 根调用由独立的 forward 包装记录。
+        for name in sorted(names):
             if self.counts[name] != seen[name] or completed[name] != seen[name]:
                 self.errors.append({'rank':self.rank,'module_path':name,'reason':'实际 forward 与 msProbe 回调数量不同'})
 
@@ -78,6 +88,8 @@ class ModuleGate:
             self.errors.append({'rank':self.rank,'module_path':path,'reason':'msProbe 模块路径与执行的模型对象不符'})
             return
         if side == 'input':
+            if path == 'model' and '@root' in self.pending and self.level == 'L1':
+                self.pending['@root']['native_name'] = name  # 根 forward 直接委托给这个已观察到的 model 调用。
             self.begin(name, path, module, module_input_output)
         else:
             self.end(name, module_input_output)
@@ -98,37 +110,49 @@ class ModuleGate:
         row = {'module_path':path,'occurrence':index,'rank':self.rank,'ordinal':self.ordinal,
                'native_name':name,'module_type':type_name(module)}
         try:
-            args = self.snap.tree(io.args, persist)
-            kwargs = self.snap.tree(io.kwargs or {}, persist)
+            args, kwargs = io.args, io.kwargs or {}
+            if self.qwen:
+                row['qwen3_call'] = self.qwen.enter(name, module, self.ordinal)
+                args, kwargs = self.qwen.inputs(module, args, kwargs)
+            args = self.snap.tree(args, persist)
+            kwargs = self.snap.tree(kwargs, persist)
             row['input_sha256'] = input_digest(args, kwargs)
             if target and row['input_sha256'] != target['input_sha256']:
                 raise ValueError('L1 模块实际输入未复现 L0 失败调用')
             if persist:
                 row.update(args=args, kwargs=kwargs, **self.module_state(module))
+                if self.qwen and row['reference_hint']['kind'] == 'qwen3.v1':
+                    self.qwen.state(row, module, self.snap, self.errors)
             else:
                 row['api_names'] = []
             self.pending[name] = row
-        except (AttributeError, ValueError, RuntimeError, TypeError, OSError) as error:
+        except (AttributeError, ValueError, RuntimeError, TypeError, OSError, KeyError, ImportError, IndexError) as error:
             self.errors.append({**self.identity(row), 'reason':str(error)})
 
     def module_state(self, module):
         import torch
         def values(named):
             recursive = reference['kind'] == 'torch.nn.Sequential'
-            return {key:self.snap.tensor(val, True) for key,val in named(recurse=recursive, remove_duplicate=False)}
+            return {key:self.snap.parameter(val) for key,val in named(recurse=recursive, remove_duplicate=False)}
         try:
-            reference = {'kind':'unresolved'} if autocast(torch) else hint(module, self.eligible)
-        except AttributeError:
             reference = {'kind':'unresolved'}
+            if not autocast(torch) and id(module) in self.eligible:
+                reference = (descriptor(module, self.qwen.config) if self.qwen else None) or hint(module, self.eligible)
+        except (AttributeError, TypeError, ValueError) as error:
+            reference = {'kind':'unresolved', 'reason': str(error)}
         return {'parameters':values(module.named_parameters), 'buffers':values(module.named_buffers),
                 'training':module.training,'reference_hint':reference}
 
     def end(self, name, io):
+        if self.qwen:
+            self.qwen.leave(name)
         row = self.pending.pop(name, None)
         if row is None:
             return
         try:
             if self.level == 'L0':
+                if self.qwen:
+                    row['last_ordinal'] = self.ordinal
                 row['output'] = self.snap.output(io.output)
             self.rows.append(row)
         except (ValueError, RuntimeError, TypeError, OSError) as error:
@@ -142,6 +166,9 @@ class ModuleGate:
                 selected.append(self.pending[node])
             seen.add(node)
             node = getattr(processor,'module_node',{}).get(node)
+        root = self.pending.get('@root')
+        if root and root['native_name'] in seen:
+            selected.append(root)
         return selected
 
     def observe_api(self, side, native, processor, name, module, pid, io):

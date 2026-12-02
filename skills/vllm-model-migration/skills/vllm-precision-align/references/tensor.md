@@ -11,6 +11,8 @@
 3. 每个已确认超限的模块调用单独进入 L1，范围由模块路径、调用序号、rank 和输入摘要确定。用捕获的实际操作数执行 msProbe 原生 `acc_check`，读取前向输出的原生判据。L1 复测使用当前 NPU 与 CPU 的计算结果。L0 容差与 L1 原生阈值分别记录。[msProbe 单 API 精度检测说明](https://github.com/Ascend/msprobe/blob/master/docs/zh/user_guide/accuracy_checker/pytorch_accuracy_checker_instruct.md)
 4. `tensor-report.json` 的逐题记录引用 L0 报告和 `l1[].api_report`。已确认的 API 数值超限见 `failed_apis`，已观察到、CPU 或 acc_check 缺乏对照能力的调用见 `uncovered_apis`。警告见 `warnings`，缺文件、采集无法归属、工具执行错误等缺口见 `uncovered`。L0 已超限且所有可测 API 均通过时保留模块差异，其余调用仍待定位。
 
+Qwen3-14B 的单卡 BF16、未量化、同步 Eager 文本路径支持模块级 CPU 重算。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。旧采集包可继续读取；若其中只有 `unresolved`，须用新版 worker 在同一目标位置重新采集，才能补齐父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
+
 已签发的单题 JSON 可直接作为下方命令的 `REQUEST`。使用同一运行目录重试时，阶段校验并复用同一现场的采集。客户通过 `--resume` 修改浮点容差时，阶段用原 L0 实物重算，只为本轮超限且缺采集的调用重放 L1。客户可沿用原 run-id 和客户回执运行 `migrate.py --task … --resume …`，通过 Agent 的 `context.evidence` 补交 `verify-agent-plus` 的采集回执。无可用服务及原件时保留 `awaiting_collection`。
 
 下文说明独立 GPU/NPU 数值比较。其请求包含 `schema_version="1.0"`、`quality_report`、`token_report` 和数组 `evidence`，支持可选的 `tensor_alignment`。报告及数组项使用 `{path,sha256}` 引用。需要本地 NPU 采集时再给首轮冻结的 `native_request`。以下命令中，`MIGRATION_SKILL_ROOT` 指向已安装的完整总 Skill。

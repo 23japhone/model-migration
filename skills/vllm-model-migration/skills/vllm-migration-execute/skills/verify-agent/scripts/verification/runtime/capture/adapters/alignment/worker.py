@@ -71,6 +71,9 @@ def start(rec):
         if debugger.service.data_collector is not collector or debugger.service.config.async_dump is not False:
             raise ValueError('msProbe 启动时变更了定向过滤采集器或同步写盘设置')
         hooks.enter_context(module_boundaries(collector, model, gate.errors))
+        if getattr(gate, 'qwen', None):
+            from ..decode_cache.snapshots import observer_only
+            gate.qwen.wrap_root(hooks, gate, observer_only)
         frame['native_step'] = debugger.service.current_iter
     except Exception:
         # The runner records observer errors and continues inference. Disarm before it enters the model.
@@ -97,7 +100,7 @@ def target_forward(plan, frame, request):
 def capture_gate(rec, model):
     if rec.target_plan['format'] == 'npu-cpu-worker-plan-v1':
         from ..diagnostic.gate import ModuleGate
-        return ModuleGate(rec.target_plan, rec.folder, rec.rank, model, coverage=rec.coverage)
+        return ModuleGate(rec.target_plan, rec.folder, rec.rank, model, coverage=rec.coverage, positions=rec.frame['positions'])
     return TargetGate(rec.target_plan, rec.folder, rank=rec.rank if rec.world_size > 1 else None, model=model)
 
 
