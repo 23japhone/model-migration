@@ -149,7 +149,7 @@ flowchart TD
 
 第一层失败后自动选题。两端比较同一前文的全词表预测，默认 logits 和处理后概率绝对容差分别为 0.05 和 0.001。缺少 GPU 预测包时，将本次冻结的请求交给用户采集，沿原任务续接。[GPU 采集说明](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)
 
-Token 报告定位到同前文首差后，第三层消费已签发的诊断请求并核对 NPU 重放现场。L0 使用相同输入、模块属性和权重计算 CPU 参考，只对超限调用采集 L1。客户回执列出超限的 API、缺少 CPU 对照的调用和其他覆盖缺口。
+Token 报告定位到同前文首差后，第三层消费已签发的诊断请求并核对 NPU 重放现场。L0 使用相同输入、模块属性和权重计算 CPU 参考，只对超限调用采集 L1。客户回执列出超限的 API、缺少 CPU 对照的调用和其他覆盖缺口。[Qwen3-14B 单卡 BF16 的模块清单、重算命令与覆盖数](skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 
 ## 支持范围与当前限制
 
