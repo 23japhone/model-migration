@@ -7,7 +7,7 @@ from ..quality.contract import run_request
 from ..quality.protocol import check_assets, ref, stable_ids, subset_assets
 from ..quality.run import ERRORS, freeze
 from ..runtime import service
-from .capture import session
+from .capture import TokenSchedulingBlocked, invoke, session
 from .measurement import measure_case
 
 
@@ -127,7 +127,10 @@ def capture_case(folder, request, row, prepared):
     return {**identity, 'record': record_ref, 'review': ref(path)}
 
 
-def collect_cases(attempt, request, rows, prepared):
+def collect_cases(attempt, request, rows, prepared, report):
+    if 'tensor_plans' not in request:
+        report['token_scheduling'] = invoke(attempt, {
+            'operation': 'check', 'source': prepared['raw'], 'profile': 'token_prediction'})
     cases, issues = [], []
     for ordinal, row in enumerate(rows):
         try:
@@ -156,7 +159,7 @@ def run(request, parent, run_id):
     attempt, manifest = begin(parent, request, run_id, action)
     try:
         prepared = prepare(native, inputs, assets, attempt, first)
-        cases, issues = collect_cases(attempt, request, rows, prepared)
+        cases, issues = collect_cases(attempt, request, rows, prepared, manifest['detailed_report'])
         manifest['detailed_report']['case_errors'] = issues
         after = service.snapshot(inputs, native['measurement'], attempt, 'after')
         if prepared['before'] != after or collect(native['measurement'])['identity'] != inputs['identity'] or assets != subset_assets(native):
@@ -174,5 +177,12 @@ def run(request, parent, run_id):
         manifest['conclusions']['evaluation_validity'] = 'fail' if issues else 'pass'
         return finish(manifest, 'failed' if issues else 'completed')
     except (*ERRORS, KeyboardInterrupt) as error:
-        manifest['diagnostic'] = {'type': type(error).__name__, 'message': str(error)}
-        return finish(manifest, 'failed')
+        return finish_error(manifest, error)
+
+
+def finish_error(manifest, error):
+    manifest['diagnostic'] = {'type': type(error).__name__, 'message': str(error)}
+    if isinstance(error, TokenSchedulingBlocked):
+        manifest['detailed_report']['token_scheduling'] = {'status': 'blocked', 'reason': str(error)}
+        return finish(manifest, 'blocked')
+    return finish(manifest, 'failed')

@@ -71,12 +71,22 @@ def server_options(server):
     return result
 
 
-def configuration(original):
+def effective_command(original, handoff):
+    from migration_contracts.capture_argv import server_command
+    capture = (handoff or {}).get('worker_capture') or {}
+    if original.get('worker_capture', {}).get('probe_sync_scheduling') and capture.get('status') == 'prepared':
+        preparation = sources.bound(capture['receipt'])
+        require(preparation.get('status') == 'prepared', '采集准备回执尚未就绪')
+        return server_command(original, preparation)
+    return original['service']['command']
+
+
+def configuration(original, handoff=None):
     """比较声明部署条件；容器名称、PID、时间和验收执行策略不定义配置身份。"""
     model, runtime, service = (original[key] for key in ('model', 'runtime', 'service'))
     require(isinstance(model, dict) and bool(model.get('files')), '缺少固定的模型文件身份')
     require(isinstance(runtime, dict) and bool(runtime), '缺少声明运行环境')
-    command = options(arguments(service.get('command')))
+    command = options(arguments(effective_command(original, handoff)))
     docker = {key: value for key, value in service.get('docker', {}).items() if key != 'name'}
     value = {'model': model, 'runtime': runtime, 'endpoint': service['endpoint'].rstrip('/'),
              'server': {key: comparable(values) for key, values in command.items()},
@@ -89,7 +99,7 @@ def configuration(original):
 def validate(config, benchmark, accuracy, original, handoff, runtime_environment=None):
     service = original['service']
     require(not original.get('api_key_env'), '当前下游接口未提供安全认证注入，不能交接认证服务')
-    actual = options(arguments(service.get('command')))
+    actual = options(arguments(effective_command(original, handoff)))
     candidate = server_options(config['server'])
     require({k: comparable(v) for k, v in actual.items()} == {k: comparable(v) for k, v in candidate.items()},
             'server 与本次已验证启动 argv 不一致，不允许遗漏或添加参数')

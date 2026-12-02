@@ -27,7 +27,7 @@ def install(role, module, cls):
         parallel.executor(cls)
     elif role == caps.CORE:
         from .async_batch import engine as async_engine
-        async_engine.install(cls)
+        async_engine.install(cls, asynchronous=(state.root() / 'async-batch.json').is_file())
     elif role == caps.GRAPH:
         from .aclgraph import hooks
         hooks.install(module, cls)
@@ -56,7 +56,7 @@ def attach(module, role=None):
                     raise ValueError('多个不同实现争用同一个采集身份 ' + role) from None
             cls._verify_capture_hook = identity
     except Exception as error:
-        if role in (caps.CHAT, caps.TEXT):
+        if role in (caps.CHAT, caps.TEXT) or (role == caps.CORE and not (state.root() / 'async-batch.json').is_file()):
             state.write(state.root() / ('unavailable-' + role + '.json'), {'error': str(error)})
         else:
             state.fail(state.root(), error)

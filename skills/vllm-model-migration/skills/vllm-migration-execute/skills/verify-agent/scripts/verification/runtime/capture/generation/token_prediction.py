@@ -18,8 +18,41 @@ def verify_worker(ready):
     if 'rank_workers' in ready:
         from ..parallel.precision import verify_workers
         return verify_workers(ready, 'token_prediction')
-    if ready.get('token_prediction') is not True or ready.get('mode') != 'eager':
+    if (ready.get('token_prediction') is not True or ready.get('mode') != 'eager'
+            or ready.get('synchronous') is False):
         raise ValueError('需要支持 token_prediction 的单卡同步 Eager worker')
+
+
+def check_scheduling(root, ready, expected_ranks):
+    path = root / 'engine-scheduling.json'
+    if not path.is_file():
+        raise ValueError('引擎缺少实际调度回执，无法确认同步')
+    engine = read(path)
+    if not isinstance(engine, dict):
+        raise ValueError('引擎调度回执格式无效')
+    identity = ready.get('engine_identity', {})
+    for field in ('pid', 'namespace', 'start_ticks', 'adapter_files', 'capture_protocol'):
+        if field not in identity or engine.get(field) != identity[field]:
+            raise ValueError('引擎调度回执与已核验的引擎身份不符：' + field)
+    observed = scheduling_value(engine, 'async_scheduling', '引擎')
+    members = ready.get('rank_workers', [ready])
+    ranks = [member.get('rank') for member in members]
+    if ranks != list(range(expected_ranks)):
+        raise ValueError(f'部署预期 rank 0 至 {expected_ranks - 1}，实际采集成员为 {ranks}')
+    workers = []
+    for member in members:
+        rank = member['rank']
+        actual = scheduling_value(member, 'use_async_scheduling', f'rank {rank}')
+        workers.append({'rank': rank, 'pid': member['pid'], 'use_async_scheduling': actual})
+    verify_worker(ready)
+    return {'engine': {'pid': engine['pid'], 'async_scheduling': observed}, 'workers': workers}
+
+
+def scheduling_value(record, field, role):
+    actual = record.get(field, '缺失')
+    if actual is not False:
+        raise ValueError(f'{role} 要求 {field}=False，实际为 {actual!r}')
+    return actual
 
 
 def portable_vector(folder, frame, name, vocab_size, protocol=1):

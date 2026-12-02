@@ -7453,7 +7453,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/deployment.py::prepare_capture": {
         "branches": 5,
-        "complexity": 12,
+        "complexity": 10,
         "line": 7,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/deployment.py",
         "statements": 19
@@ -24123,7 +24123,7 @@
         "complexity": 15,
         "line": 140,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
-        "statements": 35
+        "statements": 34
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::selection": {
         "branches": 2,

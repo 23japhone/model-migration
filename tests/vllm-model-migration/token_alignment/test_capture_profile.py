@@ -30,8 +30,11 @@ class TokenProfileTests(unittest.TestCase):
                 session.validate({**self.arm, **selection})
         for ready in ({'mode': 'aclgraph'}, {'mode': 'eager', 'rank_workers': [{}]}, {'mode': 'eager'}):
             with self.assertRaises(ValueError):
-                session.verify_arm(self.arm, self.root, ready, {})
-        session.verify_arm(self.arm, self.root, {'mode': 'eager', 'token_prediction': True}, {})
+                session.verify_arm(self.arm, self.root, ready, {'expected_ranks': 1})
+        engine = dict(pid=99, namespace='fixture', start_ticks='1', adapter_files={}, capture_protocol=2)
+        state.write(self.root / 'engine-scheduling.json', {**engine, 'async_scheduling': False})
+        session.verify_arm(self.arm, self.root, {'mode': 'eager', 'token_prediction': True, 'rank': 0,
+                           'pid': 100, 'use_async_scheduling': False, 'engine_identity': engine}, {'expected_ranks': 1})
 
     def test_worker_starts_and_ends_frame_without_layer_capture(self):
         self.enterContext(patch.dict(os.environ, VERIFY_EAGER_ROOT=str(self.root)))

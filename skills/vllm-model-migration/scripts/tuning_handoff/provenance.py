@@ -92,7 +92,7 @@ def deployment_configuration(reference):
             and handoff.get('endpoint') == request['service']['endpoint'],
             '基线部署交接与原始声明不一致')
     require(handoff.get('final_service', {}).get('state') == 'retained', '基线部署未交接保留的服务')
-    return configuration({**request, 'runtime': effective_runtime(handoff, request)})
+    return configuration({**request, 'runtime': effective_runtime(handoff, request)}, handoff)
 
 
 def match_deployment(actual, expected):

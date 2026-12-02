@@ -2,8 +2,19 @@
 from pathlib import Path
 
 
-def prepared_command(request, preparation):
+def server_command(request, preparation):
     original = request['service']['command']
+    if preparation.get('sync_switch', {}).get('status') == 'supported':
+        flags = {arg.replace('_', '-') for arg in original}
+        if '--async-scheduling' in flags or not request.get('worker_capture', {}).get('probe_sync_scheduling'):
+            raise ValueError('同步调度探测结果与部署声明冲突')
+        if '--no-async-scheduling' not in flags:
+            return [*original, '--no-async-scheduling']
+    return original
+
+
+def prepared_command(request, preparation):
+    original = server_command(request, preparation)
     config_path = preparation['config']['runtime_path']
     bootstrap = str(Path(config_path).parent / 'adapters' / 'bootstrap.py')
     python = request['runtime']['python']
