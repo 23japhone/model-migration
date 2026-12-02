@@ -15,13 +15,15 @@ def validate(request):
     if 'worker_capture' not in request:
         return
     value = request['worker_capture']
-    allowed = {'adapter', 'output_root', 'expected_msprobe_version', 'decode_cache'}
+    allowed = {'adapter', 'output_root', 'expected_msprobe_version', 'decode_cache', 'probe_sync_scheduling'}
     if isinstance(value, dict) and value.get('adapter') == graph.ADAPTER:
         allowed.add('native_dump')
     if not isinstance(value, dict) or set(value) - allowed:
         raise ValueError('worker_capture 须为已知字段的对象')
     if value.get('adapter') not in (ADAPTER, graph.ADAPTER):
         raise ValueError(f'worker_capture.adapter 仅支持 {ADAPTER} 或 {graph.ADAPTER}')
+    if 'probe_sync_scheduling' in value:
+        validate_sync_probe(value, request['service']['command'])
     validate_root(value.get('output_root'))
     if 'decode_cache' in value:
         validate_cache(value['decode_cache'], graph_mode=value.get('adapter') == graph.ADAPTER)
@@ -29,6 +31,13 @@ def validate(request):
         version = value['expected_msprobe_version']
         if not isinstance(version, str) or not re.fullmatch(r'[0-9A-Za-z][0-9A-Za-z.!_+-]*', version):
             raise ValueError('expected_msprobe_version 须为准确的安装包版本字符串')
+
+
+def validate_sync_probe(capture, command):
+    if capture['adapter'] != ADAPTER or capture['probe_sync_scheduling'] is not True:
+        raise ValueError('probe_sync_scheduling 仅接受 Eager 适配器的 true')
+    if any(arg.replace('_', '-').partition('=')[0] == '--async-scheduling' for arg in command):
+        raise ValueError('显式异步调度与同步调度探测冲突')
 
 
 def validate_cache(value, graph_mode=False):

@@ -92,6 +92,8 @@ EvalScope 在固定输出预算下保留原生评分：HTTP `finish_reason=lengt
 
 `validator.py --action token-run --request /abs/request.json --work-root /abs/output --run-id ID` 消费 `schema_version="1.0"`、首轮的完整 `native_request`、质量报告和阶段选题的 `quality_report`、`selection` 两份 path/sha256 引用。请求中的原生协议须与首轮 NPU 质量测量一致。
 
+首题开始前，`token-run` 对保留的服务执行一次 `capture-session check`。引擎和所有预期 rank 均须有当前进程的同步调度回执。检查结果写入 `detailed_report.token_scheduling`。证据不足时返回 `blocked`，记录原因，整批题目均不发送推理请求。每题 `arm` 时再次核对进程身份和调度模式。
+
 评测器通过准备回执将稳定题号映射到原生 subset/index，核对原生样本的提示、few-shot 和答案。在已准备的 NPU 服务上按题取得独立租约，关联实际 HTTP、worker 预测和原生 review。复测支持单卡或单机纯 TP、同步 Eager、单请求、非流式文本贪心生成。多卡时逐 rank 核对同一次前向，由输出 rank 提供完整有效词表预测。每次只接受一个成功的正式生成请求。输出 `evidence.token_bundle` 绑定成功采集的单题记录。已取得预测、同轮评分不可用时，评分回执写明 `status=unavailable` 和原因，逐 Token 比较继续。当个别题失败，进程以非零结束，`detailed_report.case_errors` 逐项列明原因。只有前后服务和资产仍一致时才发布成功题的包。
 
 ## 张量定向重跑

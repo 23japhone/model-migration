@@ -23,7 +23,7 @@ class HandoffTests(unittest.TestCase):
                 request = {'npu': {'devices': list(range(size))}, 'runtime': {'versions': {'vllm': '0.20.2'}},
                            'service': {'ownership': 'owned', 'command': ['vllm', '--tensor-parallel-size', str(size)],
                                        'docker': {'mounts': []}}}
-                prepare_capture(request, directory)
+                prepare_capture(request, directory, lambda: ['--no-async-scheduling'])
                 self.assertEqual(request['worker_capture']['output_root'], str(directory))
                 self.assertIn('--no-async-scheduling', request['service']['command'])
 

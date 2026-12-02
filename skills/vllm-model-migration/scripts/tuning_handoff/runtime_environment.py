@@ -32,9 +32,10 @@ def process_identity(value):
 
 
 def validate_argv(argv, original, handoff):
-    if argv == original['service']['command']:
-        return
     capture = handoff.get('worker_capture')
+    prepared = capture and capture.get('status') == 'prepared'
+    if argv == original['service']['command'] and not (prepared and original.get('worker_capture', {}).get('probe_sync_scheduling')):
+        return
     require(isinstance(capture, dict) and capture.get('status') == 'prepared',
             'API 进程环境快照 argv 与原部署不一致')
     preparation = sources.bound(capture.get('receipt'))

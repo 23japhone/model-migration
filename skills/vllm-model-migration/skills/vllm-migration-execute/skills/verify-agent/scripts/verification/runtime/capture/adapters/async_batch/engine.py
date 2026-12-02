@@ -69,14 +69,16 @@ def setup(core):
     state.ready('async-engine', queue_depth=core.batch_queue_size, scheduler=scheduler, executor=backend)
 
 
-def install(cls):
+def install(cls, *, asynchronous=True):
     original = cls.__init__
 
     @wraps(original)
     def initialize(self, *args, **kwargs):
         original(self, *args, **kwargs)
         try:
-            setup(self)
+            state.ready('engine-scheduling', async_scheduling=getattr(self, 'async_scheduling', '缺失'))
+            if asynchronous:
+                setup(self)
         except Exception as error:
             state.fail(state.root(), error)
 

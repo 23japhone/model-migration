@@ -26,6 +26,8 @@ def deployment(source_ref):
     if handoff['endpoint'] != declared['service']['endpoint']:
         raise ValueError('部署报告、设备声明与服务地址身份不一致')
     capture = handoff.get('worker_capture', {})
+    if not capture and '--async-scheduling' in {arg.replace('_', '-') for arg in declared['service'].get('command', [])}:
+        raise ValueError('显式异步调度与 Token 定向采集冲突')
     if capture != details.get('worker_capture') or capture.get('status') != 'prepared':
         raise ValueError('部署未交接 prepared 的 worker_capture')
     preparation = read_bound(capture['receipt'])
@@ -34,7 +36,7 @@ def deployment(source_ref):
         raise ValueError('采集准备回执的尝试身份不一致')
     config = preparation['config']
     read_bound(config)
-    return source['inputs'], handoff, preparation
+    return source['inputs'], handoff, {**preparation, 'expected_ranks': len(declared['npu']['devices'])}
 
 
 def process_matches(path, record):
@@ -78,6 +80,8 @@ def live(handoff, preparation, attempt):
         ready = validate_members(topology, identities)
     else:
         ready = worker_capabilities(root, preparation, identities)
+    if not preparation.get('graph'):
+        ready['engine_identity'] = identities['engine']
     return {**ready, 'observed_hooks': observed} if observed else ready
 
 

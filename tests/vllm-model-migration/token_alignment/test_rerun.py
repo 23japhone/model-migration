@@ -58,9 +58,26 @@ class TargetedRerun(unittest.TestCase):
         rows = [{'subset': 'main', 'sample_id': n} for n in (2, 3)]
         with TemporaryDirectory() as folder, patch.object(
                 run, 'capture_case', create=True, side_effect=[ValueError('capture failed'), rows[1]]):
-            successful, issues = run.collect_cases(Path(folder), {}, rows, {})
+            with patch.object(run, 'invoke', return_value={'status': 'completed'}):
+                successful, issues = run.collect_cases(Path(folder), {}, rows, {'raw': 'deployment'}, {})
             self.assertEqual(successful, [rows[1]])
             self.assertEqual(issues, [{**rows[0], 'message': 'capture failed'}])
+
+    def test_failed_deployment_check_prevents_all_four_sessions(self):
+        from precision.token_run import run
+        rows = [{'subset': 'main', 'sample_id': n} for n in range(4)]
+        with patch.object(run, 'invoke', side_effect=run.TokenSchedulingBlocked('rank 1 实际为 True')) as check, \
+                patch.object(run, 'capture_case') as capture:
+            with self.assertRaisesRegex(ValueError, 'rank 1'):
+                run.collect_cases(Path('/unused'), {}, rows, {'raw': 'deployment'}, {})
+            check.assert_called_once_with(Path('/unused'), {'operation': 'check', 'source': 'deployment',
+                                                            'profile': 'token_prediction'})
+            capture.assert_not_called()
+        manifest = {'detailed_report': {}}
+        with patch.object(run, 'finish') as finish:
+            run.finish_error(manifest, run.TokenSchedulingBlocked('rank 1 实际为 True'))
+            finish.assert_called_once_with(manifest, 'blocked')
+            self.assertEqual(manifest['detailed_report']['token_scheduling']['reason'], 'rank 1 实际为 True')
 
     def test_dataset_total_is_not_a_fallback_roster(self):
         from precision.token_run.run import checked_rows

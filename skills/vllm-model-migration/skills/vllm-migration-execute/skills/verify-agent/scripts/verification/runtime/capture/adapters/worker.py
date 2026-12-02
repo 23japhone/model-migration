@@ -59,10 +59,9 @@ class Recorder:
         layers = [item['path'] for item in self.architecture['layers']]
         parallel = runner.vllm_config.parallel_config
         from .async_batch.sources import runner_mode
-        async_mode = runner_mode(runner, parallel)
-
         identity = tp.worker_group(runner)
         self.rank = identity['rank']
+        async_mode = runner_mode(runner, parallel, self.rank)
         self.world_size = identity.get('world_size', 1)
         role = 'worker' if self.world_size == 1 else f'worker-rank{self.rank}'
         if self.world_size > 1:
@@ -75,6 +74,7 @@ class Recorder:
         if async_mode and not batch_capable:
             raise ValueError('异步采集要求 BF16、单卡、冷前缀和至少两个请求行')
         state.ready(role, **prepare_worker(self, model), **identity, mode='eager', synchronous=not async_mode,
+                    use_async_scheduling=async_mode,
                     batch_identity=batch_capable, batch_joint=batch_capable and not self.module_hook_error, vocab_size=self.size, layers=layers,
                     modules=self.modules, architecture=self.architecture, direct_eager_modules=self.direct_calls.paths if self.direct_calls else [],
                     module_hook_error=self.module_hook_error, vision_error=self.vision_error,

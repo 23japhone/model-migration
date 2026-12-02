@@ -128,7 +128,11 @@ process长期服务的主PID已退出而原组号仍有成员时，不能以成�
 
 ## 正式评测采集会话
 
-`verify.py --action capture-session` 沿用 request/work-root/run-id/plan。begin 请求字段为 operation=begin、source 部署报告摘要引用、owner_pid；返回不可变 session 引用，租约绑定 PID/启动身份、部署、派生配置和 nonce。其余操作的 source 为 session 引用：单请求 arm 在顶层填写 sample_key/native_id/trace_id，可选正整数 cache_output_index 或 `cache_capture={"mode":"full_request","max_request_snapshot_bytes":正整数}`。后者要求部署使用全层缓存观察；seal 必填 trace_id 与 http.request/http.response 原始字节文件 `{path,sha256}`；end/status 无其他字段。--plan 仅校验形状，零目标环境访问和写入。
+客户同步 Eager 定向部署优先使用与最终镜像及解释器匹配的 CLI 观察。缺少观察时，`worker_capture.probe_sync_scheduling=true` 让最终载体运行原生 API server 的 CLI 探针。支持关闭异步时，采集包装命令显式加入 `--no-async-scheduling`。准备回执 `sync_switch.status` 记录 supported、unsupported 或 unknown。后两种情况保留部署参数，由在线检查判断实际调度。
+
+`verify.py --action capture-session` 沿用 request/work-root/run-id/plan。Token 定向重跑先提交 `{"operation":"check","profile":"token_prediction","source":{"path":"部署报告绝对路径","sha256":"报告摘要"}}`。该操作核验引擎和每个预期 rank 的进程身份与实际调度，成功返回 `engine` 和 `workers`，失败返回 blocked 及具体原因。检查期间不创建会话租约。引擎和所有 rank 必须明确报告异步调度为 false；旧部署缺少回执时须重新部署后才能开始新的 Token 采集。每题 arm 再次核验。历史结果可继续离线读取。
+
+begin 请求字段为 operation=begin、source 部署报告摘要引用、owner_pid；返回不可变 session 引用，租约绑定 PID/启动身份、部署、派生配置和 nonce。其余操作的 source 为 session 引用：单请求 arm 在顶层填写 sample_key/native_id/trace_id，可选正整数 cache_output_index 或 `cache_capture={"mode":"full_request","max_request_snapshot_bytes":正整数}`。后者要求部署使用全层缓存观察；seal 必填 trace_id 与 http.request/http.response 原始字节文件 `{path,sha256}`；end/status 无其他字段。--plan 仅校验形状，零目标环境访问和写入。
 
 begin 核验自有 retained 服务、新适配器真实 worker/engine/frontend 就绪记录与摘要；prepared 不等于 ready。跨命令通过文件锁保护持久 lease 状态，不依赖上次命令持有的进程锁。旧 capture-one 在租约存在时也拒绝。重复 arm、已封存 trace、其他控制者或失活租约不覆盖现场。
 

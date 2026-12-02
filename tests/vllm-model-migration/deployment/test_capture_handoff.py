@@ -35,6 +35,9 @@ class CaptureHandoffTests(unittest.TestCase):
                 options = ['--model', *command[2:]]
                 command[:] = ['python', *flags, '-m', 'vllm.entrypoints.openai.api_server', *options]
                 self.observed = [PYTHON, *flags, BOOTSTRAP, 'module', *options]
+            if self.evidence == 'sync-switch':
+                inputs['worker_capture']['probe_sync_scheduling'] = True
+                self.observed.append('--no-async-scheduling')
             self.command = command
             self.handoff['workers'] = {'listener_identities': [IDENTITY]}
             self.archive_preparation()
@@ -48,6 +51,8 @@ class CaptureHandoffTests(unittest.TestCase):
             preparation = {'status': 'prepared', 'requested_python': PYTHON,
                            'config': {**sources.ref(config), 'runtime_path': CONFIG},
                            'adapter_files': {'bootstrap.py': sources.ref(script)['sha256']}}
+            if self.evidence == 'sync-switch':
+                preparation['sync_switch'] = {'status': 'supported'}
             if self.evidence == 'missing-digest':
                 preparation['adapter_files'].clear()
             if self.evidence == 'unavailable':
@@ -93,6 +98,17 @@ class CaptureHandoffTests(unittest.TestCase):
                 self.assertEqual(sources.read(output/'deployment.json')['server'], {
                     'model_path': str(case.model_root), 'host': '127.0.0.1', 'port': 18000,
                     'served_model_name': 'synthetic', 'enforce_eager': True, 'tensor_parallel_size': '2'})
+
+    def test_probed_switch_survives_wrapped_launch_and_three_file_export(self):
+        case, session, entry = self.scenario(evidence='sync-switch')
+        self.assertNotIn('--no-async-scheduling', case.command)
+        original = sources.bound(case.handoff['declared_request'])
+        preparation = sources.bound(case.handoff['worker_capture']['receipt'])
+        self.assertEqual(launch_command({**original, '_capture_preparation': preparation}), case.observed)
+        result = deliver(session, entry, CAPACITY, case.environment(case.observed))
+        self.assertEqual(sources.read(result['manifest'])['status'], 'ready')
+        config = sources.read(case.base/'run/deliverables/deployment.json')
+        self.assertIs(config['server']['no_async_scheduling'], True)
 
     def assert_blocked(self, case, session, entry, argv):
         result = guarded(session, 'delivery', lambda: deliver(session, entry, CAPACITY, case.environment(argv)))

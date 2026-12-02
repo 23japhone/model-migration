@@ -5,7 +5,7 @@ import re
 import uuid
 
 from ... import outputs, request as schema
-from ...evidence import read_bound, write_json
+from ...evidence import read_bound, safe_text, write_json
 from .adapters.state import read
 from .generation import tensor_alignment, token_prediction
 from .batch_identity import session as batches
@@ -21,6 +21,11 @@ def validate(request):
     schema.fields(request['source'], ['path', 'sha256']); schema.absolute(request['source']['path'])
     if not schema.HASH.fullmatch(str(request['source']['sha256'])): raise ValueError('来源摘要无效')
     op = request['operation']
+    if op == 'check':
+        schema.fields(request, ['operation', 'source', 'profile'])
+        if request['profile'] != 'token_prediction':
+            raise ValueError('check 仅用于 token_prediction')
+        return
     permitted = {'begin': {'owner_pid'}, 'arm': {'sample_key', 'native_id', 'trace_id'},
                  'seal': {'trace_id', 'http'}, 'end': set(), 'status': set()}
     profile = request.get('profile')
@@ -97,6 +102,17 @@ def probe_directory(target, declared):
     return folder
 
 
+def check_prediction(request, target):
+    try:
+        declared, handoff, prep = deployment(request['source'])
+        folder = probe_directory(target, declared)
+        ready = live(handoff, prep, folder)
+        evidence = token_prediction.check_scheduling(Path(prep['config']['path']).parent, ready, prep['expected_ranks'])
+        return 0, {'status': 'completed', **evidence}
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
+        return 3, {'status': 'blocked', 'reason': safe_text(error)}
+
+
 def begin(request, target, run_id):
     declared, handoff, prep = deployment(request['source'])
     root = Path(prep['config']['path']).parent
@@ -122,7 +138,7 @@ def verify_arm(request, root, ready, preparation):
     if request.get('profile') == 'tensor_alignment':
         return tensor_alignment.verify_worker(ready)
     if 'profile' in request:
-        return token_prediction.verify_worker(ready)
+        return token_prediction.check_scheduling(root, ready, preparation['expected_ranks'])
     from .adapters.eager_calls import require_module_hooks
     require_module_hooks(ready)
     if request.get('cache_capture', {}).get('prefix_reuse') and not ready.get('decode_cache', {}).get('prefix_reuse'):
@@ -141,7 +157,7 @@ def verify_arm(request, root, ready, preparation):
 
 
 def arm(request, root, lease, ready, preparation):
-    if ready.get('synchronous') is False:
+    if ready.get('synchronous') is False and request.get('profile') != 'token_prediction':
         raise ValueError('异步 worker 仅支持批次身份和联合采集')
     if lease['state'] != 'idle' or (root / 'active.json').exists(): raise ValueError('已有活动请求')
     if any(row['trace_id'] == request['trace_id'] for row in lease['sealed']): raise ValueError('trace_id 已使用')
@@ -223,6 +239,8 @@ def operate(request, target):
 
 def run(request, target, run_id):
     validate(request)
+    if request['operation'] == 'check':
+        return check_prediction(request, target)
     if request['operation'] == 'begin': return begin(request, target, run_id)
     result = operate(request, target)
     return int(result['status'] in ('incomplete', 'failed')), result

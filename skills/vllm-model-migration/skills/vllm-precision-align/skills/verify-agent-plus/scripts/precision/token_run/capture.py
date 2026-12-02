@@ -11,6 +11,10 @@ from ..evidence import decode, write
 from ..quality.protocol import ref
 
 
+class TokenSchedulingBlocked(ValueError):
+    """当前部署无法证明同步 Eager Token 采集能力。"""
+
+
 def invoke(root, request, *, partial_tensor=False):
     label = request['operation'] + '-' + uuid.uuid4().hex
     path = root / (label + '.json')
@@ -23,6 +27,8 @@ def invoke(root, request, *, partial_tensor=False):
     if not result.stdout.strip():
         raise ValueError(f"预测采集 {request['operation']} 未交付回执，详见 {label}.stderr")
     response = decode(result.stdout)
+    if request['operation'] == 'check' and result.returncode == 3 and response.get('status') == 'blocked':
+        raise TokenSchedulingBlocked(response['reason'])
     if (partial_tensor and request['operation'] == 'seal' and result.returncode == 1
             and response.get('status') == 'incomplete' and response.get('tensor_bundle')):
         return response

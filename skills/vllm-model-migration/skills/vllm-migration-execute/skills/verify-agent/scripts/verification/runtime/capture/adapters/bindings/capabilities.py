@@ -28,6 +28,8 @@ EVENTS = {
 
 def enabled(root):
     roles = {INPUT, SCHEDULER, RUNNER, CHAT, TEXT}
+    if not (root / 'graph.json').is_file():
+        roles.add(CORE)
     for marker, role in [('parallel.json', EXECUTOR), ('async-batch.json', CORE), ('graph.json', GRAPH)]:
         if (root / marker).is_file():
             roles.add(role)

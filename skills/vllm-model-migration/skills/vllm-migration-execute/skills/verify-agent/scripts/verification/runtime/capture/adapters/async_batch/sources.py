@@ -27,10 +27,15 @@ def requested(command):
     return True
 
 
-def runner_mode(runner, parallel):
+def runner_mode(runner, parallel, rank):
     from .. import state
     asynchronous = (state.root() / 'async-batch.json').is_file()
-    if (not runner.model_config.enforce_eager or runner.use_async_scheduling != asynchronous
-            or runner.speculative_config or parallel.data_parallel_size != 1 or runner.debugger is not None):
-        raise ValueError('实际 worker 与 Eager 采集部署声明不符')
-    return asynchronous
+    actual = getattr(runner, 'use_async_scheduling', '缺失')
+    if actual is not asynchronous:
+        raise ValueError(f'rank {rank} 要求 use_async_scheduling={asynchronous}，实际为 {actual!r}')
+    if (not runner.model_config.enforce_eager or runner.speculative_config
+            or parallel.data_parallel_size != 1 or runner.debugger is not None):
+        raise ValueError(f'rank {rank} 与 Eager 部署不符：enforce_eager={runner.model_config.enforce_eager}, '
+                         f'speculative={bool(runner.speculative_config)}, dp={parallel.data_parallel_size}, '
+                         f'debugger={runner.debugger is not None}')
+    return actual

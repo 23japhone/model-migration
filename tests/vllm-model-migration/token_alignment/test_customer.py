@@ -49,7 +49,9 @@ class TokenCustomer(unittest.TestCase):
                       'service': {'ownership': 'owned', 'command': ['vllm', 'serve'], 'docker': {'mounts': []}},
                       'npu': {'devices': [0]}}
             session = SimpleNamespace(parent=dest.parent, value={'steps': {'allocation': {'receipt': {}}}})
-            attach(session, task, verify)
+            from unittest.mock import patch
+            with patch('customer_workflow.token_alignment.deployment.observed_options', return_value=['--no-async-scheduling']):
+                attach(session, task, verify)
             self.assertIn('--no-async-scheduling', verify['service']['command'])
             self.assertTrue(dest.is_dir())
             self.assertEqual(verify['worker_capture']['output_root'], str(dest))
