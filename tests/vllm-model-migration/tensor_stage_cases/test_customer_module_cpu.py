@@ -10,8 +10,53 @@ import test_module_cpu as cpu
 from build_tensor_stage_fixture import get, put, token_bundle
 
 
+def predictions_for_phase(root, quality, phase):
+    npu, gpu = [token_bundle(root, quality, side) for side in ('npu', 'gpu')]
+    if phase == 'decode':
+        return [npu, gpu]
+    bundle = get(npu)
+    case, = bundle['cases']
+    record = get(case['record'])
+    record['raw_logits'][0].reverse()
+    record['processed_probs'][0].reverse()
+    record['output_token_ids'][0] = 0
+    case['record'] = put(root/'prefill-token.json', record)
+    review = {**get(case['review']), 'record_sha256': case['record']['sha256']}
+    case['review'] = put(root/'prefill-review.json', review)
+    return [put(root/'prefill-bundle.json', bundle), gpu]
+
+
 @unittest.skipUnless(cpu.torch, '需要本地 CPU PyTorch')
 class CustomerModuleCPU(unittest.TestCase):
+    def test_qwen3_all_module_calls_from_customer_entry(self):
+        from qwen3_fixture import captured
+        for phase in ('prefill', 'decode'):
+            with self.subTest(phase=phase):
+                flow = customer.CustomerVerdicts()
+                flow.setUp()
+                self.addCleanup(flow.doCleanups)
+                first = flow.invoke([])
+                predictions = predictions_for_phase(flow.root, first['task_quality'][0]['report'], phase)
+                second = flow.invoke(predictions, previous=first, tensor_only=True)
+                diagnostic, = second['tensor_alignment'][0]['diagnostic_requests']
+                diag = get(diagnostic)
+                self.assertEqual(diag['phase'], phase)
+                prefix = diag['prefix_token_ids']
+                start = 0 if phase == 'prefill' else len(prefix)-1
+                folder = (flow.root/'qwen3').resolve()
+                folder.mkdir()
+                rows, gaps = captured(folder, start, len(prefix)-start, input_ids=prefix[start:], layers=40)
+                scope = {k:diag[k] for k in ('phase', 'position', 'case', 'prefix_token_ids', 'model_identity')}
+                capture = put(flow.root/'qwen3.json', {**scope, 'format': 'npu-cpu-capture-v1', 'level':'L0',
+                    'diagnostic_request':diagnostic, 'evidence_kind':'synthetic', 'targets':[], 'uncovered':gaps,
+                    'modules':rows, 'topology':{'tp_size':1, 'devices':['0']}, 'reproduction':{'status':'reproduced',
+                    'original':diag['predictions']['npu'], 'position':diag['position']}})
+                result = flow.invoke([*predictions, capture], previous=second, tensor_only=True)
+                case, = result['alignment_summary']['operator_tensor']['cases']
+                self.assertEqual(case['result'], 'aligned', case)
+                self.assertEqual(get(case['module_report'])['coverage']['compared_module_calls'], 565)
+                self.assertFalse(case['l1'])
+
     def test_failed_occurrence_only_and_recompare_on_tolerance_change(self):
         flow = customer.CustomerVerdicts()
         flow.setUp()

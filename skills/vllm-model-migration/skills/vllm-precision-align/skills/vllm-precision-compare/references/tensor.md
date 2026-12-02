@@ -18,6 +18,23 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 显式 CPU 参考需要与现场标量参数相符，例如 `Torch.add` 的 `alpha`。已核验的实参与参考定义冲突时，CPU 项记为 `not_evaluated`，报告指出设备和参数。两端已取得的张量仍按既定规则比较。
 
+## Qwen3-14B 的模块级 CPU 重算
+
+`--action module-cpu` 使用 worker 签发的 `qwen3.v1` 描述，适用于单卡、未量化 BF16、同步 Eager、单请求的 Qwen3 稠密因果解码器。Qwen3-14B 有 40 层，隐藏宽度 5120，MLP 中间宽度 17408，每层有 40 个查询头和 8 个 KV 头，每头 128 维，输入嵌入和输出头分别持有权重。[Hugging Face 配置](https://huggingface.co/Qwen/Qwen3-14B/blob/main/config.json) · [Transformers 实现](https://github.com/huggingface/transformers/blob/v4.51.3/src/transformers/models/qwen3/modeling_qwen3.py) · [vLLM Qwen3 实现](https://github.com/vllm-project/vllm/blob/v0.30.0/vllm/model_executor/models/qwen3.py)
+
+| 实际调用 | CPU 重算及比较内容 |
+| --- | --- |
+| `AscendVocabParallelEmbedding` | 用 Token ID 和输入嵌入权重取行 |
+| `AscendQKVParallelLinear`、`AscendMergedColumnParallelLinear`、`AscendRowParallelLinear` | 按现场权重执行投影，保留输出与偏置返回槽。组合模块按 Q/K/V 或 gate/up 的实际顺序分拆 |
+| `AscendRMSNorm` | 支持 Q/K 头归一化、层归一化和携带残差的双输出 |
+| `AscendRotaryEmbedding`、独立调用的 `AscendApplyRotaryEmb` | 按位置及实际 cos/sin 缓存旋转 Q/K；辅助模块使用现场的配对方式和计算精度 |
+| `AscendSiluAndMul`、`Qwen2MLP` | 分别比较 SwiGLU 激活和由门控、升维、降维投影组成的完整 MLP |
+| `Attention`、`Qwen3Attention` | 分组查询的因果注意力，以及包括 Q/K 归一化、RoPE 和输出投影的整段注意力 |
+| `Qwen3DecoderLayer`、`Qwen3Model`、`Qwen3ForCausalLM` | 从各自输入重算残差、解码器层和最终隐藏状态。根调用的路径为 `@root` |
+| `AscendLogitsProcessor` 和其实际接收的 `AscendParallelLMHead` | 使用输出头权重将选中的隐藏状态投影到词表。在 vLLM 中该权重由 logits 处理器使用，权重对象自身没有独立的 forward 调用 |
+
+组合模块按本次 forward、rank、父调用序号和子模块角色取得状态，用自己的输入重新计算每个子步骤。共享 RoPE 可在不同层调用；父模块的参考计算始终使用 CPU 计算的中间输出。预填充和解码均使用本层当前输入产生的新 K/V，分块预填充和解码另需当前步之前的历史 K/V。报告将缺少历史、无法确认的父子关系或缺少原件记入 `uncovered`，继续比较独立调用。适配未覆盖 TP 多卡、量化、滑窗或非因果 Qwen3 变体。
+
 ## 实物与来源
 
 `tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase`、`rank` 和实际来源 `evidence_kind`。单卡独立包使用 `rank=0`。多卡时每个子包填写实际 rank，比较入口读取[本端总索引](#单机多卡-tp-原件)。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。

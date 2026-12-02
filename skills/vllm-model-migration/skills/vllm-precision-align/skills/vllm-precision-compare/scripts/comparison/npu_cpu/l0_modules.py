@@ -110,7 +110,7 @@ def native_module(row, state, torch):
     name = kind.removeprefix('torch.nn.')
     supported = ACTIVATIONS.keys() | {'Sequential', 'Linear', 'Embedding', 'LayerNorm', 'RMSNorm'}
     if name not in supported or kind != 'torch.nn.' + name:
-        raise ValueError('该模块未提供可核实的 CPU forward')
+        raise ValueError(hint.get('reason') or '该模块未提供可核实的 CPU forward')
     cls = getattr(torch.nn, name, None)
     if cls is None or row['module_type'] != cls.__module__ + '.' + cls.__qualname__:
         raise ValueError('模块原始类型无法对应可信的 CPU forward')

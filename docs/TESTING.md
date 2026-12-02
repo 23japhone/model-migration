@@ -4,6 +4,15 @@
 
 ## 当前验证基准
 
+### Qwen3-14B 的 L0 模块重算
+
+离线回归通过客户公开入口分别触发预填充和解码。使用 40 层、缩小宽度的 BF16 模型，保留 5:1 的查询头与 KV 头比例；每次前向产生并比较 565 次模块调用，包括根模块和独立词表投影。另用两层模型核验分块预填充、共享 RoPE、跨页历史、错误写槽和子模块输出损坏时的逐调用结果。官方权重及 NPU 上新版采集器的端到端结果仍待实机验收。[模块回归](../tests/vllm-model-migration/tensor_alignment/test_qwen3_l0.py) · [客户入口回归](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_qwen3_l0.py -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_cases -p test_customer_module_cpu.py -k qwen3 -v
+```
+
 ### Token 定向重跑的同步调度核验
 
 2026-12-02，功能提交 `cdddae1` 合入本地 `dev`（`08a0891`）。全量离线回归共 1162 项，1159 项通过、3 项跳过。专项回归覆盖按目标 CLI 能力选择同步开关、引擎或任一 rank 缺少同步证据时整批零请求、预检后 worker 的 PID 被复用时拒绝 `arm`，以及将探测后生效的开关写入三文件交付。[同步调度用例](../tests/vllm-model-migration/token_alignment/test_sync_scheduling.py) · [四题阻断用例](../tests/vllm-model-migration/token_alignment/test_rerun.py) · [交付用例](../tests/vllm-model-migration/deployment/test_capture_handoff.py)
