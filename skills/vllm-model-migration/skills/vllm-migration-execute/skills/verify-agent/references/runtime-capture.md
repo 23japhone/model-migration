@@ -7,6 +7,7 @@
 | 环节 | 必需输入 | 可交给下一环节的输出 |
 | --- | --- | --- |
 | `verify` 准备并启动 | 原部署请求 + `worker_capture`，已声明可写输出路径 | 验证报告、最终部署交接、采集准备回执和配置摘要 |
+| `capture-session check`（单题 Token 预测） | 部署验证报告 `source={path,sha256}`、`profile="token_prediction"` | `completed` 附引擎和各 rank 的调度证据，或 `blocked` 附原因。此步无需租约 |
 | `capture-session begin` | 验证报告 `{path,sha256}`、调用控制进程 `owner_pid` | 不可变 `session={path,sha256}`；持久租约 |
 | `capture-session arm` | session 引用。单请求在顶层填写 `sample_key`、`native_id` 和唯一 `trace_id`。批次在 `requests[]` 中逐成员填写这三个字段 | 单请求返回活动目录，批次返回 `group_id` 与成员 trace 列表 |
 | 调用模型 | 每个成员发送带自己 `X-Precision-Trace` 的真实请求 | 调用方保存的原始 HTTP JSON 请求、JSON 或 SSE 响应字节及摘要 |
@@ -81,7 +82,15 @@ worker 就绪回执的 `batch_joint=true` 表示支持该服务的批次数值�
 
 ## 仅采集单题的 Token 预测
 
-在准备了 `worker_capture.adapter="msprobe_pytorch_eager"` 的自有单卡或单机纯 TP 服务上，worker 就绪记录的 `token_prediction=true` 表示支持这种采集。调用 `capture-session begin`，在每个实际评测请求转发前调用以下 arm。字符串或整数 `sample_key` 将作为跨端的样本 ID。
+在准备了 `worker_capture.adapter="msprobe_pytorch_eager"` 的自有单卡或单机纯 TP 服务上，先用部署验证报告执行 `check`。客户 `token-run` 在首题前自动执行这一步。
+
+```json
+{"operation":"check","source":{"path":"/work/deploy/verification-report.json","sha256":"<部署报告摘要>"},"profile":"token_prediction"}
+```
+
+检查要求引擎的 `async_scheduling` 和每个预期 rank 的 `use_async_scheduling` 均为布尔值 `false`，且对应 worker 支持同步 Eager 的 `token_prediction`。若返回 `blocked`，按 `reason` 检查引擎或对应 rank。旧部署缺少调度回执时，需要用当前适配器重新部署才能采集新题。历史采集结果仍可离线读取。[会话契约](contract.md#正式评测采集会话)
+
+检查通过后，调用 `capture-session begin` 取得租约。每题发送推理请求前执行以下 `arm`，再次核对实际进程身份和调度模式。字符串或整数 `sample_key` 用作跨端样本 ID。
 
 ```json
 {"operation":"arm","source":{"path":"/work/session/capture-session.json","sha256":"<会话摘要>"},"sample_key":37,"native_id":37,"trace_id":"test-37","profile":"token_prediction"}

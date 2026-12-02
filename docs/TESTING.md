@@ -4,6 +4,12 @@
 
 ## 当前验证基准
 
+### Token 定向重跑的同步调度核验
+
+2026-12-02，功能提交 `cdddae1` 合入本地 `dev`（`08a0891`）。全量离线回归共 1162 项，1159 项通过、3 项跳过。专项回归覆盖按目标 CLI 能力选择同步开关、引擎或任一 rank 缺少同步证据时整批零请求、预检后 worker 的 PID 被复用时拒绝 `arm`，以及将探测后生效的开关写入三文件交付。[同步调度用例](../tests/vllm-model-migration/token_alignment/test_sync_scheduling.py) · [四题阻断用例](../tests/vllm-model-migration/token_alignment/test_rerun.py) · [交付用例](../tests/vllm-model-migration/deployment/test_capture_handoff.py)
+
+目标 vLLM 0.30.0 昇腾镜像上的单题真实采集仍待验收。实机核验需保留同一部署的 `check` 回执，以及同题 `arm`、HTTP 原件和 `seal` 返回的预测回执。
+
 ### msProbe 包装启动后的三文件交付
 
 2026-12-02，修复 `c59ee33` 合入本地 `dev`（`e95a62b`）。全量离线回归运行 1149 项，1146 项通过，3 项因本机未加载可选 msProbe 跳过。
