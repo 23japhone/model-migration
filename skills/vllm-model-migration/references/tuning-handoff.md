@@ -23,7 +23,7 @@
 | --- | --- |
 | benchmark_plan.json | service.base_url 为部署回执根地址，无 /v1、凭据或查询串；model 为实际服务名。tokenizer_path 为评测进程可读的模型根，tokenizer_config.json 须有原模型摘要。benchmark 和 runtime_metrics 字段全部显式填写；并发无重复，整数和布尔类型严格区分。 |
 | accuracy_plan.json | service 身份同上；evaluation.model_path 使用实际服务名，对应 EvalScope --model。api_key 只允许空字符串或 EMPTY。数据集、顺序、子集、本地路径、limit、eval_batch_size 和超时与本次基线一致。 |
-| deployment.json | cann_path 为实际环境可读的 CANN 安装目录/版本文件，来源为原 runtime.env 或绑定同一部署的 API 进程环境快照中的 ASCEND_HOME_PATH / ASCEND_TOOLKIT_HOME；缺少依据或路径冲突则阻塞，不能只凭目录存在推断。env_variables 与设备证据绑定的 effective-runtime.json 中 runtime.env 完全一致；原始 runtime.env 保留不变，只有设备变量允许按真实映射派生。server.model_path 对应 vLLM --model，served_model_name/host/port 及其他字段与原 service.command 一致。 |
+| deployment.json | cann_path 为实际环境可读的 CANN 安装目录/版本文件，来源为原 runtime.env 或绑定同一部署的 API 进程环境快照中的 ASCEND_HOME_PATH / ASCEND_TOOLKIT_HOME；缺少依据或路径冲突则阻塞，不能只凭目录存在推断。env_variables 与设备证据绑定的 effective-runtime.json 中 runtime.env 完全一致；原始 runtime.env 保留不变，只有设备变量允许按真实映射派生。server.model_path 对应 vLLM --model，served_model_name、host、port 及其他字段取自本次部署生效的 vLLM 服务参数。 |
 
 两份 Plan 的 output_dir 固定为 `../outputs`，部署 log_file 固定为 `../outputs/server.log`，相对于最终 JSON 所在目录解析，避免复制旧日志/评测目录造成覆盖。模型、tokenizer、CANN 和数据路径使用实际运行主机的规范绝对路径；不把宿主模型路径自动替换成容器路径，也不复制开发机路径。
 
@@ -43,7 +43,9 @@
 
 `deployment` 必须与完整流程固定的部署交接内容一致。`processes` 保留采集时的原始 JSON 数组，每项包含 `identity`、`argv`、`environment`，也可保留其他采集字段。导出器按 `workers.listener_identities` 中的整数 pid/pgid 和字符串 start_ticks 选择唯一匹配的 API 监听进程。快照摘要变化、进程身份缺失或匹配不唯一均阻塞。绑定记录的是采集当时的进程身份。
 
-实际 argv 等于原 `service.command` 时直接通过。对于 msProbe 包装启动，导出器按本次部署交接中的 `worker_capture.receipt` 读取并核对回执 SHA256。准备状态须为 `prepared`，且 `adapter_files` 中有 `bootstrap.py` 的 SHA256 记录。导出器按启动器的规则，用部署声明的 `runtime.python`、回执的 `config.runtime_path` 和原始参数构造完整 argv，与监听进程快照逐项比较。模块入口使用 `bootstrap.py module`，CLI 入口使用 `bootstrap.py cli serve`。命令不符时停止交付。`deployment.json.server` 始终从原声明的 vLLM 参数生成。采集目录清理后，可凭保留的准备回执和进程快照完成这项核对。
+`deployment.json.server` 以 `service.command` 为基础。若部署请求启用了 `worker_capture.probe_sync_scheduling`，且本次交接的采集准备状态为 `prepared`，导出器按 SHA256 读取准备回执。回执的 `sync_switch.status=supported` 时，启动器和导出器使用同一组服务参数。原声明省略同步开关时，生效命令仍包含 `--no-async-scheduling`，交付字段为 `server.no_async_scheduling=true`。`unsupported` 或 `unknown` 时沿用声明的参数。
+
+提供进程快照时，直接启动的监听进程可按原声明核对 argv。使用上述最终载体探测且采集已准备好时，快照必须匹配采集包装命令。核对包装命令需要准备回执中的 `bootstrap.py` 摘要和 `config.runtime_path`。导出器用部署解释器重建完整 argv，按模块入口的 `bootstrap.py module` 或 CLI 入口的 `bootstrap.py cli serve` 与监听进程逐项比较。采集目录归档后仍可用准备回执和进程快照核对。
 
 仅从该进程读取两个 CANN 路径变量。显式环境与快照均提供路径时，两边所有已提供的路径必须与 cann_path 一致；不静默覆盖冲突。只要显式提供了快照，就必须完整核验，不能因旧来源可用而忽略坏快照。`env_variables` 使用经过映射验证的有效环境，不补入该路径快照中的 CANN 或其他继承环境。
 
