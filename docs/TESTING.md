@@ -6,12 +6,16 @@
 
 ### Qwen3-14B 的 L0 模块重算
 
+2026-12-02，功能提交 `4edbded` 合入本地 `dev`（`3691e4d`）。该版本的全量离线回归共 1177 项，1174 项通过，3 项因解释器缺少可选 msProbe 跳过。
+
 离线回归通过客户公开入口分别触发预填充和解码。使用 40 层、缩小宽度的 BF16 模型，保留 5:1 的查询头与 KV 头比例；每次前向产生并比较 565 次模块调用，包括根模块和独立词表投影。另用两层模型核验分块预填充、共享 RoPE、跨页历史、错误写槽和子模块输出损坏时的逐调用结果。官方权重及 NPU 上新版采集器的端到端结果仍待实机验收。[模块回归](../tests/vllm-model-migration/tensor_alignment/test_qwen3_l0.py) · [客户入口回归](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
 
 ```bash
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_qwen3_l0.py -v
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_cases -p test_customer_module_cpu.py -k qwen3 -v
 ```
+
+两道题的历史 NPU 采集各有 563 条 `unresolved` 记录，另各有一次 `logits_processor` 因输出头对象无法封存而缺失。单独取两题中各 40 次 `AscendSiluAndMul` 的输入和输出，校验文件与张量值摘要后执行 CPU 激活参考，80 次均与 NPU 输出逐元素相等，最大绝对误差为 0。这项实物复核仅覆盖该激活函数。[真实模型验收](ROADMAP.md#客户三层精度实机验收)
 
 ### Token 定向重跑的同步调度核验
 

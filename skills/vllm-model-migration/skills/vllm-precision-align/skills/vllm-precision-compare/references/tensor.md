@@ -20,6 +20,21 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 ## Qwen3-14B 的模块级 CPU 重算
 
+已有同一目标步的 L0 采集包时，可以单独执行 CPU 比较。将逐题诊断请求和采集包各自的文件引用填入 `REQUEST` 指向的 JSON，把 `REPORT` 指向一个新的输出文件。
+
+```json
+{
+  "diagnostic_request": {"path": "/artifacts/npu-cpu-diagnostic-request.json", "sha256": "<诊断请求文件的 SHA256>"},
+  "capture": {"path": "/artifacts/npu-cpu-capture.json", "sha256": "<L0 采集包文件的 SHA256>"}
+}
+```
+
+```bash
+python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py" --action module-cpu --request "$REQUEST" --output "$REPORT"
+```
+
+在报告中，`coverage.observed_module_calls` 是采集包里的模块调用条数，`coverage.compared_module_calls` 是得到 `pass` 或 `fail` 的调用条数。若后者为 0，先查 `uncovered[].reason`，再核对采集记录的 `reference_hint.kind`。若旧包全部标为 `unresolved`，需要用新版 worker 重采该目标步。已有数值超限的调用见 `failed_modules`，可通过 `modules[].slots` 查看各输出槽位的比较结果。[目标步重采与续接](../../../references/tensor.md#客户任务与独立入口)
+
 `--action module-cpu` 使用 worker 签发的 `qwen3.v1` 描述，适用于单卡、未量化 BF16、同步 Eager、单请求的 Qwen3 稠密因果解码器。Qwen3-14B 有 40 层，隐藏宽度 5120，MLP 中间宽度 17408，每层有 40 个查询头和 8 个 KV 头，每头 128 维，输入嵌入和输出头分别持有权重。[Hugging Face 配置](https://huggingface.co/Qwen/Qwen3-14B/blob/main/config.json) · [Transformers 实现](https://github.com/huggingface/transformers/blob/v4.51.3/src/transformers/models/qwen3/modeling_qwen3.py) · [vLLM Qwen3 实现](https://github.com/vllm-project/vllm/blob/v0.30.0/vllm/model_executor/models/qwen3.py)
 
 | 实际调用 | CPU 重算及比较内容 |
