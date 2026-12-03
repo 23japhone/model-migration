@@ -151,6 +151,8 @@ flowchart TD
 
 Token 报告定位到同前文首差后，第三层消费已签发的诊断请求并核对 NPU 重放现场。L0 使用相同输入、模块属性和权重计算 CPU 参考，只对超限调用采集 L1。客户回执列出超限的 API、缺少 CPU 对照的调用和其他覆盖缺口。[Qwen3-14B 单卡 BF16 的模块清单、重算命令与覆盖数](skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 
+在已启用采集的单卡同步 Eager 部署上，可以用固定 prompt 核对 Qwen3-14B 某一步的 BF16 历史 K/V 和 attention 输出。请求包含部署回执、prompt 和输出 token 序号。[定点 attention 重放](skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/attention-replay.md)
+
 ## 支持范围与当前限制
 
 - 当前面向 vLLM / vLLM-Ascend；SGLang、框架自动选择、重新量化、训练、多机调度及自动算子根因定位不在当前范围内。

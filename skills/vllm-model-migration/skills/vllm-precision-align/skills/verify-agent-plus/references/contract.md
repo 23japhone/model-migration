@@ -100,6 +100,10 @@ EvalScope 在固定输出预算下保留原生评分：HTTP `finish_reason=lengt
 
 `validator.py --action tensor-run` 复用首轮 NPU 的 `native_request`、`quality_report` 和阶段的 `selection`。请求另传 `tensor_plans` 引用列表，每道入选题对应一份冻结清单，绑定其首异常位置与两端预测。回执的 `evidence.tensor_bundles` 与 `evidence.replay_reviews` 分别指向已采集题目的 NPU 张量包和同轮评分记录。定向采集核验实际 HTTP 模型、输入、响应和封存回执。两端 TP 卡数须与冻结计划一致。多卡时每题交付一份总索引，索引引用本端各 rank 的目标前向原件。评分缺失时保留采集结果，在对应评分记录写入 `status=unavailable` 和原因。采集失败的题目见 `detailed_report.case_errors`。[阶段采集与续接](../../../references/tensor.md)
 
+## 固定输入的 attention 重放
+
+`validator.py --action attention-replay` 接受 `deployment`、`prompt`、`output_index` 三个字段。它在保留的 Qwen3-14B 部署上采集目标步，再调用 CPU 比较；无需客户首差诊断请求。[请求示例、运行条件与报告判读](attention-replay.md)
+
 ## NPU CPU 首差定向重放
 
 `validator.py --action npu-cpu-capture --request ... --work-root ... --run-id ...` 消费 `npu-cpu-diagnostic-request-v1`。顶层字段为 `schema_version="1.0"`、`diagnostic_request={path,sha256}`、`level` 和 `targets`。L0 使用空目标数组。L1 还必须传 `l0_report={path,sha256}`，每个目标为 `{module_path,occurrence,rank,input_sha256}`，且属于该报告中已确认超差的实测 L0 调用。计划模式只核验形状和输出边界。
