@@ -6,7 +6,9 @@
 
 ### Qwen3-14B 的定点 attention 重放
 
-专项回归覆盖两个写缓存入口、按层按槽保存的真实 CPU 张量、40 层缩小宽度的 BF16 prefill 与跨页 decode、损坏原件和交换 K/V 的诊断。加载 MindIE Debugger 源码时，写侧测试使用实际 `MemoryWatchpoint`。在包外部署上使用官方权重运行的验收步骤见[定点 attention 实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/attention-replay.md)。
+功能提交 `45668d0` 已合入本地 `dev`（`eb4d30d`）。该版本全量离线回归 1186 项，1183 项通过、3 项跳过。9 项专项测试均通过，覆盖两个写缓存入口、40 层缩小宽度 BF16 模型的 prefill 与跨页 decode，以及原件损坏、K/V 互换时的报告。写侧用例在 CPU 张量上运行 MindIE Debugger 的 `MemoryWatchpoint`。
+
+官方 Qwen3-14B 权重的 NPU 验收待完成。需分别取得从位置 0 开始的 prefill 和历史跨至少两页的单 token decode 回执，核对 40 层的 K/V、内外 attention 输出及开关采集时的生成 token。[定点 attention 实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/attention-replay.md)。
 
 ```bash
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_attention_replay.py -v
