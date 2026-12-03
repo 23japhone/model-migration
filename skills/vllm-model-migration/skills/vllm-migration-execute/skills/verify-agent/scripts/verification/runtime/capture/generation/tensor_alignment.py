@@ -29,6 +29,9 @@ def snapshot_plan(request, folder, ready):
     if plan['format'] == 'npu-cpu-worker-plan-v1':
         from ..diagnostic.authority import verify
         verify(plan,ready)
+    if plan['format'] == 'qwen3-attention-replay-plan-v1':
+        from ..diagnostic.attention_replay import verify_plan
+        verify_plan(plan, request, ready)
     devices = [member.get('physical_id') for member in ready.get('rank_workers', [ready])]
     validate_topology(plan, 'npu', devices)
     if plan['case']['sample_id'] != request['sample_key']:
@@ -144,6 +147,10 @@ def seal(request, authority, handoff, folder, intent, ready):
     mapped, engine, _ = bound_generation(folder, request)
     digest = intent['tensor_plan']['sha256']
     _, plan = read_plan(folder / 'tensor-plan.json', digest)
+    if plan['format'] == 'qwen3-attention-replay-plan-v1':
+        from ..diagnostic.attention_replay import seal as seal_attention
+        dest = seal_attention(folder, intent, ready, mapped, engine['token_ids'], plan)
+        return receipt(request, authority, handoff, folder, intent, dest, 'completed')
     if plan['format'] == 'npu-cpu-worker-plan-v1':
         from ..diagnostic.seal import seal_bundle
         dest = seal_bundle(folder, intent, ready, mapped, engine['token_ids'], plan)

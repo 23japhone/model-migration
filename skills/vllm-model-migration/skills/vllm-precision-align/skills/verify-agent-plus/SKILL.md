@@ -59,4 +59,6 @@ python3 /完整资源/skills/vllm-model-migration/skills/vllm-precision-align/sk
 
 显式 backend 优先；未声明 backend 且使用原有 `.py` 配置的请求按 AISBench 兼容识别，其他新请求默认 EvalScope。旧请求明确填写的 version 仍作为安装版本期望值核验，不查询最新；直接精度请求省略它即可跟随稳定发布；客户生成请求保持实际明确版本。工具不可用或配置不兼容时阻塞，不自动回退。历史分析依据来源工具及实际版本，不联网核验 latest。EvalScope 与 AISBench 的分数不能直接作为彼此的相对基线。新版原生格式仍须通过配置与证据核验，不能将尚未发布的版本表述为已经验收。
 
+单卡 Qwen3-14B 的定点验收使用 `validator.py --action attention-replay`，输入部署回执、固定 prompt 和目标输出序号。[运行方式及报告字段](references/attention-replay.md)
+
 示例：[默认测量请求](assets/request.example.json)、[EvalScope 配置](assets/evalscope-config.example.json)、[AISBench 请求](assets/request.aisbench.example.json)、[AISBench 配置](assets/aisbench-config.example.py)、[分析请求](assets/analyze.example.json)。示例路径和摘要必须替换为实际资料，不能作为运行证据。
