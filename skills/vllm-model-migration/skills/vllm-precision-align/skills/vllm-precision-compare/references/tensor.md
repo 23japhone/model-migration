@@ -20,6 +20,8 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 ## Qwen3-14B 的模块级 CPU 重算
 
+用固定 prompt 专项复核 40 层 attention 和真实分页缓存时，使用 [attention-replay 的采集与比较入口](../../verify-agent-plus/references/attention-replay.md)。
+
 已有同一目标步的 L0 采集包时，可以单独执行 CPU 比较。将逐题诊断请求和采集包各自的文件引用填入 `REQUEST` 指向的 JSON，把 `REPORT` 指向一个新的输出文件。
 
 ```json

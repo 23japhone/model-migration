@@ -150,6 +150,12 @@ def inspect_gpu(path, include_samples=False):
 
 
 def operation_for(action, value):
+    if action == 'attention-replay':
+        if set(value) != {'receipt'}:
+            raise ValueError('attention-replay 需要采集会话封存回执')
+        path_of(value['receipt']['path'])
+        from comparison.npu_cpu.attention_replay import run as replay
+        return replay
     if action in ('module-cpu', 'api-cpu'):
         required = {'diagnostic_request', 'capture'}
         if action == 'api-cpu':
@@ -178,7 +184,7 @@ def main():
     operation = parser.add_mutually_exclusive_group(required=True)
     operation.add_argument("--request")
     operation.add_argument("--inspect-gpu", help="只读核验历史 GPU 资料并列出原生成绩")
-    parser.add_argument("--action", choices=("quality", "token", "tensor", "module-cpu", "api-cpu"))
+    parser.add_argument("--action", choices=("quality", "token", "tensor", "module-cpu", "api-cpu", "attention-replay"))
     parser.add_argument("--include-samples", action="store_true", help="核验 GPU 归档时同时提取逐题成绩")
     parser.add_argument("--output")
     parser.add_argument("--work-root")
