@@ -74,4 +74,5 @@ def hint(module, eligible):
         extra = 'gather_output' if kind == 'ColumnParallelLinear' else 'input_is_parallel reduce_results'
         return {'kind':'vllm.'+kind, 'has_bias':module.bias is not None, 'quant_method':type_name(module.quant_method),
                 **attributes(module, 'tp_rank tp_size input_size output_size skip_bias_add return_bias '+extra)}
-    return unknown
+    from .torch_layer import describe
+    return describe(module, torch) or unknown

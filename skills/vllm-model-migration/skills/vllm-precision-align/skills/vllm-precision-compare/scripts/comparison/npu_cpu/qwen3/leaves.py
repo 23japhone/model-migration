@@ -1,12 +1,7 @@
 """单卡未量化 Qwen3 的基础运算；返回槽位与昇腾模块一致。"""
 from ..l0_data import load
 from ..l0_modules import scalar
-
-
-def gated(x):
-    import torch
-    gate, up = x.float().chunk(2, dim=-1)
-    return (torch.nn.functional.silu(gate) * up).to(x.dtype)
+from ..upstream.swiglu import gated
 
 
 def apply_rotary(x, cos, sin, neox, fp32=True):

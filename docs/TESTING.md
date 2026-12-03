@@ -17,6 +17,17 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_ca
 
 两道题的历史 NPU 采集各有 563 条 `unresolved` 记录，另各有一次 `logits_processor` 因输出头对象无法封存而缺失。单独取两题中各 40 次 `AscendSiluAndMul` 的输入和输出，校验文件与张量值摘要后执行 CPU 激活参考，80 次均与 NPU 输出逐元素相等，最大绝对误差为 0。这项实物复核仅覆盖该激活函数。[真实模型验收](ROADMAP.md#客户三层精度实机验收)
 
+### L0 的上游模块前向
+
+在装有 CPU PyTorch、vLLM 和 Transformers 的解释器中，用以下两条命令验证当前安装包。第一条覆盖非默认 Softplus、多通道 PReLU、vLLM 原生父前向、Transformers 门控 MLP、错误布局和依赖缺失。第二条通过客户入口分别核对 40 层缩宽 BF16 用例的预填充和解码，每阶段 565 次模块调用、40 次完整 MLP，并核对单次 MLP 输出超差时的 L1 目标。两组均使用本地产生的张量。[上游前向用例](../tests/vllm-model-migration/tensor_alignment/test_upstream_forward.py) · [客户入口用例](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
+
+2026-12-04，使用基点 `8e569bf` 的 worker 与客户诊断请求生成旧格式的预填充和解码包。新旧比较器读取同一包，除输出报告路径外逐字段相同。用新版 worker 对相同输入重新采集，两阶段各 565 个调用身份、885 个槽位结果与基点一致，未覆盖数均为零。每阶段 40 个 MLP 运行了本地 Transformers 的父前向，单独的 vLLM 用例运行了本地 vLLM 的父前向。环境为 PyTorch 2.10.0、vLLM 0.19.1、Transformers 5.6.2。这次使用缩宽模型和合成张量，官方权重的 NPU 采集仍待实机验收。
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_upstream_forward.py -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_cases -p test_customer_module_cpu.py -k qwen3 -v
+```
+
 ### Token 定向重跑的同步调度核验
 
 2026-12-02，功能提交 `cdddae1` 合入本地 `dev`（`08a0891`）。全量离线回归共 1162 项，1159 项通过、3 项跳过。专项回归覆盖按目标 CLI 能力选择同步开关、引擎或任一 rank 缺少同步证据时整批零请求、预检后 worker 的 PID 被复用时拒绝 `arm`，以及将探测后生效的开关写入三文件交付。[同步调度用例](../tests/vllm-model-migration/token_alignment/test_sync_scheduling.py) · [四题阻断用例](../tests/vllm-model-migration/token_alignment/test_rerun.py) · [交付用例](../tests/vllm-model-migration/deployment/test_capture_handoff.py)

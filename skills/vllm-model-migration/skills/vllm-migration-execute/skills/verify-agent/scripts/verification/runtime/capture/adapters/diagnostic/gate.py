@@ -6,6 +6,8 @@ from threading import get_ident
 import os
 
 from ..alignment.gate import module_path, replace
+from .call_tree import Calls
+from .gated_mlp import describe as describe_mlp
 from .reference import hint, ordinary_forward, type_name
 from .qwen3.capture import Capture
 from .qwen3.descriptors import model_config, descriptor
@@ -26,6 +28,9 @@ class ModuleGate:
         self.qwen = Capture(model, config, list(positions)) if config else None
         self.rank = rank
         self.level = plan['level']
+        self.calls = Calls()
+        self.model = model
+        self.tp_size = plan.get('topology', {}).get('npu', {}).get('tp_size', 1)
         self.targets = {(t['module_path'],t['occurrence']):t for t in plan['targets'] if t['rank'] == rank}
         self.names = {id(module):name for name,module in model.named_modules() if name}
         self.coverage = coverage
@@ -111,8 +116,11 @@ class ModuleGate:
                'native_name':name,'module_type':type_name(module)}
         try:
             args, kwargs = io.args, io.kwargs or {}
+            if persist:
+                row['parent_call'] = self.calls.enter(name, module, self.ordinal)
             if self.qwen:
-                row['qwen3_call'] = self.qwen.enter(name, module, self.ordinal)
+                if persist:
+                    row['qwen3_call'] = row['parent_call']
                 args, kwargs = self.qwen.inputs(module, args, kwargs)
             args = self.snap.tree(args, persist)
             kwargs = self.snap.tree(kwargs, persist)
@@ -135,24 +143,27 @@ class ModuleGate:
             recursive = reference['kind'] == 'torch.nn.Sequential'
             return {key:self.snap.parameter(val) for key,val in named(recurse=recursive, remove_duplicate=False)}
         try:
+            extras = {}
             reference = {'kind':'unresolved'}
             if not autocast(torch) and id(module) in self.eligible:
+                mlp = describe_mlp(module, self.model, self.eligible, self.tp_size)
+                if mlp is not None:
+                    extras['upstream_mlp'] = mlp
                 reference = (descriptor(module, self.qwen.config) if self.qwen else None) or hint(module, self.eligible)
         except (AttributeError, TypeError, ValueError) as error:
             reference = {'kind':'unresolved', 'reason': str(error)}
         return {'parameters':values(module.named_parameters), 'buffers':values(module.named_buffers),
-                'training':module.training,'reference_hint':reference}
+                'training':module.training,'reference_hint':reference, **extras}
 
     def end(self, name, io):
-        if self.qwen:
-            self.qwen.leave(name)
+        if self.level == 'L0':
+            self.calls.leave(name)
         row = self.pending.pop(name, None)
         if row is None:
             return
         try:
             if self.level == 'L0':
-                if self.qwen:
-                    row['last_ordinal'] = self.ordinal
+                row['last_ordinal'] = self.ordinal
                 row['output'] = self.snap.output(io.output)
             self.rows.append(row)
         except (ValueError, RuntimeError, TypeError, OSError) as error:

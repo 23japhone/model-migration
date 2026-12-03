@@ -1,7 +1,8 @@
 """以 worker 的动态调用树查找权重和上下文，用父输入独立执行组合模块。"""
 from collections import defaultdict
 
-from ..l0_data import check_inputs, convert, load
+from ..l0_data import arguments
+from ..upstream.mlp import Replay as PackedMLP
 from .attention import from_capture
 from .leaves import Leaf, gated
 
@@ -23,10 +24,11 @@ LEAVES = {'qkv': 'linear', 'row': 'linear', 'gate_up': 'linear', 'rms': 'rms', '
 
 
 class Replay:
-    def __init__(self, capture, size, torch):
+    def __init__(self, capture, size, torch, packed_forward=None):
         self.torch = torch
         self.size = size
         self.end = len(capture.get('prefix_token_ids', []))
+        self.packed_forward = packed_forward or PackedMLP(capture, size, torch).compute
         self.children = defaultdict(list)
         for row in capture['modules']:
             if not isinstance(row, dict) or not isinstance(row.get('forward_id'), str) or type(row.get('rank')) is not int:
@@ -37,12 +39,7 @@ class Replay:
                 self.children[key].append(row)
 
     def forward(self, row):
-        check_inputs(row)
-        def tensor(node):
-            return load(node, self.torch).tensor
-        args, kwargs = convert(row['args'], tensor), convert(row['kwargs'], tensor)
-        if not isinstance(args, tuple) or not isinstance(kwargs, dict):
-            raise ValueError('模块 args/kwargs 容器无效')
+        args, kwargs = arguments(row, self.torch)
         return self.compute(row, *args, **kwargs), 'qwen3_same_input_cpu_v1'
 
     def compute(self, row, *args, **kwargs):
@@ -72,6 +69,11 @@ class Block:
         child, = children
         if not self.row['ordinal'] < child['ordinal'] <= self.row['last_ordinal']:
             raise ValueError('子调用顺序越过父调用边界 ' + role)
+        if kind == 'mlp' and 'upstream_mlp' in child:
+            actual = child['upstream_mlp'].get('config', {})
+            if any(actual.get(key) != value for key, value in self.cfg.items()):
+                raise ValueError('MLP 现场配置与父解码器不同')
+            return self.graph.packed_forward(child, *args)[0]
         if TYPES.get(child['module_type']) != kind or child['reference_hint'].get('config') != self.cfg:
             raise ValueError('子模块类型或配置不符 ' + role)
         return self.graph.compute(child, *args)

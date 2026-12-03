@@ -84,20 +84,27 @@ def scale(node, torch):
     raise ValueError('FP8 原件缺少 fp8_scale 或明确的无缩放证据')
 
 
-def operands(row, torch):
+def argument_tensor(node, torch):
+    capture = load(node, torch)
+    # 任意量化模块的内部累积精度、反量化顺序不能从量化值猜测。
+    if node['dtype'].startswith('float8') and node.get('fp8_scaled') is not False:
+        raise ValueError('FP8 模块输入还需要与该模块计算一致的反量化参考')
+    return capture.tensor
+
+
+def arguments(row, torch):
     check_inputs(row)
-
     def operand(node):
-        capture = load(node, torch)
-        # 任意量化模块的内部累积精度、反量化顺序不能从量化值猜测。
-        if node['dtype'].startswith('float8') and node.get('fp8_scaled') is not False:
-            raise ValueError('FP8 模块输入还需要与该模块计算一致的反量化参考')
-        return capture.tensor
-
+        return argument_tensor(node, torch)
     args, kwargs = (convert(row[key], operand) for key in ('args', 'kwargs'))
     if not isinstance(args, tuple) or not isinstance(kwargs, dict):
         raise ValueError('模块 args/kwargs 容器无效')
+    return args, kwargs
+
+
+def operands(row, torch):
+    args, kwargs = arguments(row, torch)
     params, buffers = row['parameters'], row['buffers']
     if not isinstance(params, dict) or not isinstance(buffers, dict) or params.keys() & buffers.keys():
         raise ValueError('模块参数及缓冲区清单不完整或重复')
-    return args, kwargs, {k: operand(v) for k, v in (params | buffers).items()}
+    return args, kwargs, {k: argument_tensor(v, torch) for k, v in (params | buffers).items()}
