@@ -1,4 +1,5 @@
 """从客户入口补交 L0，实算 CPU Linear，再调容差复用同一份实物。"""
+from importlib.util import find_spec
 from pathlib import Path
 import sys
 import unittest
@@ -54,8 +55,39 @@ class CustomerModuleCPU(unittest.TestCase):
                 result = flow.invoke([*predictions, capture], previous=second, tensor_only=True)
                 case, = result['alignment_summary']['operator_tensor']['cases']
                 self.assertEqual(case['result'], 'aligned', case)
-                self.assertEqual(get(case['module_report'])['coverage']['compared_module_calls'], 565)
+                report = get(case['module_report'])
+                self.assertEqual(report['coverage']['compared_module_calls'], 565)
+                self.assertEqual(report['coverage']['uncovered_items'], 0)
+                mlps = [m for m in report['modules'] if m['module_path'].endswith('.mlp')]
+                self.assertEqual(len(mlps), 40)
+                if find_spec('transformers'):
+                    self.assertTrue(all(m['basis'] in ('vllm_mlp_forward', 'transformers_mlp_forward') for m in mlps))
+                else:
+                    self.assertTrue(all('fallback_reason' in m or m['basis'] == 'vllm_mlp_forward' for m in mlps))
+                self.assertEqual({(m['module_path'], m['occurrence'], m['rank']) for m in report['modules']},
+                                 {(r['module_path'], r['occurrence'], r['rank']) for r in rows})
                 self.assertFalse(case['l1'])
+                if phase == 'decode':
+                    self.check_mlp_l1(flow, predictions, second, capture)
+
+    def check_mlp_l1(self, flow, predictions, previous, capture):
+        material = cpu.ModuleCPU()
+        material.setUp()
+        self.addCleanup(material.doCleanups)
+        payload = get(capture)
+        target = next(r for r in payload['modules'] if r['module_path'].endswith('.mlp'))
+        target['output'] = material.tensor(cpu.torch.full(target['output']['shape'], 100., dtype=cpu.torch.bfloat16))
+        bad = put(flow.root/'bad-mlp.json', payload)
+        result = flow.invoke([*predictions, bad], previous=previous, tensor_only=True)
+        case, = result['alignment_summary']['operator_tensor']['cases']
+        identity = {k: target[k] for k in ('module_path', 'occurrence', 'rank', 'input_sha256')}
+        self.assertEqual(case['result'], 'mismatch')
+        self.assertEqual(case['failed_modules'], [identity])
+        only, = case['l1']
+        self.assertEqual(only['target'], identity)
+        report = get(case['module_report'])
+        self.assertEqual(report['coverage']['compared_module_calls'], 565)
+        self.assertFalse(report['uncovered'])
 
     def test_failed_occurrence_only_and_recompare_on_tolerance_change(self):
         flow = customer.CustomerVerdicts()

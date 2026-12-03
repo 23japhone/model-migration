@@ -218,6 +218,8 @@ class Qwen3Model(nn.Module):
 
 @origin(MODEL)
 class Qwen3ForCausalLM(nn.Module):
+    packed_modules_mapping = {'gate_up_proj': ['gate_proj', 'up_proj']}
+
     def __init__(self, layers=2):
         super().__init__()
         self.config = SimpleNamespace(**{**vars(CFG), 'num_hidden_layers': layers})

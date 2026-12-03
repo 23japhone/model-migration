@@ -107,10 +107,13 @@ def native_module(row, state, torch):
     training = row['training']
     if type(training) is not bool or not isinstance(kind, str):
         raise ValueError('缺少实际模块类型或训练状态')
+    if kind == 'torch.nn.discovered':
+        from .upstream.torch_layer import build
+        return build(row, state, torch)
     name = kind.removeprefix('torch.nn.')
     supported = ACTIVATIONS.keys() | {'Sequential', 'Linear', 'Embedding', 'LayerNorm', 'RMSNorm'}
     if name not in supported or kind != 'torch.nn.' + name:
-        raise ValueError(hint.get('reason') or '该模块未提供可核实的 CPU forward')
+        raise ValueError(row['reference_hint'].get('reason') or '该模块未提供可核实的 CPU forward')
     cls = getattr(torch.nn, name, None)
     if cls is None or row['module_type'] != cls.__module__ + '.' + cls.__qualname__:
         raise ValueError('模块原始类型无法对应可信的 CPU forward')
@@ -128,9 +131,19 @@ def native_module(row, state, torch):
 def forward(row, torch):
     hint = row['reference_hint']
     if hint['kind'] == 'unresolved':
-        raise ValueError('该模块未提供可核实的 CPU forward')
+        raise ValueError(hint.get('reason') or '该模块未提供可核实的 CPU forward')
     args, kwargs, state = operands(row, torch)
     if hint['kind'] == 'vllm.RMSNorm' and row['module_type'] == 'vllm.model_executor.layers.layernorm.RMSNorm':
         return rms_equivalent(hint, state, torch, *args, **kwargs), 'verified_cpu_equivalent'
     module = native_module(row, state, torch)
+    if hint['kind'] == 'torch.nn.discovered':
+        from .upstream.torch_layer import deterministic_forward
+        method = {'basis': 'torch_discovered_forward', 'reference': {
+            'package': 'torch', 'version': str(torch.__version__), 'sha256': hint['forward_sha256'],
+            'implementation': row['module_type'] + '.forward'}}
+        return deterministic_forward(module, args, kwargs, torch), method
+    if hint['kind'] == 'torch.nn.Sequential':
+        from .upstream.torch_layer import deterministic_forward, needs_dispatch_guard
+        if needs_dispatch_guard(hint):
+            return deterministic_forward(module, args, kwargs, torch), 'same_module_cpu_forward'
     return module(*args, **kwargs), 'same_module_cpu_forward'

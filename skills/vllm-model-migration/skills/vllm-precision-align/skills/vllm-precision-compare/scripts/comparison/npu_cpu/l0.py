@@ -5,9 +5,8 @@ import re
 from ..evidence import bound
 from ..tensor.contract import check_members, natural
 from . import l0_parallel
-from .qwen3.graph import Replay
+from .l0_replay import ModuleReplay
 from .l0_data import DATA_ERRORS
-from .l0_modules import forward
 from .l0_slots import Missing, frozen_policy, slots
 
 
@@ -94,7 +93,8 @@ def evaluated(row, meta, prediction, method, thresholds, torch):
     checks = slots(row['output'], prediction, ['output'], thresholds, torch)
     states = {slot['result'] for slot in checks}
     status = 'fail' if 'fail' in states else 'not_evaluated' if 'not_evaluated' in states else 'pass'
-    return {**meta, 'result': status, 'basis': method, 'slots': checks}
+    source = method if isinstance(method, dict) else {'basis': method}
+    return {**meta, 'result': status, **source, 'slots': checks}
 
 
 def peer_results(pending, size, thresholds, torch):
@@ -115,7 +115,7 @@ def peer_results(pending, size, thresholds, torch):
             yield {**meta, 'result': 'not_evaluated', 'reason': str(error), 'slots': []}
 
 
-def replay_group(members, size, thresholds, torch, qwen):
+def replay_group(members, size, thresholds, torch, replay):
     ranks = Counter(meta['rank'] for _, meta in members)
     pending = []
     for row, meta in members:
@@ -127,7 +127,7 @@ def replay_group(members, size, thresholds, torch, qwen):
             if row['reference_hint']['kind'] in (l0_parallel.COLUMN, l0_parallel.ROW):
                 pending.append((row, meta, l0_parallel.contribution(row, size, torch)))
                 continue
-            prediction, method = (qwen.forward(row) if row['reference_hint']['kind'] == 'qwen3.v1' else forward(row, torch))
+            prediction, method = replay.forward(row)
             yield evaluated(row, meta, prediction, method, thresholds, torch)
         except DATA_ERRORS as error:
             yield {**meta, 'result': 'not_evaluated', 'reason': str(error), 'slots': []}
@@ -137,9 +137,9 @@ def replay_group(members, size, thresholds, torch, qwen):
 def compare(capture, size, thresholds, torch):
     gaps = list(capture['uncovered'])
     modules, failed = [], []
-    qwen = Replay(capture, size, torch)
+    replay = ModuleReplay(capture, size, torch)
     for members in groups(capture, size, gaps):
-        for result in replay_group(members, size, thresholds, torch, qwen):
+        for result in replay_group(members, size, thresholds, torch, replay):
             target = {k: result[k] for k in TARGET}
             if result['result'] == 'fail':
                 failed.append(target)

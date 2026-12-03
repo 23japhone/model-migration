@@ -18,6 +18,14 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 显式 CPU 参考需要与现场标量参数相符，例如 `Torch.add` 的 `alpha`。已核验的实参与参考定义冲突时，CPU 项记为 `not_evaluated`，报告指出设备和参数。两端已取得的张量仍按既定规则比较。
 
+## L0 如何复用当前环境的 forward
+
+推理态 PyTorch 叶模块可随安装版本发现。worker 核实实例使用原生 `forward`，从构造签名读取可保存的标量属性，并记录类、实现摘要、参数和缓冲区。CPU 端按当前 `torch.nn` 的实际类、签名和摘要重建模块，以本次调用的输入执行。该路径覆盖直接委托给 PyTorch 函数、状态可完整还原的层，例如带非默认参数的 `Softplus` 和多通道 `PReLU`。已有的 `Linear`、归一化等描述继续使用原有读取方式。
+
+对于单卡未量化 BF16 的合并门控 MLP，worker 记录本次父子调用、现场配置、父前向摘要、投影类型、融合权重顺序和计算精度。比较器从同一 forward、rank 和父调用下绑定权重，优先执行当前安装的 vLLM 父类 `forward`，其源码摘要须与现场一致。两次投影使用 CPU Linear 语义，融合激活按 FP32 执行并舍入回 BF16。无法取得匹配的 vLLM 父前向时，比较器用现场模型配置创建 Transformers 的 meta 模型，按模块路径找到原生 MLP，核验投影、SiLU、乘法和返回值的计算图，再绑定本次权重和舍入位置。此过程使用本地包，无需下载模型权重。独立比较 MLP 和从 Decoder 重算其子调用时使用同一参考。
+
+`modules[].basis` 标识选用的路径，`reference` 记录上游包、版本、实现和源码摘要。比较超差后保留首次结果。布局不明、缺权重或子调用边界不符时，该调用进入 `uncovered`。旧采集包按原描述读取；对已具备完整 `qwen3.v1` 证据的新包，若 CPU 环境缺少匹配的 vLLM 实现且未安装 Transformers，可使用原有参考，报告记录 `fallback_reason`。符合相同投影、权重布局和舍入约定的新模型可直接复用；遇到新的融合算子、权重编码或模型路径映射时，需要补充相应的状态绑定和语义校验。
+
 ## Qwen3-14B 的模块级 CPU 重算
 
 用固定 prompt 专项复核 40 层 attention 和真实分页缓存时，使用 [attention-replay 的采集与比较入口](../../verify-agent-plus/references/attention-replay.md)。
@@ -35,9 +43,9 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py" --action module-cpu --request "$REQUEST" --output "$REPORT"
 ```
 
-在报告中，`coverage.observed_module_calls` 是采集包里的模块调用条数，`coverage.compared_module_calls` 是得到 `pass` 或 `fail` 的调用条数。若后者为 0，先查 `uncovered[].reason`，再核对采集记录的 `reference_hint.kind`。若旧包全部标为 `unresolved`，需要用新版 worker 重采该目标步。已有数值超限的调用见 `failed_modules`，可通过 `modules[].slots` 查看各输出槽位的比较结果。[目标步重采与续接](../../../references/tensor.md#客户任务与独立入口)
+在报告中，`coverage.observed_module_calls` 是采集包里的模块调用条数，`coverage.compared_module_calls` 是得到 `pass` 或 `fail` 的调用条数。若后者为 0，先查 `uncovered[].reason`，再核对采集记录的 `reference_hint.kind`。若旧包全部标为 `unresolved` 且没有可用的重算描述，需要用新版 worker 重采该目标步。已有数值超限的调用见 `failed_modules`，可通过 `modules[].slots` 查看各输出槽位的比较结果。[目标步重采与续接](../../../references/tensor.md#客户任务与独立入口)
 
-`--action module-cpu` 使用 worker 签发的 `qwen3.v1` 描述，适用于单卡、未量化 BF16、同步 Eager、单请求的 Qwen3 稠密因果解码器。Qwen3-14B 有 40 层，隐藏宽度 5120，MLP 中间宽度 17408，每层有 40 个查询头和 8 个 KV 头，每头 128 维，输入嵌入和输出头分别持有权重。[Hugging Face 配置](https://huggingface.co/Qwen/Qwen3-14B/blob/main/config.json) · [Transformers 实现](https://github.com/huggingface/transformers/blob/v4.51.3/src/transformers/models/qwen3/modeling_qwen3.py) · [vLLM Qwen3 实现](https://github.com/vllm-project/vllm/blob/v0.30.0/vllm/model_executor/models/qwen3.py)
+整段解码器的 `--action module-cpu` 重算使用 worker 签发的 `qwen3.v1` 描述，适用于单卡、未量化 BF16、同步 Eager、单请求的 Qwen3 稠密因果解码器。Qwen3-14B 有 40 层，隐藏宽度 5120，MLP 中间宽度 17408，每层有 40 个查询头和 8 个 KV 头，每头 128 维，输入嵌入和输出头分别持有权重。[Hugging Face 配置](https://huggingface.co/Qwen/Qwen3-14B/blob/main/config.json) · [Transformers 实现](https://github.com/huggingface/transformers/blob/v4.51.3/src/transformers/models/qwen3/modeling_qwen3.py) · [vLLM Qwen3 实现](https://github.com/vllm-project/vllm/blob/v0.30.0/vllm/model_executor/models/qwen3.py)
 
 | 实际调用 | CPU 重算及比较内容 |
 | --- | --- |
