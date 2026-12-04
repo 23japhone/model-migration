@@ -2,6 +2,8 @@
 
 使用官方 Qwen3-14B 全尺寸权重、未量化 BF16、单卡、同步 Eager 和单请求。通过 verify-agent 准备并保留带有新版 worker 采集适配器的自有部署，在 vLLM 启动参数中关闭前缀复用。运行前核对部署回执记录的实际设备、模型文件、CPU 内存、显存和证据目录可用空间。worker 环境需要 msProbe 和提供 `MemoryWatchpoint` 的 MindIE Debugger，执行比较的环境需要 CPU PyTorch。专项在每个实际前向内临时挂接写缓存算子，`worker_capture.decode_cache` 可用于独立的通用缓存调试，此专项直接安装自己的有限观察窗口。
 
+控制机使用带 CPU PyTorch 和 Docker CLI 的解释器。Docker worker 镜像内须能从 `mindie_debugger.precision` 导入 `MemoryWatchpoint`。本次适配采用上游提交 `831e03d64de24bda35a90f88e7b7dc8fe531e014`（Python 3.11+）。从该提交构建 wheel，记录 SHA256，在固定基础镜像的派生镜像中用 worker 解释器执行 `python -m pip install --no-index --no-deps <wheel路径>`，通过 verify-agent 重新部署并记录新镜像 ID。专项在第一条推理请求之前执行 `capture-session check` 的 `attention_replay` 检查。旧 worker、缺包或缺少某层写入挂点时返回 `status=blocked` 和退出码 3。预检后的实际写入以封存回执为准。
+
 在部署控制机创建包外请求 JSON。`deployment` 引用通过功能核验并保留服务的 verify-agent 报告或其复核报告，摘要填写实际文件的 SHA256。`prompt` 支持文本或非空的整数 token ID 列表。`output_index` 从 0 开始，1 表示生成第二个输出 token 的前向。
 
 ```json

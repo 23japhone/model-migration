@@ -12,7 +12,7 @@ from . import contract
 from .evidence import bound, load, write
 from .inputs import canonical, checked_model_file, deployment
 from .quality.protocol import ref
-from .token_run.capture import invoke, session
+from .token_run.capture import TokenSchedulingBlocked, invoke, session
 
 
 def validate(request):
@@ -74,7 +74,7 @@ def capture(folder, request, origin, inputs, identity, device):
     idx = request['output_index']
     payload = {'model':inputs['model']['name'],'prompt':request['prompt'],'temperature':0,
                'max_tokens':idx+1,'n':1,'return_token_ids':True,'stream':False}
-    invoke(folder, {'operation':'check','source':origin,'profile':'token_prediction'})
+    invoke(folder, {'operation':'check','source':origin,'profile':'attention_replay'})
     with session(folder,origin) as lease:
         baseline, control = generate(folder/'control',inputs,payload)
         if len(baseline['token_ids']) <= idx:
@@ -117,8 +117,10 @@ def command(args, request):
         result = load(report)
         summary.update(report=ref(report), result=result['result'])
         summary['status'] = 'passed' if summary['tokens_match'] and result['result']=='aligned' else 'failed'
+    except TokenSchedulingBlocked as error:
+        summary.update(status='blocked', reason=str(error))
     except (OSError, http.client.HTTPException, RuntimeError, ValueError, KeyError, TypeError,
             subprocess.SubprocessError) as error:
         summary.update(status='failed', reason=str(error))
     write(folder/'attention-replay-result.json',summary)
-    return (0 if summary['status']=='passed' else 1),summary
+    return {'passed':0, 'failed':1, 'blocked':3}[summary['status']],summary

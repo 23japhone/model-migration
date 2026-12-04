@@ -7,7 +7,19 @@ from ..tensors import file_ref
 from .seal import locate, rank_rows
 
 
+def require_worker(ready):
+    pid = ready.get('pid')
+    capability = ready.get('attention_replay', {})
+    if ready.get('rank_workers') or not ready.get('tensor_alignment'):
+        raise ValueError(f'worker {pid} 缺少单卡同步 L0 采集能力')
+    if capability.get('status') != 'ready':
+        reason = capability.get('reason', '缺少 attention_replay 能力回执，请加载新版采集适配器')
+        raise ValueError(f'worker {pid} 无法观测 KV 写入：{reason}')
+    return capability
+
+
 def verify_plan(plan, request, ready):
+    require_worker(ready)
     if ready.get('rank_workers') or 'attention_replay/watch.py' not in ready.get('adapter_files', {}):
         raise ValueError('专项需要加载写缓存观察器的单卡 worker')
     if plan['deployment'] != read_bound(request['source'])['source']:

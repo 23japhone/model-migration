@@ -3,6 +3,7 @@ from contextlib import ExitStack
 from functools import wraps
 import hashlib
 
+from .capability import watchpoint_type, writers
 from ..decode_cache.hooks import Names, bind_method
 from ..decode_cache.snapshots import fence, observer_only
 from ..diagnostic.qwen3.descriptors import ATTENTION
@@ -92,15 +93,11 @@ class WriteObserver:
         for path, module in model.named_modules():
             if type_name(module) != ATTENTION:
                 continue
-            hits = 0
-            for name in ('reshape_and_cache', 'do_kv_cache_update'):
-                method = getattr(module.impl, name, None)
-                device = getattr(method, '__globals__', {}).get('DeviceOperator')
-                if device is not None:
-                    wrapped = self.wrap(device.reshape_and_cache, path, watchpoint)
-                    bind_method(stack, module.impl, name, 'DeviceOperator', Names(device, reshape_and_cache=wrapped))
-                    hits += 1
-            if not hits:
+            methods = list(writers(module.impl))
+            for name, device in methods:
+                wrapped = self.wrap(device.reshape_and_cache, path, watchpoint)
+                bind_method(stack, module.impl, name, 'DeviceOperator', Names(device, reshape_and_cache=wrapped))
+            if not methods:
                 self.error(path, '后端缺少受支持的写缓存挂点')
 
 
@@ -118,8 +115,7 @@ def begin(rec):
     hooks = ExitStack()
     try:
         rec.frame['attention_platform']['device_name'] = torch.npu.get_device_name()
-        from mindie_debugger.precision import MemoryWatchpoint
-        observer.install(hooks, rec.runner.get_model(), MemoryWatchpoint)
+        observer.install(hooks, rec.runner.get_model(), watchpoint_type())
     except (ImportError, AttributeError, TypeError, ValueError, RuntimeError, OSError) as error:
         hooks.close()
         observer.error('*', error)

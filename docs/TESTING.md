@@ -8,10 +8,13 @@
 
 功能提交 `45668d0` 已合入本地 `dev`（`eb4d30d`）。该版本全量离线回归 1186 项，1183 项通过、3 项跳过。9 项专项测试均通过，覆盖两个写缓存入口、40 层缩小宽度 BF16 模型的 prefill 与跨页 decode，以及原件损坏、K/V 互换时的报告。写侧用例在 CPU 张量上运行 MindIE Debugger 的 `MemoryWatchpoint`。
 
-官方 Qwen3-14B 权重的 NPU 验收待完成。需分别取得从位置 0 开始的 prefill 和历史跨至少两页的单 token decode 回执，核对 40 层的 K/V、内外 attention 输出及开关采集时的生成 token。[定点 attention 实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/attention-replay.md)。
+2026-12-04 在 Ascend 910B2、vLLM-Ascend 0.30.0、CANN 9.2.1、msProbe 26.0.0 和 MindIE Debugger 0.1.0 上复验了官方 Qwen3-14B BF16 权重，单卡同步 Eager，关闭前缀缓存。部署七项通过。短 prefill 的 24 个位置取得 40 条写记录；跨页 decode 取得 80 条写记录，覆盖先前 840 个位置（页大小 128，共 7 页）和位置 840 的当步写入。两份报告的 40 层历史及当步 K/V 均逐字节一致，开关观测时生成的 token 一致。
+
+两次复验均为 `complete=true`、`result=mismatch`。各自 40 层的内外 attention 输出均已比较，均有元素超出现有 BF16 容差（`atol=1e-5`、`rtol=0.016`）。第 0 层内层 attention 在 prefill 和 decode 各有 399/122880 和 8/5120 个元素超限。原始部署尝试 ID 为 `532af6ba3cf24609a23c99e6e9e29a4a`，两份模块报告的尝试 ID 分别为 `90bc48b187e04750a6d7ee52d70ad83f` 和 `af42e18d8c504a23ac91595c18fbdf59`。[定点 attention 实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/attention-replay.md)。
 
 ```bash
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_attention_replay.py -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/worker_capture -p test_attention_replay_preflight.py -v
 ```
 
 ### Qwen3-14B 的 L0 模块重算

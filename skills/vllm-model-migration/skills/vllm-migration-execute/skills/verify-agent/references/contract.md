@@ -132,6 +132,8 @@ process长期服务的主PID已退出而原组号仍有成员时，不能以成�
 
 `verify.py --action capture-session` 沿用 request/work-root/run-id/plan。Token 定向重跑先提交 `{"operation":"check","profile":"token_prediction","source":{"path":"部署报告绝对路径","sha256":"报告摘要"}}`。该操作核验引擎和每个预期 rank 的进程身份与实际调度，成功返回 `engine` 和 `workers`，失败返回 blocked 及具体原因。检查期间不创建会话租约。引擎和所有 rank 必须明确报告异步调度为 false；旧部署缺少回执时须重新部署后才能开始新的 Token 采集。每题 arm 再次核验。历史结果可继续离线读取。
 
+Qwen3-14B 的定点重放使用 `check` 的 `attention_replay` profile，复用调度和进程身份核验，并核对 worker 的 L0、MindIE 导入和 40 层写挂点回执。缺少专项能力时返回 `blocked`。[运行时采集契约](runtime-capture.md)
+
 begin 请求字段为 operation=begin、source 部署报告摘要引用、owner_pid；返回不可变 session 引用，租约绑定 PID/启动身份、部署、派生配置和 nonce。其余操作的 source 为 session 引用：单请求 arm 在顶层填写 sample_key/native_id/trace_id，可选正整数 cache_output_index 或 `cache_capture={"mode":"full_request","max_request_snapshot_bytes":正整数}`。后者要求部署使用全层缓存观察；seal 必填 trace_id 与 http.request/http.response 原始字节文件 `{path,sha256}`；end/status 无其他字段。--plan 仅校验形状，零目标环境访问和写入。
 
 begin 核验自有 retained 服务、新适配器真实 worker/engine/frontend 就绪记录与摘要；prepared 不等于 ready。跨命令通过文件锁保护持久 lease 状态，不依赖上次命令持有的进程锁。旧 capture-one 在租约存在时也拒绝。重复 arm、已封存 trace、其他控制者或失活租约不覆盖现场。
