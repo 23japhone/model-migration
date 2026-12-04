@@ -25,6 +25,6 @@
 
 Qwen3-14B 的全模型 L0 重算待用官方全尺寸权重和新版 worker 在单卡 BF16、未量化、同步 Eager 文本推理下验收。分别保留预填充和解码目标步的诊断请求、L0 采集包与模块报告。逐步核对实际采集数、完成比较的调用数和缺口，重点检查根调用 `@root`、独立输出头的 `logits_processor` 以及解码注意力使用的本层历史 K/V。覆盖数以实机调用为准。[离线回归与历史 NPU 张量复核](TESTING.md#qwen3-14b-的-l0-模块重算)
 
-单独验收 attention 时，使用固定 prompt 的 `attention-replay` 入口，保存每层 KV 写后值与模块入口历史的核对结果。该专项的设备验收条件见[定点 attention 重放验证基准](TESTING.md#qwen3-14b-的定点-attention-重放)。
+固定 prompt 的 `attention-replay` 已在实机完成 prefill 与跨页 decode 的逐层比较。历史和当步 K/V 已逐字节对齐，专项待定位的是内外 attention 输出超出 BF16 容差的原因。全模型 L0 仍按上一段单独验收。[实机结果与复核依据](TESTING.md#qwen3-14b-的定点-attention-重放)
 
 SGLang 迁移、性能优化执行、量化/训练、多机调度、宿主插件发布等排除项不会因列出路线图成为隐含待办；扩大范围需要新的明确需求。
