@@ -7,6 +7,7 @@
 | 环节 | 必需输入 | 可交给下一环节的输出 |
 | --- | --- | --- |
 | `verify` 准备并启动 | 原部署请求 + `worker_capture`，已声明可写输出路径 | 验证报告、最终部署交接、采集准备回执和配置摘要 |
+| `capture-session check`（Qwen3-14B attention 重放） | 部署报告 `source={path,sha256}`、`profile="attention_replay"` | 核对单卡同步 Eager、实际 worker PID、MindIE MemoryWatchpoint 和逐层 KV 写挂点。成功交付调度证据及 `attention_replay.hooks`；阻塞时返回退出码 3 和原因，无需租约 |
 | `capture-session check`（单题 Token 预测） | 部署验证报告 `source={path,sha256}`、`profile="token_prediction"` | `completed` 附引擎和各 rank 的调度证据，或 `blocked` 附原因。此步无需租约 |
 | `capture-session begin` | 验证报告 `{path,sha256}`、调用控制进程 `owner_pid` | 不可变 `session={path,sha256}`；持久租约 |
 | `capture-session arm` | session 引用。单请求在顶层填写 `sample_key`、`native_id` 和唯一 `trace_id`。批次在 `requests[]` 中逐成员填写这三个字段 | 单请求返回活动目录，批次返回 `group_id` 与成员 trace 列表 |

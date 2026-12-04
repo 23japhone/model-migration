@@ -4,6 +4,7 @@ from pathlib import Path
 from .bindings.arguments import observe_arguments
 from time import perf_counter
 from .architecture import discover
+from .attention_replay.capability import capability as replay_capability
 import sys
 from . import parallel as tp
 
@@ -74,7 +75,7 @@ class Recorder:
         if async_mode and not batch_capable:
             raise ValueError('异步采集要求 BF16、单卡、冷前缀和至少两个请求行')
         state.ready(role, **prepare_worker(self, model), **identity, mode='eager', synchronous=not async_mode,
-                    use_async_scheduling=async_mode,
+                    use_async_scheduling=async_mode, attention_replay=replay_capability(model),
                     batch_identity=batch_capable, batch_joint=batch_capable and not self.module_hook_error, vocab_size=self.size, layers=layers,
                     modules=self.modules, architecture=self.architecture, direct_eager_modules=self.direct_calls.paths if self.direct_calls else [],
                     module_hook_error=self.module_hook_error, vision_error=self.vision_error,

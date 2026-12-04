@@ -3,6 +3,15 @@ from ...decode_cache.plan import slot_ranges
 from ...decode_cache.snapshots import fence
 
 
+def active_slots(mapping, count):
+    import torch
+    if not isinstance(mapping, torch.Tensor) or mapping.dtype not in (torch.int32, torch.int64):
+        raise ValueError('KV 槽位映射需要整型张量')
+    if mapping.ndim != 1 or len(mapping) < count:
+        raise ValueError('KV 槽位映射缺少有效行')
+    return mapping[:count].tolist()
+
+
 def addresses(meta, positions, pages, page_size):
     length, = meta.seq_lens.tolist()
     start = length - meta.num_actual_tokens
@@ -15,7 +24,7 @@ def addresses(meta, positions, pages, page_size):
     if any(b < 0 or b >= pages for b in blocks):
         raise ValueError('有效前文的物理 KV 页越界')
     slots = [blocks[i // page_size] * page_size + i % page_size for i in positions]
-    if meta.slot_mapping.tolist() != slots:
+    if active_slots(getattr(meta, 'slot_mapping', None), len(positions)) != slots:
         raise ValueError('当前 KV 写槽与页表不符')
     return {'positions': positions, 'blocks': blocks, 'page_size': page_size, 'slots': slots}
 
@@ -70,6 +79,13 @@ def collect(module, positions, save):
     if ctx.no_compile_layers[name] is not module:
         raise ValueError('注意力模块与当前前向上下文不同')
     meta = ctx.attn_metadata[name] if isinstance(ctx.attn_metadata, dict) else ctx.attn_metadata
-    if ctx.slot_mapping[name].tolist() != meta.slot_mapping.tolist():
-        raise ValueError('层的真实写槽与注意力元数据不同')
+    mappings = getattr(ctx, 'slot_mapping', None)
+    if mappings is not None and not isinstance(mappings, dict):
+        raise ValueError(f'{name} 的分层槽位映射格式无效')
+    if mappings:
+        count = meta.num_actual_tokens
+        if name not in mappings:
+            raise ValueError(f'{name} 在非空分层槽位映射中缺失')
+        if active_slots(mappings[name], count) != active_slots(getattr(meta, 'slot_mapping', None), count):
+            raise ValueError(f'{name} 的真实写槽与注意力元数据不同')
     return prefix_state(module.kv_cache, meta, positions, save, heads_first=heads_first(module))

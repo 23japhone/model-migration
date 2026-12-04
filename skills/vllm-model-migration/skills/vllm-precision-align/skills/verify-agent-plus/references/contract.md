@@ -102,7 +102,7 @@ EvalScope 在固定输出预算下保留原生评分：HTTP `finish_reason=lengt
 
 ## 固定输入的 attention 重放
 
-`validator.py --action attention-replay` 接受 `deployment`、`prompt`、`output_index` 三个字段。它在保留的 Qwen3-14B 部署上采集目标步，再调用 CPU 比较；无需客户首差诊断请求。[请求示例、运行条件与报告判读](attention-replay.md)
+`validator.py --action attention-replay` 接受 `deployment`、`prompt`、`output_index` 三个字段。它在保留的 Qwen3-14B 部署上预检真实 worker 的 MindIE 写观察能力，缺件时返回退出码 3 和 `status=blocked`。预检通过才发送对照和观测请求，再调用 CPU 比较。[请求示例、运行条件与报告判读](attention-replay.md)
 
 ## NPU CPU 首差定向重放
 

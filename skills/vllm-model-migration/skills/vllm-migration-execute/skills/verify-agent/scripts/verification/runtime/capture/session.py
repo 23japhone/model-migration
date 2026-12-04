@@ -23,8 +23,8 @@ def validate(request):
     op = request['operation']
     if op == 'check':
         schema.fields(request, ['operation', 'source', 'profile'])
-        if request['profile'] != 'token_prediction':
-            raise ValueError('check 仅用于 token_prediction')
+        if request['profile'] not in ('token_prediction', 'attention_replay'):
+            raise ValueError('check 仅用于 token_prediction 或 attention_replay')
         return
     permitted = {'begin': {'owner_pid'}, 'arm': {'sample_key', 'native_id', 'trace_id'},
                  'seal': {'trace_id', 'http'}, 'end': set(), 'status': set()}
@@ -108,6 +108,9 @@ def check_prediction(request, target):
         folder = probe_directory(target, declared)
         ready = live(handoff, prep, folder)
         evidence = token_prediction.check_scheduling(Path(prep['config']['path']).parent, ready, prep['expected_ranks'])
+        if request['profile'] == 'attention_replay':
+            from .diagnostic.attention_replay import require_worker
+            evidence['attention_replay'] = require_worker(ready)
         return 0, {'status': 'completed', **evidence}
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
         return 3, {'status': 'blocked', 'reason': safe_text(error)}
