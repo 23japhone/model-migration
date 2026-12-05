@@ -18,7 +18,7 @@
 
 所有动作通过同一个 `scripts/verify.py`，保留 `--request --work-root --run-id --plan`。`--plan` 只做静态检查，不验证来源材料、进程或设备。真实调用在部署的 Linux 宿主侧执行；Docker 使用已有显式可写 bind mount，配置同时记录宿主路径与容器路径。调用方与运行材料必须在同一可见路径空间；不存在自动 SSH 或跨机文件传输。
 
-会话使用自有且状态为 `retained` 的服务。默认逐条采集。要并发采集文本请求，使用单卡 Eager 的[批次会话](#查询同一次前向中的多个请求)。同步 Eager 文本 greedy 支持单卡和单机多卡纯张量并行，单卡文本服务也可使用 ACLGraph 适配器。单图、SSE 与固定 seed 采样使用单机多卡同步 Eager 会话。完整总 Skill 资源必须可访问，既有共享设备合同是依赖；单独复制 `capture/` 不足以部署。目标解释器必须已经安装兼容 msProbe。工具核对适配器源码、目标 vLLM/vLLM-Ascend 源码及挂点，不自动安装、升级或改变服务并行/图模式。`prepared` 仅证明准备成功，开始会话还需实际 worker、engine、frontend 就绪记录及当前服务身份。
+会话使用自有且状态为 `retained` 的服务。默认逐条采集。要并发采集文本请求，使用单卡 Eager 的[批次会话](#查询同一次前向中的多个请求)。同步 Eager 文本 greedy 支持单卡和单机多卡纯张量并行，同步 BF16 单请求、冷前缀的单卡或单机纯 TP 图服务支持[逐响应重放与定点采集](#按实际-http-响应查询图重放)。单图、SSE 与固定 seed 采样的联合数值采集已有双卡同步 Eager 实测。文本图服务也可凭完整 SSE 响应的 ID 核实各 rank 重放。完整总 Skill 资源必须可访问，既有共享设备合同是依赖；单独复制 `capture/` 不足以部署。目标解释器必须已经安装兼容 msProbe。工具核对适配器源码、目标 vLLM/vLLM-Ascend 源码及挂点，不自动安装、升级或改变服务并行/图模式。`prepared` 仅证明准备成功，开始会话还需实际 worker、engine、frontend 就绪记录及当前服务身份。
 
 ## 无评测器的会话调用
 
@@ -89,7 +89,7 @@ worker 就绪回执的 `batch_joint=true` 表示支持该服务的批次数值�
 {"operation":"check","source":{"path":"/work/deploy/verification-report.json","sha256":"<部署报告摘要>"},"profile":"token_prediction"}
 ```
 
-检查要求引擎的 `async_scheduling` 和每个预期 rank 的 `use_async_scheduling` 均为布尔值 `false`，且对应 worker 支持同步 Eager 的 `token_prediction`。若返回 `blocked`，按 `reason` 检查引擎或对应 rank。旧部署缺少调度回执时，需要用当前适配器重新部署才能采集新题。历史采集结果仍可离线读取。[会话契约](contract.md#正式评测采集会话)
+检查要求引擎的 `async_scheduling` 和每个预期 rank 的 `use_async_scheduling` 均为布尔值 `false`，且每个 worker 支持 `token_prediction`。图服务另须核实申请模式及各 rank 的重放，见[逐响应图回执](#按实际-http-响应查询图重放)。若返回 `blocked`，按 `reason` 检查引擎或对应 rank。旧部署缺少调度回执时，需要用当前适配器重新部署才能采集新题。历史采集结果仍可离线读取。[会话契约](contract.md#正式评测采集会话)
 
 检查通过后，调用 `capture-session begin` 取得租约。每题发送推理请求前执行以下 `arm`，再次核对实际进程身份和调度模式。字符串或整数 `sample_key` 用作跨端样本 ID。
 

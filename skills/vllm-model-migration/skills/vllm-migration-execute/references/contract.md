@@ -24,7 +24,7 @@
 
 ## finalize 请求
 
-`{source:{path,sha256},review:{path,sha256}}`。source必须是blocked、next_action=semantic_review_required的本次阶段；review必须是针对其唯一raw verify回执、operation=review、success=true且七类必需结论全pass的独立结果，部署交接路径必须一致。
+`{source:{path,sha256},review:{path,sha256}}`。source必须是blocked、next_action=semantic_review_required的本次阶段；review必须是针对其唯一raw verify回执、operation=review、success=true且本次部署的必需结论全 pass的独立结果，部署交接路径必须一致。
 
 阶段先核对原始准备、预检路线及适用的适配和注册回执。随后按已通过的 `review` 回执核验证据，两条路径都沿用原部署和服务状态。
 
@@ -33,7 +33,7 @@
 
 ## 结果、失败及资源
 
-`work-root/run-id/vllm-migration-execute/UUID` 包含 migration-manifest.json、task-ledger.json、migration-handoff.json、冻结请求、计划/执行stdout/stderr与process记录，以及子任务/容器复制的证据。共同外层保持1.0；conclusions包含preparation、migration、functional_validation。必需verify七类结论全部pass且success=true、部署交接完整后才migration=pass。
+`work-root/run-id/vllm-migration-execute/UUID` 包含 migration-manifest.json、task-ledger.json、migration-handoff.json、冻结请求、计划/执行stdout/stderr与process记录，以及子任务/容器复制的证据。共同外层保持1.0；conclusions包含preparation、migration、functional_validation。verify 的七项基础结论全部通过、success=true 且部署交接完整时，迁移阶段才可通过。声明 ACLGraph 采集时，还须验证 graph_execution。
 
 指定 register_container 时，静态资源按总入口规则从当前目录枚举，无需构建清单；复制前后核对源和目标集合及字节摘要。本次成功复制的实际身份另存为 `registration-resource-identity.json`，格式仍为相对总 Skill 根的路径到 SHA256 映射，不改变请求或阶段结果外层，也不改写历史记录。资源变化或身份写入失败时不继续本次注册，不自动重试。
 
