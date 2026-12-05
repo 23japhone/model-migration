@@ -13,7 +13,7 @@ def tokenizer_files(files):
 
 
 def defaults(flags, files):
-    options = {key: value for key, value in flags.items() if key not in ('--chat-template', '--tokenizer')}
+    options = {key: value for key, value in flags.items() if key not in ('--chat-template', '--tokenizer', '--compilation-config')}
     options.setdefault('--generation-config', 'auto')
     for key in ('--override-generation-config', '--default-chat-template-kwargs', '--logits-processors'):
         if isinstance(options.get(key), str):

@@ -18,7 +18,7 @@ def verify_worker(ready):
     if 'rank_workers' in ready:
         from ..parallel.precision import verify_workers
         return verify_workers(ready, 'token_prediction')
-    if (ready.get('token_prediction') is not True or ready.get('mode') != 'eager'
+    if (ready.get('token_prediction') is not True or ready.get('mode') not in ('eager', 'aclgraph')
             or ready.get('synchronous') is False):
         raise ValueError('需要支持 token_prediction 的单卡同步 Eager worker')
 
@@ -148,6 +148,8 @@ def capture_predictions(folder, intent, ready, mapped, tokens):
 
 def seal(request, authority, handoff, folder, intent, ready):
     verify_worker(ready)
+    if ready.get('service_errors'):
+        raise ValueError('；'.join(ready['service_errors']))
     errors = list(folder.glob('error-*.json'))
     if errors:
         raise ValueError(read(errors[0])['error'])
@@ -157,6 +159,11 @@ def seal(request, authority, handoff, folder, intent, ready):
     if 'rank_workers' not in ready and tokens:
         from ..parallel.inventory import single
         extra.update(single(folder, handoff))
+    if ready.get('mode') == 'aclgraph':
+        from ..aclgraph.trace import seal_trace
+        extra['graph_trace'] = seal_trace(folder, ready, tokens)
+        if 'rank_workers' not in ready and 'physical_id' in ready:
+            extra['topology'] = {'tp_size':1, 'devices':[str(ready['physical_id'])]}
     if len(list(folder.glob('accepted-*.json'))) != len(tokens):
         raise ValueError('调度器接受数量与最终响应不符')
     sample_path = folder / 'token-sample.json'

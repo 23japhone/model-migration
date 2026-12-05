@@ -57,26 +57,30 @@ def bind(observed, request, recipe):
     return observed
 
 
-def context_tokens(jobs, functional):
+def output_budget(task):
+    return task.get('accuracy', {}).get('max_output_tokens', OUTPUT_TOKENS)
+
+
+def context_tokens(jobs, functional, budget=OUTPUT_TOKENS):
     lengths = [functional['prompt_tokens'], *[job['subset']['max_prompt_tokens'] for job in jobs]]
     if any(type(n) is not int or n < 1 for n in lengths):
         raise ValueError('上下文预算缺少真实正整数输入长度')
-    return max(lengths) + OUTPUT_TOKENS
+    return max(lengths) + budget
 
 
-def deployment_context(jobs, functional, recipe):
+def deployment_context(jobs, functional, recipe, budget=OUTPUT_TOKENS):
     complete_jobs = [job for job in jobs if 'blocked_reason' not in job]
-    required = context_tokens(complete_jobs, functional)
+    required = context_tokens(complete_jobs, functional, budget)
     length = (recipe['model_max_context'] if len(complete_jobs) != len(jobs) or not jobs else required)
     if required > length or length > recipe['model_max_context']:
-        raise ValueError('模型上下文不足以容纳功能/精度输入及完整 8192 输出预算')
+        raise ValueError(f'模型上下文不足以容纳功能/精度输入及完整 {budget} 输出预算')
     return length
 
 
-def cases(model, functional):
+def cases(model, functional, budget=OUTPUT_TOKENS):
     rows = []
     for kind in ('text', 'chat', 'stream'):
-        payload = {'model': model, 'temperature': 0, 'max_tokens': OUTPUT_TOKENS, 'stream': kind == 'stream'}
+        payload = {'model': model, 'temperature': 0, 'max_tokens': budget, 'stream': kind == 'stream'}
         if kind == 'text':
             payload.update(prompt=functional['prompt'], add_special_tokens=False)
         else:

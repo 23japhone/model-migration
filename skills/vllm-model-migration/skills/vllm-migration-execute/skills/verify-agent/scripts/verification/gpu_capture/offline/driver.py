@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from ...runtime.capture.adapters.alignment.linear_inventory import combine
 from ...runtime.capture.adapters.alignment.plan import validate, validate_topology
+from ..graph.config import graph_mode
 from ..record import write_json
 from .package import ref as reference, seal_tensor, seal_token, topology
 from .request import cases, file_backed_loader, hex_digest, replay_generation, sampling
@@ -30,10 +31,10 @@ def engine(model, devices, config):
     file_backed_loader(config.get('load_format','auto'))
     from vllm import LLM
     allowed = {'dtype','quantization','max_model_len','max_num_batched_tokens','gpu_memory_utilization',
-               'generation_config','seed','trust_remote_code','enable_chunked_prefill','load_format'}
+               'attention_backend','compilation_config','generation_config','seed','trust_remote_code','enable_chunked_prefill','load_format'}
     if set(config) - allowed:
         raise ValueError('--engine-config 包含未支持的字段：' + ','.join(sorted(set(config)-allowed)))
-    return LLM(model=str(model),tensor_parallel_size=len(devices), enforce_eager=True, async_scheduling=False,
+    return LLM(model=str(model),tensor_parallel_size=len(devices), enforce_eager=graph_mode(config) is None, async_scheduling=False,
                distributed_executor_backend='verification.gpu_capture.offline.executor.CaptureExecutor',enable_prefix_caching=False,max_num_seqs=1,
                scheduler_cls='verification.gpu_capture.offline.scheduler.CaptureScheduler',
                worker_extension_cls='verification.gpu_capture.offline.extension.CaptureExtension', **config)
@@ -59,9 +60,10 @@ def replay(llm, active, options, params):
             actual = rank_set(ready,options['devices'])
             result, = llm.generate({'prompt_token_ids':options['prompt_token_ids']}, frozen, use_tqdm=False)
             done = llm.collective_rpc('gpu_capture_disarm')
-        except Exception:
+        except Exception as error:
             llm.collective_rpc('gpu_capture_cancel')
-            raise
+            # The EngineCore utility channel rethrows worker errors as plain Exception.
+            raise RuntimeError(str(error)) from error
         if sorted(done) != list(range(len(options['devices']))):
             raise ValueError('GPU 采集结束时缺少 rank')
         return actual,result
@@ -126,20 +128,21 @@ def run(args):
     os.environ.update(CUDA_VISIBLE_DEVICES=','.join(args.devices), CUDA_DEVICE_ORDER='PCI_BUS_ID',
                       VLLM_GPU_COLLECTION_ACTIVE=str(active))
     config = json.loads(args.engine_config.read_bytes()) if args.engine_config else {}
+    mode = graph_mode(config, tensor)
     llm = engine(args.model.resolve(strict=True),args.devices,config)
     try:
         binding = json.loads((root/'executor.json').read_bytes())
         if binding != {'output_rank':0,'world_size':len(args.devices)}:
             raise ValueError('当前 GPU 执行器未确认单机纯 TP 的输出 rank 0')
-        return collect(llm,root,source,req,args.devices,raw_ids,files,rows,tensor)
+        return collect(llm,root,source,req,args.devices,raw_ids,files,rows,tensor,mode)
     finally:
         llm.llm_engine.engine_core.shutdown()
 
 
-def collect(llm, root, source, req, devices, raw_ids, files, rows, tensor):
+def collect(llm, root, source, req, devices, raw_ids, files, rows, tensor, mode):
     active = root/'active.json'
     opt = {'devices':devices,'uuids':[d.lower().removeprefix('gpu-') for d in raw_ids],
-           'model_files':files,'model_identity':req['model_identity']}
+           'model_files':files,'graph_mode':mode,'model_identity':req['model_identity']}
     if tensor:
         return collect_case(llm,active,root,{**opt,'plan':req,'plan_sha256':reference(source,root)['sha256']},rows[0],{})
     opt['quality_report_sha256'] = req['quality_report_sha256']
@@ -155,7 +158,7 @@ def collect_tokens(llm, root, active, source, options, rows, generation):
         folder = root/f'case-{index}'
         folder.mkdir()
         try:
-            opt,versions,kind = collect_case(llm,active,folder,{**options,'inventory':inventory is None},row,generation)
+            opt,versions,kind = collect_case(llm,active,folder,{**options,'inventory':inventory is None and options.get('graph_mode') is None},row,generation)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
             errors.append({**{k:row[k] for k in ('subset','sample_id')}, 'error':str(error)})
             continue

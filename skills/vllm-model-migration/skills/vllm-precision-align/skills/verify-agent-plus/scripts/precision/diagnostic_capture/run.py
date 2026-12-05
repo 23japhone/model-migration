@@ -69,13 +69,16 @@ def terminal_capture(attempt, manifest, sources, worker, evidence):
                   'position':diag['position'],'original':diag['predictions']['npu']}
     else:
         result = reproduction.compare(attempt,diag,worker)
+    if result['status'] == 'reproduced' and ('graph_trace' in worker or 'original_graph_trace' in diag['npu_replay']):
+        from .graph import compare as replay_graph
+        result = replay_graph(result, diag, worker)
     manifest['reproduction'] = {**result,'capture':evidence['worker_capture']}
     manifest['evidence'].update({k:evidence[k] for k in ('worker_capture','source_receipt')})
     if result['status'] != 'reproduced':
         manifest['diagnostic'] = {'type':'PredictionNotReproduced','message':'目标步 NPU 预测未复现'}
         return finish(manifest,'failed')
     path = attempt/'npu-cpu-capture.json'
-    write(path, {**worker, **evidence,'format':'npu-cpu-capture-v1', 'deployment':diag['model']['deployment'],
+    write(path, {**worker, **evidence,'format':'npu-cpu-capture-v1', 'deployment':diag.get('npu_replay',{}).get('diagnostic_capture_deployment') or diag['model']['deployment'],
                  'reproduction':manifest['reproduction']})
     manifest['evidence']['capture'] = ref(path)
     manifest['conclusions']['evaluation_validity'] = 'pass'

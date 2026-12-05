@@ -1,5 +1,6 @@
 """获知外部到内部请求 ID 映射，以及调度器处理停止条件后的输出。"""
 from functools import wraps
+import os
 from inspect import getattr_static
 from .bindings.arguments import request_after
 
@@ -9,6 +10,7 @@ from .batch import members, scheduler as batch
 
 
 def input_processor(cls):
+    graph = 'VERIFY_EAGER_ROOT' in os.environ and (state.root() / 'graph.json').is_file()
     descriptor = getattr_static(cls, 'assign_request_id')
     original = descriptor.__func__ if isinstance(descriptor, (staticmethod, classmethod)) else descriptor
     request_of = request_after(original, 'request_id', 'external_req_id', 'prompt_token_ids')
@@ -17,6 +19,9 @@ def input_processor(cls):
         result = original(*args, **kwargs)
         try:
             request = request_of(*args, **kwargs)
+            if graph:
+                from .aclgraph.trace_events import map_request
+                map_request(request)
             folder = members.engine_folder(request)
         except Exception as error:
             state.fail(state.root(), error)

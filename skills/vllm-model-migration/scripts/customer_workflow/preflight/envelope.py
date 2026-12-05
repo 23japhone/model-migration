@@ -5,7 +5,7 @@ from evalscope_installation import validate
 from .. import intent
 
 REQUIRED = {'schema_version', 'task_source', 'intent', 'observations', 'evidence'}
-OPTIONAL = {'migration_result', 'evaluation_results', 'runtime_environment', 'prompt_fields', 'decisions', 'evalscope_install'}
+OPTIONAL = {'migration_result', 'evaluation_results', 'runtime_environment', 'prompt_fields', 'decisions', 'evalscope_install', 'diagnostic_capture_deployment'}
 
 
 def verify(value, task_source, defer_evidence):
@@ -22,7 +22,8 @@ def verify(value, task_source, defer_evidence):
         issue('schema_version', '1.0', value.get('schema_version'), '版本不兼容')
     if value.get('task_source') != task_source:
         issue('task_source', task_source, '任务引用不一致', 'Agent 上下文不属于当前客户 task.json')
-    for field, validator in [('intent', intent.validate), ('prompt_fields', intent.parameters), ('evalscope_install', validate)]:
+    for field, validator in [('intent', intent.validate), ('prompt_fields', intent.parameters), ('evalscope_install', validate),
+                             ('diagnostic_capture_deployment', reference)]:
         if field in value:
             try:
                 validator(value[field])

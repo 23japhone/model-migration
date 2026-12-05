@@ -23,8 +23,9 @@ def target_frame(directory, fid, common, versions, member, prediction):
     if prediction is None:
         return end, directory / ('end-' + fid + '.json')
     frame = read(directory / (fid + '.json'))
+    mode_fields = ('graph_mode','replays','replay_errors') if member.get('mode')=='aclgraph' else ('native_step',)
     for key in ('dispatch','forward_id','rank','internal_id','positions','input_ids','logits_indices',
-                'output_index','versions','tensors','native_step','tensor_errors','targeted'):
+                'output_index','versions','tensors','tensor_errors','targeted',*mode_fields):
         if frame[key] != end[key]:
             raise ValueError('输出 rank 实际采样帧与目标前向结束帧不符')
     return frame, directory / (fid + '.json')

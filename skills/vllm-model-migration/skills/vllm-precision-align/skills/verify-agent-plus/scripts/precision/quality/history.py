@@ -122,6 +122,8 @@ def quality(original, expected):
     if any(details['files'].get(k) != v for k,v in result['files'].items()):
         raise ValueError('原生证据未完整绑定在原测量中')
     check_static_conditions(original, stored, result, expected)
+    from .graph import historical
+    result.update(historical(details))
     result['topology'] = stored.get('topology')
     result['stable_samples'] = details['stable_samples']
     return protocol, result

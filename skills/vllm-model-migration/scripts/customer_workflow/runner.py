@@ -96,7 +96,8 @@ def migrate(session, task, observations, jobs, work_root, supplied):
         raise ValueError('部署等待模型及镜像准备完成')
     recipe = observations['deployment']
     asset = deployment.prepared_model(prepared)
-    check = effects.precheck_plan(session, asset, observations, work_root)
+    mode = task.get('environment', {}).get('execution_mode', 'eager')
+    check = effects.precheck_plan(session, asset, observations, work_root, mode)
     functional, context_length = effects.functional_inputs(session, task, asset, observations, jobs, work_root)
     spec = deployment.capacity_spec(recipe, asset, context_length)
     host = effects.operation(session, 'host_observation', 'verify-agent',
@@ -112,7 +113,7 @@ def migrate(session, task, observations, jobs, work_root, supplied):
                'precheck': check, 'verify': verify_ref, **deployment.extensions(recipe)}
     session.value['resolved_deployment'] = {'endpoint': verification['service']['endpoint'],
                                            'capacity': {'max_model_len': context_length,
-                                                        'max_num_seqs': recipe['max_num_seqs'],
+                                                        'max_num_seqs': recipe['max_num_seqs'] if mode == 'eager' else 1,
                                                         'kv_token_capacity': allocation['kv_token_capacity'],
                                                         'runtime_metrics_available': recipe['runtime_metrics_available']}}
     session.save()
@@ -164,8 +165,9 @@ def evaluation_row(session, task, job, observations, endpoint, service_source, s
 
 
 def evaluation_request(session, task, job, observations, endpoint):
-    if accuracy.context_tokens([job]) > session.value['resolved_deployment']['capacity']['max_model_len']:
-        raise ValueError('实际部署上下文不足以容纳该精度项与 8192 输出预算，不截断输入')
+    budget = accuracy.output_budget(task)
+    if accuracy.context_tokens([job], budget) > session.value['resolved_deployment']['capacity']['max_model_len']:
+        raise ValueError(f'实际部署上下文不足以容纳该精度项与 {budget} 输出预算，不截断输入')
     evaluator = routing.environment(observations, job['dataset']['evaluator'])
     return accuracy.request(task, job, job['prepared'], evaluator, endpoint,
                             session, observations['deployment']['thinking_supported'])

@@ -7,7 +7,7 @@ from time import perf_counter
 from .. import state, parallel
 from ..architecture import discover
 from ..worker import Recorder
-from . import hooks
+from . import hooks, prediction
 from .replay import ReplayLog, active
 
 
@@ -17,7 +17,11 @@ class GraphRecorder(Recorder):
         self.folder = self.frame = self.pending = None
         self.options = state.read(state.root() / 'graph.json')
         self.mode = runner.compilation_config.cudagraph_mode.name
-        parallel.worker_group(runner)
+        identity = parallel.worker_group(runner)
+        self.rank = identity['rank']
+        self.world_size = identity.get('world_size', 1)
+        self.pending_vectors = {}
+        self.diagnostic = None
         if (runner.use_async_scheduling or runner.speculative_config or not runner.use_aclgraph
                 or self.mode != self.options['requested_mode']):
             raise ValueError('ACLGraph runner 实际模式或同步调度与申请不符')
@@ -29,7 +33,13 @@ class GraphRecorder(Recorder):
         self.size = runner.model_config.get_vocab_size()
         model = runner.get_model()
         self.architecture = discover(model, runner.model_config.hf_text_config)
-        self.install_sampler()
+        if not self.rank:
+            self.install_sampler(include_random=False)
+        if self.options.get('graph_diagnostic'):
+            from .diagnostic import GraphDiagnostic
+            self.diagnostic = GraphDiagnostic(model, self.architecture, self.rank,
+                max_bytes=self.options.get('graph_diagnostic_bytes', 512 * 1024**2),
+                capture_sizes=runner.compilation_config.cudagraph_capture_sizes)
         self.observer = None
         capability = {}
         if self.options['observe_cache']:
@@ -39,14 +49,23 @@ class GraphRecorder(Recorder):
             capability = {'decode_cache': {'status': 'ready', 'full_request': True,
                           'config_sha256': sha256(path.read_bytes()).hexdigest()}}
         hooks.recorder = self
-        state.ready('worker', mode='aclgraph', graph=self.options, rank=0, synchronous=True, vocab_size=self.size,
+        role = 'worker' if self.world_size == 1 else f'worker-rank{self.rank}'
+        state.ready(role, mode='aclgraph', graph=self.options, **identity, synchronous=True, vocab_size=self.size,
+                    graph_diagnostic=self.diagnostic is not None, tensor_alignment=self.diagnostic is not None,
+                    use_async_scheduling=runner.use_async_scheduling, token_prediction=True,
                     architecture=self.architecture, layers=[r['path'] for r in self.architecture['layers']],
                     coverage_capability='graph_replay', **capability)
 
+    def candidate(self, result):
+        if not self.frame.get('trace_only'):
+            super().candidate(result)
+
     def scores(self, logits):
+        if self.frame.get('trace_only'):
+            return
         if not self.runner.input_batch.sampling_metadata.all_greedy:
             raise ValueError('图模式采集需要实际 greedy 采样')
-        if self.native:
+        if self.native or prediction.needs_vectors(self.frame):
             super().scores(logits)
 
     def disarm(self):
@@ -57,28 +76,33 @@ class GraphRecorder(Recorder):
     def select(self, schedule):
         self.disarm()
         self.frame = self.pending = None
-        self.folder, internal = state.mapped()
-        if internal not in schedule.num_scheduled_tokens:
+        self.pending_vectors = {}
+        self.frame = prediction.choose(self, schedule)
+        if not self.frame:
             return
-        identity = schedule._verify_forward
-        if (dict(schedule.num_scheduled_tokens) != {internal: identity['count']}
-                or identity['internal_id'] != internal):
-            raise ValueError('图前向的调度身份不符')
-        self.frame = {**identity, 'started_monotonic': perf_counter(), 'rank': 0, 'errors': [], 'graph_mode': self.mode}
-        if self.native:
+        self.frame.update(started_monotonic=perf_counter(), errors=[], graph_mode=self.mode)
+        self.measure = prediction.measure_window(self)
+        if self.step and self.step['forward_id'] != self.frame['forward_id']:
+            raise ValueError('目标采集窗口与实际图调度的前向 ID 不一致')
+        if self.native and self.measure:
             self.frame['native_step'] = self.native.step_id
             self.frame['native_rank'] = self.native._rank_dir_name()
             self.native.switch.fill_(1)
             self.dump_armed = True
         self.timings = []
         self.log.start()
-        if self.observer:
+        if self.observer and self.measure:
             self.observer.start(self.folder, self.frame)
 
     def start(self, ids, positions):
         if list(self.runner.input_batch.req_ids) != [self.frame['internal_id']]:
             raise ValueError('图 worker 实际批内请求不符')
+        self.frame['batch_ids'] = list(self.runner.input_batch.req_ids)
+        if self.frame.get('trace_only'):
+            return
         self.input_metadata(ids, positions)
+        if self.frame.get('profile') == 'tensor_alignment':
+            prediction.start_diagnostic(self)
         state.write(self.folder / ('begin-' + self.frame['forward_id'] + '.json'), self.frame)
 
     def bind_inputs(self, binding, args, kwargs):
@@ -89,7 +113,7 @@ class GraphRecorder(Recorder):
             binding['tracker'] = tracker
 
     def verify_inputs(self, graph, args, kwargs):
-        if not self.observer or active.get() is not self:
+        if not self.observer or active.get() is not self or not self.measure:
             return
         item = self.log.graphs.get(graph)
         if item:
@@ -131,8 +155,10 @@ class GraphRecorder(Recorder):
             start, end = timing
             self.observe(end.record)
             self.timings.append((event, start, end))
-        if self.observer:
+        if self.observer and self.measure:
             self.observer.replayed(item)
+        if self.diagnostic and self.frame.get('targeted'):
+            self.diagnostic.replayed(item)
 
     @contextmanager
     def observing(self, padded):
@@ -143,7 +169,8 @@ class GraphRecorder(Recorder):
         self.frame['mamba_mode'] = getattr(self.runner.cache_config, 'mamba_cache_mode', 'none')
         start = perf_counter()
         try:
-            yield
+            with prediction.scope(self):
+                yield
         finally:
             active.reset(token)
             self.frame['forward_seconds'] = perf_counter() - start
@@ -152,24 +179,32 @@ class GraphRecorder(Recorder):
         if sys.exc_info()[0] is not None:
             self.disarm()
             return
-        import torch
-        self.frame['peak_npu_allocated_bytes'] = torch.npu.max_memory_allocated(self.runner.device)
-        self.observe(self.collect_times)
+        if self.measure:
+            import torch
+            self.frame['peak_npu_allocated_bytes'] = torch.npu.max_memory_allocated(self.runner.device)
+            self.observe(self.collect_times)
         result = self.log.finish()
         self.frame['replays'] = result['replays']
         self.frame['replay_errors'] = result['errors']
         self.frame['errors'].extend(result['errors'])
-        if self.observer:
+        prediction.publish_replays(self)
+        if self.observer and self.measure:
             self.observer.finish()
+        if self.diagnostic and self.frame.get('targeted'):
+            self.diagnostic.finish()
 
     def logits(self):
-        if self.native:
+        if self.frame.get('trace_only'):
+            self.pending = self.runner.execute_model_state
+        elif self.native or prediction.needs_vectors(self.frame):
             super().logits()
         else:
             self.pending = self.runner.execute_model_state
 
     def finish(self, result):
-        if self.native and self.native.step_id != self.frame['native_step'] + 1:
+        if self.frame.get('trace_only'):
+            return
+        if self.dump_armed and self.native.step_id != self.frame['native_step'] + 1:
             self.frame['errors'].append('msProbe 归档步号没有对应这一次前向')
         self.frame['finished_monotonic'] = perf_counter()
         super().finish(result)

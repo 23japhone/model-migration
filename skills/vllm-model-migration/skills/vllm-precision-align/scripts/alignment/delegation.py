@@ -42,7 +42,8 @@ def exit_code(value,group):
         if value.get('success') is not expected:raise ValueError('精度success与目标不一致')
         return 0 if expected else 1
     if group=='deployments':
-        if set(conclusions)!=VERIFY_KEYS or type(value.get('success'))!=bool:raise ValueError('部署必需结论不完整')
+        from migration_contracts.graph_mode import verification_keys
+        if set(conclusions)!=verification_keys(value, VERIFY_KEYS) or type(value.get('success'))!=bool:raise ValueError('部署必需结论不完整')
         return 0 if value['success'] else 1
     if conclusions.get('assets')!='pass':raise ValueError('数据完成回执缺少assets=pass')
     return 0

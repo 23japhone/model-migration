@@ -184,6 +184,8 @@ def compare(req, measured, refs, issues):
               'baseline':baseline, 'scores':rows, 'source':'reused', 'comparison_basis':'customer_provided',
               'formal_requests':0, 'evidence':refs, 'uncovered':uncovered, 'conclusions':{'evaluation_validity':'pass',
               'comparability':'pass' if outcome != 'not_evaluated' else 'review_required', 'precision_target':outcome}}
+    if 'graph_execution' in measured:
+        report['graph_execution'] = measured['graph_execution']
     if outcome == 'fail':
         report['next_action'] = {'stage':'精度比较', 'tasks':['Token 预测对齐','张量与算子对齐'],
                 'requires_separate_run':True, 'failed_scores':[{'dataset':baseline['dataset'], 'subset':r['subset'],

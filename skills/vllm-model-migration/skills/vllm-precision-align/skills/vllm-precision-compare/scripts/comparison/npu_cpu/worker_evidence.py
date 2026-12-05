@@ -8,6 +8,8 @@ def verified(capture):
             'model_identity', 'modules', 'uncovered', 'evidence_kind', 'topology', 'runtime_versions', 'trace_id')
     if worker['format'] != 'npu-cpu-worker-capture-v1' or any(worker[k] != capture[k] for k in keys):
         raise ValueError('采集包的调用或现场与原始 worker 不同')
+    if worker.get('graph_trace') != capture.get('graph_trace'):
+        raise ValueError('图轨迹没有绑定原始 worker')
     if worker.get('prediction') != capture.get('prediction'):
         raise ValueError('目标预测未绑定实际 worker')
     receipt = bound(capture['source_receipt']).value
@@ -58,6 +60,9 @@ def reproduction(capture, diagnostic):
         raise ValueError('预测复现比较与诊断请求的样本或容差不同')
     if any(request[k] != report['evidence'][k] for k in ('gpu', 'npu')):
         raise ValueError('预测复现报告未绑定实际输入')
+    if 'original_graph_trace' in diagnostic['npu_replay'] or 'graph_trace' in capture:
+        from .aclgraph.proof import check
+        check(capture,diagnostic)
     first = bound(original).value
     if first['prompt_token_ids'] + first['output_token_ids'][:position-1] != diagnostic['prefix_token_ids']:
         raise ValueError('首轮预测记录与待复现目标步的前文不同')

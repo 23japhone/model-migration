@@ -160,5 +160,6 @@ def project(source, benchmark, subset, names):
     for score in scores:
         score['aggregation_identity'] = identity
     inventory = [row['identity'] for row in result['native_details']['metrics']]
-    return {'scores': scores, 'native': native, 'available_metrics': inventory, 'gaps': gaps + identity_gaps,
+    graph = {'graph_execution': result['graph_execution']} if 'graph_execution' in result else {}
+    return {**graph, 'scores': scores, 'native': native, 'available_metrics': inventory, 'gaps': gaps + identity_gaps,
             'stable': identifiers, 'static': static_conditions(conditions), 'topology': details.get('topology')}

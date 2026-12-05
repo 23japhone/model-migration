@@ -26,7 +26,12 @@ def snapshot_plan(request, folder, ready):
     ref = request['tensor_plan']
     raw, plan = read_plan(ref['path'], ref['sha256'])
     from ..adapters.alignment.plan import validate_topology
-    if plan['format'] == 'npu-cpu-worker-plan-v1':
+    from ..diagnostic.graph import verify_plan as verify_graph
+    verify_graph(plan, ready)
+    if 'component_probe' in plan:
+        from ..diagnostic.component import verify
+        verify(plan,request,ready)
+    elif plan['format'] == 'npu-cpu-worker-plan-v1':
         from ..diagnostic.authority import verify
         verify(plan,ready)
     if plan['format'] == 'qwen3-attention-replay-plan-v1':
@@ -43,6 +48,9 @@ def snapshot_plan(request, folder, ready):
 
 
 def verify_worker(ready):
+    if ready.get('mode') == 'aclgraph' or ready.get('graph'):
+        from ..diagnostic.graph import verify_workers
+        return verify_workers(ready)
     if 'rank_workers' in ready:
         from ..parallel.precision import verify_workers
         return verify_workers(ready, 'tensor_alignment')
@@ -151,6 +159,8 @@ def seal(request, authority, handoff, folder, intent, ready):
         from ..diagnostic.attention_replay import seal as seal_attention
         dest = seal_attention(folder, intent, ready, mapped, engine['token_ids'], plan)
         return receipt(request, authority, handoff, folder, intent, dest, 'completed')
+    from ..diagnostic.graph import verify_plan as verify_graph
+    verify_graph(plan, ready)
     if plan['format'] == 'npu-cpu-worker-plan-v1':
         from ..diagnostic.seal import seal_bundle
         dest = seal_bundle(folder, intent, ready, mapped, engine['token_ids'], plan)

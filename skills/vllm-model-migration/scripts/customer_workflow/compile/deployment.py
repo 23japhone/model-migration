@@ -4,7 +4,8 @@ from pathlib import PurePosixPath
 
 from coordination.runtime import sources
 from service_address import base_url
-from .generation import cases
+from migration_contracts import graph_mode
+from .generation import cases, output_budget
 from allocation_contract import MEMORY_OVERRIDES, POLICY
 
 HOST = '127.0.0.1'
@@ -39,7 +40,7 @@ def prepared_model(preparation):
     return asset
 
 
-def precheck(asset, observations):
+def precheck(asset, observations, execution_mode='eager'):
     recipe = observations['deployment']
     config = asset['metadata']['config']
     optional = recipe.get('precheck_optional', {})
@@ -51,7 +52,7 @@ def precheck(asset, observations):
     return {**trial, 'model': {'path': asset['path'], 'task': 'chat', 'modalities': ['text'],
                       'dtype': recipe['dtype'], 'quantization': (config.get('quantization_config') or {}).get('quant_method')},
             'target': observations['target'], 'sources': source_projection(recipe['sources'])['precheck'], 'reviews': recipe.get('reviews', []),
-            'features': ['eager'], **optional}
+            'features': [execution_mode], **optional}
 
 
 def source_projection(observed):
@@ -97,10 +98,11 @@ def command(task, asset, recipe, allocation, port, context):
     options = copy.deepcopy(recipe.get('server_options', {}))
     if RESERVED_OPTIONS.intersection(key.replace('-', '_') for key in options):
         raise ValueError('版本配方不得覆盖客户字段或资源规划参数')
+    options = graph_mode.options(graph_mode.requested(task), recipe, options, allocation['tensor_parallel_size'])
     options.update(model=recipe['runtime_model_path'], served_model_name=task['model']['model_name'],
-                   host=HOST, port=port, dtype=recipe['dtype'], enforce_eager=True,
+                   host=HOST, port=port, dtype=recipe['dtype'],
                    tensor_parallel_size=allocation['tensor_parallel_size'], max_model_len=context,
-                   gpu_memory_utilization=allocation['memory_fraction'], max_num_seqs=recipe['max_num_seqs'])
+                   gpu_memory_utilization=allocation['memory_fraction'])
     # 与交付生成使用同一参数编码，避免包装命令造成无损导出失败。
     from tuning_handoff.deployment import encoded
     argv = [recipe['runtime']['python'], '-m', 'vllm.entrypoints.openai.api_server']
@@ -114,7 +116,7 @@ def verify(task, asset, preparation, observations, allocation, port, context, fu
     if set(recipe['container_resources']) != {'memory', 'shm_size', 'cpus'}:
         raise ValueError('容器资源配方只能指定 memory/shm_size/cpus，不能覆盖容器身份')
     if context > recipe['model_max_context']:
-        raise ValueError('模型上下文不足以容纳真实精度输入及 8192 输出预算')
+        raise ValueError(f'模型上下文不足以容纳真实精度输入及 {output_budget(task)} 输出预算')
     runtime = copy.deepcopy(recipe['runtime'])
     runtime['kind'] = 'docker'
     runtime['env'].pop('ASCEND_RT_VISIBLE_DEVICES', None)
@@ -144,7 +146,7 @@ def verify(task, asset, preparation, observations, allocation, port, context, fu
                         'docker': {'image_id': recipe.get('derived_image_id', image['image_id']), 'name': task['environment']['container_name'],
                                    'devices': devices, 'mounts': mounted, **recipe['container_resources']}},
             'registration': recipe['registration_check'], 'npu': {'devices': allocation['devices']},
-            'required_features': ['text', 'chat', 'stream'], 'cases': cases(task['model']['model_name'], functional)}
+            'required_features': ['text', 'chat', 'stream'], 'cases': cases(task['model']['model_name'], functional, output_budget(task))}
     if 'build' in recipe:
         value['build'] = copy.deepcopy(recipe['build'])
     return value

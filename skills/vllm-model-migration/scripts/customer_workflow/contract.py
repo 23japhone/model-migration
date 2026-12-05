@@ -10,8 +10,8 @@ from .defaults.policy import CONTAINER, DATASETS, REPOSITORY, container_name, un
 
 FIELDS = {
     'model': ('model_repository_id', 'path', 'model_name'),
-    'environment': ('image_name', 'container_name', 'available_npu_devices'),
-    'accuracy': ('datasets', 'gpu_baselines', 'token_alignment', 'tensor_alignment'),
+    'environment': ('image_name', 'container_name', 'available_npu_devices', 'execution_mode', 'graph_diagnostic_bytes'),
+    'accuracy': ('datasets', 'gpu_baselines', 'token_alignment', 'tensor_alignment', 'max_output_tokens'),
 }
 FILES = ('benchmark_plan.json', 'accuracy_plan.json', 'deployment.json')
 
@@ -79,6 +79,13 @@ def model(value):
 
 
 def environment(value):
+    mode = value['execution_mode']
+    if not default(mode) and mode not in ('eager', 'FULL', 'PIECEWISE'):
+        raise ValueError('environment.execution_mode 须为 eager、FULL 或 PIECEWISE')
+    if not default(value['graph_diagnostic_bytes']):
+        integer(value['graph_diagnostic_bytes'], 'environment.graph_diagnostic_bytes')
+        if mode not in ('FULL', 'PIECEWISE'):
+            raise ValueError('图诊断预算要求明确指定 FULL 或 PIECEWISE')
     image = value['image_name']
     if not default(image):
         text(image, 'environment.image_name')
@@ -132,6 +139,8 @@ def dataset_list(items, check):
 
 
 def accuracy(value):
+    if not default(value['max_output_tokens']):
+        integer(value['max_output_tokens'], 'accuracy.max_output_tokens', maximum=8192)
     if not unspecified(value['token_alignment']):
         validate_policy(value['token_alignment'])
     if not unspecified(value['tensor_alignment']):
@@ -162,10 +171,13 @@ def validate(raw):
 def normalize(raw):
     """在合法声明上应用静态默认；也用于保留原 inputs 快照语义。"""
     value = validate(raw)
+    for key in ('execution_mode', 'graph_diagnostic_bytes'):
+        if default(value['environment'][key]):
+            del value['environment'][key]
     if default(value['environment']['container_name']):
         value['environment']['container_name'] = container_name(value['model']['model_name'])
     accuracy = value['accuracy']
-    for key in ('gpu_baselines', 'token_alignment', 'tensor_alignment'):
+    for key in ('gpu_baselines', 'token_alignment', 'tensor_alignment', 'max_output_tokens'):
         if default(accuracy[key]):
             del accuracy[key]
     if default(accuracy['datasets']):

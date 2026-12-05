@@ -17,7 +17,13 @@ def main(argv):
     elif argv[0] == 'run':
         from precision.runtime.evalscope.configuration import native_config
         from evalscope import run_task
-        run_task(native_config(load(argv[1])))
+        config = load(argv[1])
+        if len(argv) > 2 and argv[2] == 'graph':
+            from precision.runtime.evalscope.graph import sample_headers
+            with sample_headers(config['api_url']):
+                run_task(native_config(config))
+        else:
+            run_task(native_config(config))
     else:
         raise ValueError('未知评测操作')
 

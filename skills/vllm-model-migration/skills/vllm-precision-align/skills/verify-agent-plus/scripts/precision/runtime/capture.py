@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import socket
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 import uuid
 
 from ..evidence import sha256, write, now
@@ -18,6 +18,17 @@ LIMIT=64*1024*1024
 def request_started(folder, method, route):
     if method == 'POST' and route in ('/v1/chat/completions', '/v1/completions'):
         write(folder / 'progress.json', {'phase': 'evaluating', 'route': route, 'started_at': now()})
+
+
+def request_entry(method, route, headers):
+    row = {'method': method, 'route': route, 'files': {}}
+    sample = headers.get('X-EvalScope-Sample-Id', '')
+    if sample.isascii() and sample.isdecimal() and len(sample) < 19:
+        row['sample_id'] = int(sample)
+    subset = headers.get('X-EvalScope-Subset', '')
+    if subset and len(subset) < 2048:
+        row['subset'] = unquote(subset)
+    return row
 
 
 def close_socket(connection):
@@ -53,7 +64,7 @@ def handler(endpoint,folder,index,lock,timeout,connections,validator=validate_re
         def do_POST(self):self.forward()
 
         def forward(self):
-            record={'method':self.command,'route':self.path,'files':{}}
+            record=request_entry(self.command, self.path, self.headers)
             local=folder/uuid.uuid4().hex;local.mkdir()
             connection=None;upstream_socket=None
             try:

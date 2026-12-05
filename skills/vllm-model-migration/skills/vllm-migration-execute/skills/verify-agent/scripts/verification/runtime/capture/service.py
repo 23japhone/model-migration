@@ -80,8 +80,7 @@ def live(handoff, preparation, attempt):
         ready = validate_members(topology, identities)
     else:
         ready = worker_capabilities(root, preparation, identities)
-    if not preparation.get('graph'):
-        ready['engine_identity'] = identities['engine']
+    ready['engine_identity'] = identities['engine']
     return {**ready, 'observed_hooks': observed} if observed else ready
 
 

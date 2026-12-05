@@ -14,12 +14,15 @@ def reports(sources, target, capture):
                     yield part['api_report']
 
 
-def completed(sources, target, capture):
+def completed(sources, target, capture, diagnostic=None):
     for source in reports(sources, target, capture):
         try:
             api = bound(source)
             if (api['format'], api['task_id'], api['operation'], api['status'], api['capture']) != (
                     'npu-cpu-api-report-v1', 'vllm-precision-compare', 'api-cpu', 'completed', capture):
+                continue
+            if 'graph_trace' in bound(capture) and (not diagnostic or
+                    bound(api['diagnostic_request'])['tensor_tolerances'] != bound(diagnostic)['tensor_tolerances']):
                 continue
             old = bound(api['module_report'])
             if target not in old['failed_modules'] or old['diagnostic_request'] != api['diagnostic_request']:

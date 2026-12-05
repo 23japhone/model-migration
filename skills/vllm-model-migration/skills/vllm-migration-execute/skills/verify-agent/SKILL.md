@@ -59,6 +59,8 @@ python3 /实际技能目录/scripts/verify.py \
 
 单机多卡同步 Eager 会话也可按 SSE 事件、图像、视觉或文本层回查。单图、流式和固定 seed 采样的双卡实测范围见[生成与回查示例](references/runtime-capture.md#双卡图文流式与固定-seed-采样)。
 
-客户可在独立的 NVIDIA GPU 主机执行 `scripts/gpu_collect.py`，为客户 Token 对齐逐题重放 GPU 预测。独立 GPU/NPU 张量比较还可用此工具采集定点张量。该命令接收精度阶段导出的请求或计划，支持单卡及单机同步 Eager 纯 TP。设备选择、可搬运结果和续交示例见[客户 GPU 采集](references/gpu-collection.md)。
+客户可在独立的 NVIDIA GPU 主机执行 `scripts/gpu_collect.py`，为客户 Token 对齐逐题重放 GPU 预测。独立 GPU/NPU 张量比较还可用此工具采集定点张量。该命令接收精度阶段导出的请求或计划，支持单卡及单机同步纯 TP。Token 预测可选择 Eager、CUDA Graph FULL 或 PIECEWISE，GPU 定点张量使用 Eager。原生 EvalScope 单题在 GPU 图服务评分时，可通过 `scripts/gpu_http_quality.py` 将评分绑定到同一 HTTP 请求和各 rank 的 replay。设备选择、可搬运结果和续交示例见[客户 GPU 采集](references/gpu-collection.md)。
 
 NPU/CPU 首差诊断通过同一正式会话，在指定前向采集模块输入输出，再按已失败的模块调用筛选原生 API。单机纯 TP 会保留各 rank 的局部输入、输出和执行身份。[模块与 API 采集契约](references/contract.md#npucpu-首差的模块与-api-采集)
+
+单机纯 TP 的 FULL 和 PIECEWISE 同步文本服务可在普通 HTTP 评测后，按实际响应 ID 使用 capture-session 的 graph-trace 查询各 rank 的真实图重放。定向 arm 选择 token_prediction 时，封存结果带相同的图证据和输出 rank 的全词表预测。[按实际 HTTP 响应查询图重放](references/runtime-capture.md#按实际-http-响应查询图重放)

@@ -70,6 +70,9 @@ def row_local(x, weight, bias, cfg, size, rank, torch):
 
 
 def contribution(row, size, torch):
+    if row['reference_hint']['kind'] == 'graph.linear':
+        from .aclgraph.replay import linear
+        return linear(row,size,torch)
     cfg = config(row, size)
     args, kwargs, state = operands(row, torch)
     x = local_input(*args, **kwargs)

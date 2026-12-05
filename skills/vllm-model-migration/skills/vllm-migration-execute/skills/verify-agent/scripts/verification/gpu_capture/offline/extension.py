@@ -3,6 +3,7 @@ from importlib import metadata
 
 from ...runtime.capture.adapters.alignment.linear_inventory import Inventory
 from ...runtime.capture.adapters.alignment.manifest import runtime_versions
+from ..graph.config import worker_mode
 from ..runtime import verify_weights
 from .worker import Recording
 from .request import file_backed_loader
@@ -25,9 +26,9 @@ def worker_rank(runner, options):
     if group.world_size != world or parallel.tensor_parallel_size != world:
         raise ValueError('GPU 实际 TP 数目与请求不同')
     rank = group.rank_in_group
-    if (runner.device.type != 'cuda' or not runner.model_config.enforce_eager
-            or runner.use_async_scheduling or runner.speculative_config):
-        raise ValueError('GPU worker 须为同步 Eager，且关闭推测解码')
+    worker_mode(runner, options)
+    if runner.device.type != 'cuda' or runner.use_async_scheduling or runner.speculative_config:
+        raise ValueError('GPU worker 须为同步 CUDA，且关闭推测解码')
     if cuda_uuid(runner.device) != options['uuids'][rank]:
         raise ValueError('GPU worker 的实际 CUDA UUID 与此 rank 指定的物理设备不同')
     return rank
@@ -45,6 +46,11 @@ def gpu_engine(runner, plan):
     actual = {'load_format':runner.load_config.load_format, 'loader':loader.__module__ + '.' + loader.__qualname__,
               'dtype':str(config.dtype), 'quantization':config.quantization, 'seed':config.seed,
               'vllm':metadata.version('vllm'), 'torch':str(torch.__version__), 'cuda':torch.version.cuda}
+    if not config.enforce_eager:
+        compilation = runner.vllm_config.compilation_config
+        actual['attention_backends'] = sorted({group.backend.get_name() for groups in runner.attn_groups for group in groups})
+        actual['compilation_config'] = {'cudagraph_mode':compilation.cudagraph_mode.name,
+                                        'cudagraph_capture_sizes':list(compilation.cudagraph_capture_sizes)}
     if plan and 'gpu_engine' in plan and plan['gpu_engine'] != actual:
         raise ValueError('实际 GPU 权重加载方式、精度、量化、seed 或版本与第二遍不同')
     return actual

@@ -97,6 +97,8 @@ class Recording:
     def forward(self, original):
         def forward(input_ids=None, positions=None, **kwargs):
             self.frame = self.target(input_ids, positions, kwargs.get('inputs_embeds'))
+            if self.options.get('graph_mode'):
+                return self.graph_forward(original, input_ids, positions, kwargs)
             if self.frame and self.plan:
                 self.open_probe()
             elif self.frame and self.inventory:
@@ -106,6 +108,18 @@ class Recording:
                     self.inventory.uncovered.append('无法观察本次 GPU 前向：' + str(error))
             return original(input_ids=input_ids, positions=positions, **kwargs)
         return forward
+
+    def graph_forward(self, original, ids, positions, kwargs):
+        from vllm.compilation import cuda_graph
+        from ..graph.replay import observe
+        with observe(cuda_graph, self.options['graph_mode'],
+                     preserve_score_on_fallback=self.options.get('preserve_score_on_fallback', False)) as evidence:
+            result = original(input_ids=ids, positions=positions, **kwargs)
+        self.physical_frame['graph_execution'] = evidence
+        row = {**self.physical_frame, 'rank':self.rank, 'device':self.options['devices'][self.rank],
+               'evidence_kind':'runtime'}
+        write_json(self.folder / f"graph-{row['forward_index']}.json", row)
+        return result
 
     def target(self, ids, positions, embeddings):
         internal = self.packet['internal_id']
@@ -119,6 +133,7 @@ class Recording:
             raise ValueError('GPU 实际请求前文或调度输出序号与冻结题目不同')
         frame = {**self.packet, 'input_ids': actual_ids, 'positions': text_positions(positions, self.count),
                  'logits_indices': self.rows.tolist()}
+        self.physical_frame = frame
         scope = self.plan or {'prompt_token_ids':prompt, 'prefix_token_ids':prompt + outputs,
                               'position':len(outputs) + 1}
         return frame if is_target(scope, frame, prompt, outputs) else None

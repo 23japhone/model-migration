@@ -39,7 +39,7 @@ def api_case(folder, run_id, diagnostic, sources, target, module_report):
         row.update(capture=bundle, capture_receipt=receipt)
         request = {'diagnostic_request': diagnostic, 'capture': bundle, 'module_report': module_report}
         from .api_history import completed
-        previous = completed(sources, target, bundle)
+        previous = completed(sources, target, bundle, diagnostic)
         if previous:
             report, source = previous
             row['reused_api_report'] = True
@@ -79,6 +79,8 @@ def evidence_scope(rows, result):
 
 def localization(report):
     if report['failed_apis']:
+        if all(api.get('kind')=='backend_boundary' for api in report['failed_apis']):
+            return 'observed_backend_boundary_exceedance'
         return 'api_exceedance'
     if report['uncovered_apis']:
         return 'cpu_reference_unavailable'

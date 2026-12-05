@@ -82,10 +82,10 @@ def functional_inputs(session, task, asset, observations, jobs, work_root):
     observed = operation(session, 'functional_inputs', 'verify-agent', request, work_root,
                          python=routing.functional_python(observations))
     functional = generation.bind(observed, request, recipe)
-    return functional, generation.deployment_context(jobs, functional, recipe)
+    return functional, generation.deployment_context(jobs, functional, recipe, generation.output_budget(task))
 
 
-def precheck_plan(session, asset, observations, work_root):
+def precheck_plan(session, asset, observations, work_root, execution_mode='eager'):
     """在功能观察和资源效果前验证完整预检请求；计划通过不代表静态支持通过。"""
     from .compile import deployment
     folder = session.attempt / 'operations' / 'precheck_plan' / uuid.uuid4().hex
@@ -95,7 +95,7 @@ def precheck_plan(session, asset, observations, work_root):
         original = session.artifact('precheck-source-observation', observations['deployment']['sources'])
         projection = session.artifact('precheck-sources', {
             'source': original, **deployment.source_projection(observations['deployment']['sources'])})
-        request = session.artifact('precheck', deployment.precheck(asset, observations))
+        request = session.artifact('precheck', deployment.precheck(asset, observations, execution_mode))
         session.step('precheck_plan', 'running', request=request, source_projection=projection)
         from task_assets import precheck as plans
         original_request = sources.bound(request)

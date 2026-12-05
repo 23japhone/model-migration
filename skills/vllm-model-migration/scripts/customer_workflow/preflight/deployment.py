@@ -82,6 +82,13 @@ def inspect(task, observed, report):
     if isinstance(explicit, str) and 'reference' in image and image['reference'] != explicit:
         report.issue('image_request.reference', explicit, image['reference'], '客户显式镜像')
     recipe = report.mapping(observed.get('deployment', {}), 'deployment')
+    from migration_contracts import graph_mode
+    mode = graph_mode.requested(task)
+    if mode in graph_mode.MODES:
+        try:
+            graph_mode.options(mode, recipe, dict(recipe.get('server_options', {})), 1)
+        except (TypeError, ValueError, KeyError) as error:
+            report.issue('deployment.server_options', mode, recipe.get('server_options'), str(error))
     inspect_communication(recipe, task, report)
     materials.inspect(task, observed, recipe, image, report)
     materials.installed_versions(recipe, image, report)

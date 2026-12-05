@@ -37,6 +37,8 @@
 
 2026-11-30 合入本地 `dev` 的客户流程已通过离线验收。用例覆盖共同题得分触发 Token 选题、用 CPU 重算同输入模块、仅对超限调用下钻 L1。真实 GPU 预测与 NPU 首差的联合复现、对应 L0/L1 设备采集仍待验收。[任务质量与选题](TESTING.md#第一层成绩与-token-选题) · [模块与 API 诊断](TESTING.md#npucpu-第三层诊断) · [已有单机 TP 实测范围](TESTING.md#单卡与单机纯-tp-的三层对齐)
 
+客户任务可以通过 `environment.execution_mode` 请求整图或分段图。自动部署、普通 EvalScope、Token 预测、NPU/CPU 模块和 API 诊断、服务三步定界分别保存自己的回执。支持范围为同步文本、单个活动请求、BF16、冷前缀、单机单卡或纯 TP。设备上实际到达的阶段见[图模式分项验收](TESTING.md#整图和分段图的精度流程)。
+
 截至 2026-11-26，`verify-agent` 可独立采集 msProbe 张量并通过 mindie-debugger 观察已适配层的缓存状态。普通注意力和 GDN 的单机同步 Eager 采集按所选物理卡数工作。Llama 和 Qwen 的单卡、双卡已有 NPU 实测，四卡和八卡已通过离线验证。单卡还分别验收了 Llama 和 Qwen 的 ACLGraph 文本请求，以及 DeepSeek-V2-Lite-Chat 的 Eager MLA 缓存。单卡同步文本批次已有双模型全程数值对照。异步批次已有 Llama 共享前向的请求归属和双模型单前向数值证据，双模型多请求全程联合验收待完成。[使用契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md) · [按模型和模式查看实测证据](MSPROBE_RUNTIME_CAPTURE.md)
 
 2026-11-05，缺省镜像选择功能 `e6dc69e` 已通过 `1a21cf0` 合入本地 `dev`。客户未指定镜像时，准备阶段从官方 Quay 选版，客户入口将选中的标签和目标平台 digest 交给镜像任务。同一任务续接沿用冻结的选择。显式镜像和模板的用法见[缺省镜像选择](../skills/vllm-model-migration/references/customer-task.md#缺省镜像选择)。

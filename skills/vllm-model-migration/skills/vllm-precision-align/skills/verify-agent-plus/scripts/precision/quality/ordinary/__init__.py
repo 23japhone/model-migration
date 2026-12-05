@@ -49,7 +49,8 @@ def projection(results, gaps, observed):
                   metrics={k:spec for row in results.values() for k,spec in row['native']['protocol']['metrics'].items()})
     values = list(results.values())
     topology = values[0]['topology']
-    return {'format':'task-quality-native-v1', 'hardware':'npu', 'protocol':shared,
+    graph = {s: r['graph_execution'] for s, r in results.items() if 'graph_execution' in r}
+    return {**({'graph_execution': graph} if graph else {}), 'format':'task-quality-native-v1', 'hardware':'npu', 'protocol':shared,
             'scores':[score for row in values for score in row['scores']],
             'static_conditions':shared_fields([row['static'] for row in values]),
             'topology':topology if all(row['topology'] == topology for row in values) else None,

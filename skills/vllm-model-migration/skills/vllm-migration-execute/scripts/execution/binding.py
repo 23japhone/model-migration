@@ -121,5 +121,13 @@ def capabilities(precheck,verify):
     required = set(verify['required_features'])
     if feature not in required or ('image' in modalities and 'image' not in required):
         raise ValueError('运行必需用例未覆盖请求task/modalities')
-    if set(precheck.get('features',['eager']))-{'eager'} or model.get('quantization') is not None:
+    from migration_contracts import graph_mode
+    features = precheck.get('features', ['eager'])
+    if len(features) == 1 and features[0] in graph_mode.MODES and model.get('quantization') is None:
+        command = verify['service']['command']
+        if (graph_mode.declared(command) != features[0] or '--enforce-eager' in command
+                or verify.get('worker_capture', {}).get('adapter') != 'msprobe_pytorch_aclgraph'):
+            raise ValueError('图模式预检与部署命令或采集器不一致')
+        return
+    if set(features)-{'eager'} or model.get('quantization') is not None:
         raise ValueError('请求能力超出本阶段eager非量化验收范围，不能静默降级')

@@ -48,6 +48,8 @@ def check_input(raw, source, anomaly, stage):
     deployment = bound(stage['tasks']['deployments'][source['deployment']]['receipt'])
     handoff = bound(deployment_reference(deployment))
     service = {'endpoint': handoff['endpoint'], 'model': handoff['model']['name']}
+    if 'deployment' in inputs['service']:
+        service['deployment'] = stage['tasks']['deployments'][source['deployment']]['receipt']
     if inputs['badcase'] != source['badcase'] or inputs['service'] != service:
         raise ValueError('定界报告与指定的异常请求或服务不符')
 

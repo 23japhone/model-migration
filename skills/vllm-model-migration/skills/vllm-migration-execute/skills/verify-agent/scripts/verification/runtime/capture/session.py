@@ -17,10 +17,13 @@ from .tensors import file_ref
 def validate(request):
     if request.get('profile') in ('batch_identity', 'batch_joint'):
         return batches.validate_arm(request, validate)
-    schema.fields(request, ['operation', 'source'], ['owner_pid', 'sample_key', 'native_id', 'trace_id', 'http', 'cache_output_index', 'cache_capture', 'profile', 'tensor_plan'])
+    schema.fields(request, ['operation', 'source'], ['owner_pid', 'sample_key', 'native_id', 'trace_id', 'http', 'cache_output_index', 'cache_capture', 'profile', 'tensor_plan', 'response_id'])
     schema.fields(request['source'], ['path', 'sha256']); schema.absolute(request['source']['path'])
     if not schema.HASH.fullmatch(str(request['source']['sha256'])): raise ValueError('来源摘要无效')
     op = request['operation']
+    if op == 'graph-trace':
+        from .aclgraph.trace import validate_lookup
+        return validate_lookup(request)
     if op == 'check':
         schema.fields(request, ['operation', 'source', 'profile'])
         if request['profile'] not in ('token_prediction', 'attention_replay'):
@@ -147,8 +150,8 @@ def verify_arm(request, root, ready, preparation):
     if request.get('cache_capture', {}).get('prefix_reuse') and not ready.get('decode_cache', {}).get('prefix_reuse'):
         raise ValueError('实际 worker 缺少单卡 Eager 本地前缀缓存能力')
     if ready.get('mode') == 'aclgraph':
-        if ('cache_capture' in request) != ready['graph']['observe_cache'] or 'cache_output_index' in request:
-            raise ValueError('图采集的全程观测范围须匹配捕图时的配置')
+        from .aclgraph.config import check_collection
+        check_collection(request, ready)
     if 'cache_capture' in request and not ready.get('decode_cache', {}).get('full_request'):
         raise ValueError('实际 worker 缺少全层 full_request 能力')
     if 'cache_output_index' in request or 'cache_capture' in request:
@@ -171,8 +174,10 @@ def arm(request, root, lease, ready, preparation):
     write_json(folder / 'intent.json', {**request, 'request_id': request['trace_id'], 'session_mode': True})
     if 'rank_workers' in ready:
         from .parallel.topology import bind_at_arm
+        from .aclgraph.receipt import engine_binding
         lease['members'] = bind_at_arm(folder, ready)
-    if ready.get('mode') == 'aclgraph':
+        lease.update(engine_binding(ready))
+    if ready.get('mode') == 'aclgraph' and 'rank_workers' not in ready:
         from .aclgraph.receipt import bind_worker
         lease['graph_worker'] = bind_worker(folder, ready)
     lease.update(state='armed', directory=folder.name, trace_id=request['trace_id'])
@@ -193,7 +198,8 @@ def operation_worker(operation, root, lease, handoff, prep, attempt):
     if 'members' in lease:
         from .parallel.topology import group_size, seal_members
         size = group_size(read_bound(prep['parallel']))
-        return seal_members(root / lease['directory'], lease['members'], inspect, size=size)
+        from .aclgraph.receipt import check_engine
+        return check_engine(lease, seal_members(root / lease['directory'], lease['members'], inspect, size=size))
     if 'group_id' in lease and batches.confirmed(root / lease['group_id']):
         return None
     return inspect()
@@ -233,6 +239,7 @@ def operate(request, target):
             result = seal(request, authority, handoff, root, lease, ready)
             lease.pop('members', None)
             lease.pop('graph_worker', None)
+            lease.pop('graph_engine', None)
             lease['sealed'].append(result); lease.update(state='idle')
             write_json(root / 'lease.json', lease)
             (root / 'active.json').unlink()
@@ -242,6 +249,9 @@ def operate(request, target):
 
 def run(request, target, run_id):
     validate(request)
+    if request['operation'] == 'graph-trace':
+        from .aclgraph.trace import lookup
+        return lookup(request, target)
     if request['operation'] == 'check':
         return check_prediction(request, target)
     if request['operation'] == 'begin': return begin(request, target, run_id)

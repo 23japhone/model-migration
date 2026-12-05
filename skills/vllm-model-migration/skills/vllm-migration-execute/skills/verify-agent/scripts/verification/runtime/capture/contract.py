@@ -17,7 +17,7 @@ def validate(request):
     value = request['worker_capture']
     allowed = {'adapter', 'output_root', 'expected_msprobe_version', 'decode_cache', 'probe_sync_scheduling'}
     if isinstance(value, dict) and value.get('adapter') == graph.ADAPTER:
-        allowed.add('native_dump')
+        allowed.update(('native_dump', 'graph_diagnostic', 'graph_diagnostic_bytes'))
     if not isinstance(value, dict) or set(value) - allowed:
         raise ValueError('worker_capture 须为已知字段的对象')
     if value.get('adapter') not in (ADAPTER, graph.ADAPTER):

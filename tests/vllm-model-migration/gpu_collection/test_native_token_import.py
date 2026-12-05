@@ -135,3 +135,70 @@ class NativeTokenImport(unittest.TestCase):
                 else:
                     (self.folder/data['raw_logits'][0]['path']).write_bytes(bytes(6))
                 self.assert_gap(data)
+
+    def make_graph_export(self):
+        record = self.record
+        record.update(evidence_kind='runtime',graph_mode='PIECEWISE',graph_forwards=[],
+                      gpu_engine={'vllm':'0.20.2','compilation_config':{'cudagraph_mode':'PIECEWISE','cudagraph_capture_sizes':[1,2]}})
+        for i in range(3):
+            step = record['native_forwards'][max(0,i-1)]
+            fid = step['forward_id'] if i else 'chunk'
+            if i:
+                event = self.folder/step['accepted']['path']
+                step['accepted']['sha256'] = self.put(event,{**json.loads(event.read_bytes()),'forward_index':i})['sha256']
+            refs = []
+            for rank,source in enumerate(step['ranks']):
+                path = self.folder/source['path']
+                frame = json.loads(path.read_bytes())
+                desc = {'num_tokens':1 if i else 2,'num_reqs':None,'uniform':False,'has_lora':False,'num_active_loras':0}
+                graph = {'mode':'PIECEWISE','descriptor':desc,'replays':[
+                    {'ordinal':n,'graph_id':hex((1 if i else 3)+n),'piece_index':n,'piece_count':2} for n in range(2)]}
+                frame.update(graph_execution=graph,forward_index=i,forward_id=fid,evidence_kind='runtime')
+                if i:
+                    source['sha256'] = self.put(path,frame)['sha256']
+                else:
+                    frame.update(input_ids=[1,0],positions=[0,1],logits_indices=[1])
+                frame.pop('prediction',None)
+                frame.pop('capture_seconds',None)
+                name = f'rank-{rank}/graph-{i}.json'
+                refs.append({**self.put(self.folder/name,frame),'path':name})
+            record['graph_forwards'].append({'forward_id':fid,'ranks':refs})
+
+    def test_original_graph_trace_required_including_non_output_prefill_and_all_ranks(self):
+        self.make_graph_export()
+        self.assertFalse(self.load_record()[1])
+        for variant in ('missing','reorder','mode','shape','rank','graph','prediction','descriptor','duplicate','non-output'):
+            with self.subTest(variant=variant):
+                data = copy.deepcopy(self.record)
+                step = data['graph_forwards'][0]
+                rank = step['ranks'][1]
+                file = self.folder/rank['path']
+                original = file.read_bytes()
+                frame = json.loads(original)
+                if variant == 'missing':
+                    data.pop('graph_forwards')
+                elif variant == 'reorder':
+                    data['graph_forwards'].reverse()
+                elif variant == 'rank':
+                    step['ranks'].pop()
+                elif variant == 'non-output':
+                    data['graph_forwards'].pop(0)
+                else:
+                    graph = frame['graph_execution']
+                    if variant == 'mode':
+                        graph['mode'] = 'NONE'
+                    elif variant == 'shape':
+                        graph['descriptor']['num_tokens'] = 1
+                    elif variant == 'graph':
+                        graph['replays'].reverse()
+                    elif variant == 'prediction':
+                        frame['prediction'] = {}
+                    elif variant == 'descriptor':
+                        graph['descriptor']['num_reqs'] = 2
+                    else:
+                        graph['replays'][1]['graph_id'] = graph['replays'][0]['graph_id']
+                    rank['sha256'] = self.put(file,frame)['sha256']
+                try:
+                    self.assert_gap(data)
+                finally:
+                    file.write_bytes(original)

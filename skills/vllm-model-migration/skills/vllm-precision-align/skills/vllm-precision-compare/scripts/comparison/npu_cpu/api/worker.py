@@ -52,6 +52,19 @@ def csv_pair(out):
             for key, path in [('summary', summary), ('details', detail)]}
 
 
+def bind_dispatchers(bindings):
+    if not bindings:
+        return ''
+    return ('from msprobe.pytorch.dump.api_dump.api_register import get_api_register\n'
+            'registrar=get_api_register()\n'
+            'registrar.initialize_hook(None)\n'
+            'table=registrar.ori_api_attr.setdefault("pytorch.aten",{})\n'
+            'for name,dispatcher in ' + repr(sorted(bindings.items())) + ':\n'
+            '    op,overload=dispatcher.split(".")\n'
+            '    packet=getattr(torch.ops.aten,op)\n'
+            '    table[name]=[(packet,getattr(packet,overload))]\n')
+
+
 def execute(payload, folder):
     executable = Path(payload['executable_realpath'])
     if Path(sys.executable).resolve() != executable or Path(payload['python']).resolve(strict=True) != executable:
@@ -65,7 +78,7 @@ def execute(payload, folder):
               'if version("mindstudio-probe") != sys.argv.pop(1): raise RuntimeError("msProbe version changed")\n'
               'if not torch.npu.is_available() or int(sys.argv[-1]) >= torch.npu.device_count():\n'
               '    raise RuntimeError("selected NPU unavailable")\n'
-              'from msprobe.msprobe import main\n'
+              'from msprobe.msprobe import main\n' + bind_dispatchers(payload.get('aten_bindings')) +
               'sys.exit(main())')
     command = [payload['python'], '-B', '-c', launch, payload['msprobe_version'], 'acc_check', '-api_info', str(dump),
                '-o', str(out), '-d', str(payload['visible_index'])]

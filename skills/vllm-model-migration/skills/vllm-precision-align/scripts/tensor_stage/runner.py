@@ -11,7 +11,7 @@ from .targets import upstream
 
 
 def validate(request):
-    fields(request, ('schema_version','quality_report','token_report','evidence'), ('native_request','tensor_alignment','handoff','diagnostic_request'))
+    fields(request, ('schema_version','quality_report','token_report','evidence'), ('native_request','tensor_alignment','handoff','diagnostic_request','diagnostic_capture_deployment'))
     if request['schema_version'] != '1.0' or not isinstance(request['evidence'], list):
         raise ValueError('张量对齐需要 1.0 版请求与证据列表')
     for source in (request['quality_report'], request['token_report'], *request['evidence']):
@@ -20,6 +20,8 @@ def validate(request):
         raise ValueError('原生复测请求无效')
     if 'handoff' in request and request['handoff'] != 'npu_cpu':
         raise ValueError('未知的张量诊断交接')
+    if 'diagnostic_capture_deployment' in request:
+        reference(request['diagnostic_capture_deployment'])
     if 'diagnostic_request' in request:
         reference(request['diagnostic_request'])
         if request.get('handoff') != 'npu_cpu':

@@ -64,12 +64,16 @@ def verified_worker(capture, deployment, handoff):
 
 
 def prepare(diagnostic, capture, folder):
-    source = diagnostic['npu_replay']['native_request']['measurement']['deployment']
+    source = diagnostic['npu_replay'].get('diagnostic_capture_deployment') or diagnostic['npu_replay']['native_request']['measurement']['deployment']
     if capture.get('deployment') != source:
         raise ValueError('L1 采集与冻结部署不一致')
     handoff_ref, handoff, raw_ref = handoff_for(source)
     verified_worker(capture, raw_ref, handoff)
     worker_evidence.reproduction(capture, diagnostic)
+    return inspected_context(capture,handoff_ref,handoff,folder)
+
+
+def inspected_context(capture,handoff_ref,handoff,folder):
     probe = bound(handoff['worker_capture']['receipt']).value['probe']
     declared, mapping, runtime = device_evidence(handoff)
     checked = inspect(handoff_ref, folder)
@@ -132,11 +136,28 @@ def launch(context, payload):
     return json.loads(proc.stdout)
 
 
+def aten_bindings(row, selected):
+    from ..aclgraph.replay import ATEN
+    bindings = {}
+    for api in row.get('graph_apis', []):
+        name = api.get('isolated_name')
+        if name not in selected or api.get('operator') not in ATEN:
+            continue
+        _, op, overload = api['operator'].split('.')
+        key = '.'.join(name.split('.')[1:-2])
+        dispatch = op + '.' + overload
+        if not name.startswith('Aten.') or key not in (op, dispatch) or bindings.get(key, dispatch) != dispatch:
+            raise ValueError('独立复算 API 与实测 ATen 重载不一致')
+        bindings[key] = dispatch
+    return bindings
+
+
 def execute(context, row, selected, files, folder):
     def mapped(ref):
         return {**ref, 'path': carrier_path(path_of(ref['path']), context['runtime']['kind'], context['declared'])}
     payload = {'apis': list(selected), 'dump': mapped(row['dump_json']), 'files': [mapped(item) for item in files],
-               'visible_index': context['visible'][row['rank']], 'msprobe_version': context['msprobe_version'],
+               'aten_bindings': aten_bindings(row, selected), 'visible_index': context['visible'][row['rank']],
+               'msprobe_version': context['msprobe_version'],
                'executable_realpath': context['executable_realpath'], 'python': context['python']}
     native = launch(context, payload)
     if native['status'] == 'missing_evidence':
@@ -153,7 +174,7 @@ def execute(context, row, selected, files, folder):
             stream.write(base64.b64decode(file['bytes'], validate=True))
         refs[kind] = {'path': str(target), 'sha256': digest(target)}
     return {**refs, 'device_inspection': context['inspection'], 'visible_index': payload['visible_index'],
-            'physical_device': context['physical'][row['rank']],
+            'physical_device': context['physical'][row['rank']], 'aten_dispatcher_bindings': payload['aten_bindings'],
             'msprobe_version': context['msprobe_version'], 'tool': 'msprobe acc_check', 'input_mode': 'real_data',
             'comparison_basis': 'same_inputs_npu_cpu_replay',
             'dump_json': row['dump_json'], 'tensor_inputs': files, 'replayed_apis': list(selected)}

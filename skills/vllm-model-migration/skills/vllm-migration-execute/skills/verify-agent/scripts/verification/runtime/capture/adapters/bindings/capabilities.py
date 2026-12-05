@@ -28,8 +28,7 @@ EVENTS = {
 
 def enabled(root):
     roles = {INPUT, SCHEDULER, RUNNER, CHAT, TEXT}
-    if not (root / 'graph.json').is_file():
-        roles.add(CORE)
+    roles.add(CORE)
     for marker, role in [('parallel.json', EXECUTOR), ('async-batch.json', CORE), ('graph.json', GRAPH)]:
         if (root / marker).is_file():
             roles.add(role)
@@ -177,6 +176,8 @@ def verify_records(root, preparation):
         if role == GRAPH and preparation['probe']['graph'].get(record['module']) != record['sha256']:
             raise ValueError('图后端与准备阶段实际观察的实现不同')
     if 'graph' in preparation:
-        if state.read(root / 'graph.json') != preparation['graph'] or state.read(root / 'worker.json')['graph'] != preparation['graph']:
+        workers = sorted(root.glob('worker-rank*.json')) if preparation.get('parallel') else [root / 'worker.json']
+        if (state.read(root / 'graph.json') != preparation['graph'] or not workers or
+                any(state.read(worker)['graph'] != preparation['graph'] for worker in workers)):
             raise ValueError('图配置与实际 worker 或部署不同')
     return records
