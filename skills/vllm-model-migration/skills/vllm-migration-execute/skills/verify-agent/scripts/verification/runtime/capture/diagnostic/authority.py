@@ -10,9 +10,12 @@ def incident(source):
 
 def verify(plan, ready):
     workers = ready.get('rank_workers',[ready])
-    if any('diagnostic/gate.py' not in m.get('adapter_files',{}) for m in workers):
+    adapter = 'aclgraph/diagnostic/__init__.py' if plan.get('original_graph_trace') else 'diagnostic/gate.py'
+    if any(adapter not in m.get('adapter_files',{}) for m in workers):
         raise ValueError('运行中的 worker 未加载 NPU/CPU 模块采集适配器')
     diag = read_bound(plan['diagnostic_request'])
+    if plan.get('original_graph_trace') != diag.get('npu_replay',{}).get('original_graph_trace'):
+        raise ValueError('计划与二遍原始图轨迹不同')
     if diag['format'] != 'npu-cpu-diagnostic-request-v1':
         raise ValueError('worker 计划缺少冻结的 NPU/CPU 诊断')
     keys = ('case','phase','position','model_identity','prompt_token_ids','prefix_token_ids')

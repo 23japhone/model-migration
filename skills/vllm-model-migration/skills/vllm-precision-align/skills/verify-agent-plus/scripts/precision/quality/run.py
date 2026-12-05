@@ -18,6 +18,8 @@ def project(attempt, manifest, protocol, result):
     path = attempt / 'quality-evidence.json'
     value = {'format': 'task-quality-native-v1', 'hardware': 'npu', 'protocol': protocol, 'scores': result['scores'],
              'static_conditions': result.get('static_conditions')}
+    if 'graph_execution' in result:
+        value['graph_execution'] = result['graph_execution']
     if result.get('topology'):
         value['topology'] = result['topology']
     write(path, value)
@@ -45,10 +47,12 @@ def freeze(request, inputs, assets, attempt, before):
     return index
 
 
-def run_native(measurement, attempt):
+def run_native(measurement, attempt, config=None):
     evaluator = measurement['evaluator']
     entry = Path(__file__).resolve().parents[1] / 'runtime/evalscope/entry.py'
-    argv = [evaluator['python'], '-I', '-B', str(entry), 'run', str(attempt/'effective-config.json')]
+    argv = [evaluator['python'], '-I', '-B', str(entry), 'run', str(config or attempt/'effective-config.json')]
+    if config:
+        argv.append('graph')
     return execute(argv, attempt/'process-scope', evaluator.get('timeout_seconds', 14400), check=False)
 
 
@@ -78,7 +82,8 @@ def run(request, parent, run_id):
     except ERRORS as error:
         return fail(manifest, error, 'blocked')
     try:
-        receipt = run_native(measurement, attempt)
+        from . import graph
+        receipt = graph.run(measurement, attempt, index['tasks'], run_native)
         if receipt['returncode'] != 0:
             raise ValueError('EvalScope 原生进程失败，详见 process-scope')
         measured = measure(scope, index['tasks'], stable, request['scores'])
@@ -95,6 +100,7 @@ def run(request, parent, run_id):
         files[after_ref['path']] = after_ref['sha256']
         details.update(files=files, context_validation='pass', formal_requests=measured['formal_requests'],
                        request_count_source=measured['request_count_source'])
+        measured.update(graph.archive(attempt, index['tasks'], details))
         measured['static_conditions'] = static
         measured['topology'] = tp_topology.observed(before, inputs['identity'].get('server_command'))
         project(attempt, manifest, request['protocol'], measured)

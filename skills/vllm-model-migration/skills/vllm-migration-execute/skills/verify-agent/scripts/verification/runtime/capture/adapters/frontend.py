@@ -1,6 +1,7 @@
 """在正式前端上下文中观察 engine_client.generate 的真实 ID 和最终输出。"""
 from contextvars import ContextVar
 from functools import wraps
+import os
 import inspect
 import hashlib
 import json
@@ -16,10 +17,17 @@ CURRENT = ContextVar('verify_precision_request', default=None)
 def wrap_client(client):
     if getattr(client, '_verify_precision_wrapped', False): return
     original = client.generate
+    graph = 'VERIFY_EAGER_ROOT' in os.environ and (state.root() / 'graph.json').is_file()
     signature = inspect.signature(original)
     @wraps(original)
     async def generate(*args, **kwargs):
         target = CURRENT.get()
+        from .aclgraph import trace_events
+        graph_calls = trace_events.http_calls.get() if graph else None
+        graph_tokens = []
+        if graph_calls is not None:
+            params = signature.bind(*args, **kwargs).arguments.get('sampling_params')
+            graph_delta = getattr(getattr(params, 'output_kind', None), 'name', '') == 'DELTA'
         if target:
             folder, trace = target
             try:
@@ -33,6 +41,12 @@ def wrap_client(client):
                 state.fail(folder, error)
                 target = None
         async for result in original(*args, **kwargs):
+            if graph_calls is not None:
+                try:
+                    trace_events.engine_output(result, graph_calls, graph_tokens, graph_delta)
+                except (ValueError, AttributeError, TypeError) as error:
+                    graph_calls.append({'error':str(error)})
+                    graph_calls = None
             if target:
                 try:
                     engine_event(folder, result, external, tokens, delta, prompt)
@@ -92,4 +106,7 @@ def install(cls, method):
                 state.write(folder/'frontend-end.json', {'trace_id': trace, 'request_wall_seconds': monotonic() - started})
             CURRENT.reset(token)
     cls.__init__ = init
+    if 'VERIFY_EAGER_ROOT' in os.environ and (state.root() / 'graph.json').is_file():
+        from .aclgraph.trace_events import frontend
+        invoked = frontend(invoked)
     setattr(cls, method, invoked)

@@ -118,7 +118,8 @@ def read_task(root, task):
     fingerprint = None
     if task.get('capture_required'):
         fingerprint = check_evidence(root, task, predicted, reviewed, files, errors)
-    return {'dataset': task['dataset'], 'model_abbr': abbr, 'valid': not errors, 'metrics': metrics,
+    from .graph import history
+    return {**history(task, predicted), 'dataset': task['dataset'], 'model_abbr': abbr, 'valid': not errors, 'metrics': metrics,
             'coverage': covered, 'review_coverage': review_coverage, 'errors': errors, 'files': files,
             'output_truncation': truncation_summary(predicted, reviewed, fingerprint),
             'request_conditions_sha256': fingerprint, 'native_details': raw, 'output_root': str(root)}

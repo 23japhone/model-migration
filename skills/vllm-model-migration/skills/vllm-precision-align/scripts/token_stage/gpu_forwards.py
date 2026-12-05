@@ -3,6 +3,7 @@ from pathlib import Path
 
 from alignment.evidence import bound, digest
 from alignment.request import fields
+from .cuda_graph import timeline
 from .transfer import local_ref
 
 
@@ -83,7 +84,7 @@ def accepted(root, step, index, token, seen):
     return event
 
 
-def verify_step(record, root, step, event, prefix, members, seen):
+def verify_step(record, root, step, event, prefix, members, seen, graph_outputs):
     refs = step['ranks']
     if not isinstance(refs,list) or len(refs) != len(members):
         raise ValueError('GPU 单步原始前向缺少预期 rank')
@@ -94,6 +95,7 @@ def verify_step(record, root, step, event, prefix, members, seen):
         expected = {**identity, 'rank':rank, 'device':device, 'evidence_kind':record['evidence_kind']}
         if any(type(frame.get(k)) is not type(v) or frame[k] != v for k,v in expected.items()):
             raise ValueError('GPU 原始 worker 帧与调度请求、输出位置、rank 或物理设备不符')
+        timeline.bind(graph_outputs,frame,event,rank)
         rows = observed_rows(frame,prefix)
         if positions is not None and positions != rows:
             raise ValueError('GPU 同次调度各 rank 的实际输入行不同')
@@ -117,11 +119,12 @@ def verify(record, source):
     root = Path(source['path']).parent
     members = devices(record)
     seen, forwards, requests, vocab = set(), set(), set(), set()
+    graph_outputs = timeline.physical(record,root,members,seen,open_json)
     for index,(step,token) in enumerate(zip(steps,tokens)):
         event = accepted(root,step,index,token,seen)
         requests.add((event['trace_id'],event['internal_id']))
         forwards.add(event['forward_id'])
-        vocab.add(verify_step(record,root,step,event,prefix,members,seen))
+        vocab.add(verify_step(record,root,step,event,prefix,members,seen,graph_outputs))
         prefix.append(token)
     if len(requests) != 1 or len(forwards) != len(tokens) or len(vocab) != 1:
         raise ValueError('GPU 逐步原件串题、前向重复或词表发生变化')

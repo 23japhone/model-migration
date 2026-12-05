@@ -3,13 +3,15 @@ from coordination.runtime import sources
 from ..invoke import execute
 
 
-def compare_one(session, key, token, policy, root, evidence=()):
+def compare_one(session, key, token, policy, root, evidence=(), deployment=None):
     if not token.get('token_report'):
         return {'status': 'not_triggered' if token.get('status') == 'not_triggered' else 'insufficient_evidence',
                 'reason': '没有可供第三遍定位的单题 Token 比较报告', 'quality_report': token.get('quality_report')}
     quality = token['quality_report']
     request = {'schema_version': '1.0', 'quality_report': quality, 'token_report': token['token_report'],
                'tensor_alignment': policy, 'handoff': 'npu_cpu', 'evidence': list(evidence)}
+    if deployment:
+        request['diagnostic_capture_deployment'] = deployment
     if token.get('stage'):
         origin = sources.bound(token['stage'])
         if origin.get('token_report') != request['token_report'] or origin['inputs']['quality_report'] != quality:
@@ -83,7 +85,8 @@ def compare_all(session, policy, supplied, root, guarded):
                             'reason': '该范围没有已确认的双端预测首差'})
             continue
         key = f'tensor-{index}'
-        row = guarded(session, key, lambda: compare_one(session, key, token, policy or {}, root, evidence))
+        row = guarded(session, key, lambda: compare_one(session, key, token, policy or {}, root, evidence,
+                                                        supplied.get('diagnostic_capture_deployment')))
         results.append(row or {'status': 'blocked', 'step': key, 'quality_report': token.get('quality_report'),
                                'token_report': token.get('token_report')})
     if not tokens:

@@ -31,6 +31,12 @@ def replay_binding(quality, request, target, records, measurement):
         binding = model_binding({'native_request': native}, quality, target)
         model.update({k: binding[k] for k in ('root', 'files', 'weight_files')},
                      deployment=native['measurement']['deployment'])
+    if 'graph_trace' in records['npu']:
+        replay['original_graph_trace'] = records['npu']['graph_trace']
+        if 'diagnostic_capture_deployment' in request:
+            replay['diagnostic_capture_deployment'] = request['diagnostic_capture_deployment']
+    elif 'diagnostic_capture_deployment' in request:
+        raise ValueError('单独的诊断服务要求原始预测带有实际图轨迹')
     return replay, model
 
 
@@ -45,6 +51,11 @@ def collection_request(context, original, case):
     collection = {'module': {'npu': 'msprobe_L0', 'reference': 'same_module_cpu_forward'},
                   'operator': {'scope': 'mismatching_modules', 'npu': 'msprobe_L1', 'reference': 'acc_check_cpu'},
                   'uncovered_or_fused': 'pending_localization'}
+    if 'original_graph_trace' in replay:
+        collection = {'module':{'npu':'graph_boundary','reference':'same_input_cpu'},
+                      'operator':{'scope':'mismatching_modules','npu':'graph_observed_api',
+                                  'reference':'same_input_cpu','isolated_replay':'acc_check'},
+                      'uncovered_or_fused':'pending_localization'}
     tolerances = {**bound(dtype_policy), 'source': dtype_policy, 'basis': 'per_tensor_dtype',
                   'floating_overrides': request.get('tensor_alignment', {})}
     return {**{key: target[key] for key in fields}, 'format': 'npu-cpu-diagnostic-request-v1',

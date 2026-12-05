@@ -72,3 +72,7 @@
 
 定界标签、判定口径与证据要求见 `references/decision-tree.md`、`step1-request-check.md`、
 `step2-render-verify.md`、`step3-raw-parse.md`；建议话术与乱码阈值见 `references/profiles.json`。
+
+### 图服务逐请求证据
+
+自有图服务在 `service.deployment` 提供 verify-agent 部署报告的 `{path,sha256}` 引用。报告逐次使用服务返回的响应 ID 查询图回执，raw completion 和 Chat 各有自己的请求记录。渲染、分词等调用标为 `not_applicable`。只有 HTTP 权限时保留定界结果并把图证据标为 `missing`。读取图证据不新增生成请求。

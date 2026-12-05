@@ -127,6 +127,10 @@ SGLang 迁移与注册、框架自动选择、完整的运行异常分类诊断�
 
 开发参考为 `model-agent` 仓库 `skills/verification/precision-alignment`（核对版本 `894442cd`）。复用范围是三步定界、逐层探针及比较工具。服务启停继续归 `verify-agent`，评测和样本证据归 `verify-agent-plus`，阶段结论由 `vllm-precision-align` 汇总。准备阶段记录 NPU 测量条件和 GPU 分数来源；数据集评测与任务质量对齐共用结果核验和评分证据，按上节规则复用普通 EvalScope 成绩。
 
+图模式开发按三步实施。先在客户部署和 verify-agent 中保存申请的编译模式，并把实际 HTTP 响应绑定到引擎接受步、各 rank 和有序重放。第二步让普通 EvalScope、三步定界共用请求轨迹，再将 GPU/NPU 的完整词表及采样行接入现有 Token 比较入口。第三步在捕图时准备模块和 API 观察点，按首差前向封存有效行、真实权重、通信和缓存状态，分别核验原图对 CPU 与隔离复测的结果。每一步用相同文本输入验证 FULL、PIECEWISE 的 TP1 和 TP2，并保留 Eager 回归。
+
+当前每个模型和 TP 配置的设备结论见[整图和分段图的精度流程](TESTING.md#整图和分段图的精度流程)。下列优先级记录此前同步 Eager 路径的交付背景。
+
 1. **优先级 1 为验收单机 TP 定向重跑并扩展并发请求支持。** 单卡和单机纯 TP 的同步 Eager 文本贪心请求已能从评分追到同题预测，再按首个异常位置采集张量。双卡服务需取得真实同题评分、逐步预测和各 rank 张量。并发请求的定向对齐仍待开发。[单机 TP 验收记录](TESTING.md#单卡与单机纯-tp-的三层对齐)。外部 L1 启动器会启用 Eager，默认只记录前两次前向，仍需在原部署模式下验收。[Token 单题验收](TESTING.md#2026-11-25-token-首个异常定位)
 2. **优先级 2 为验收真实服务上的三步定界。** 普通精度阶段已支持自动和显式单题定界。用一条已知异常核对原始请求、服务端渲染与反解、同一组 Token ID 的 Completion 以及独立 Chat 重放。回退到服务端 `/tokenize` 时，报告应说明工具和模板参数的覆盖限制。用逐步证据验证定位到的环节，根因仍需单独验证。[调用与回执](ARCHITECTURE.md#41-指令与脚本分工) · [离线验收](TESTING.md#普通精度评测与三步定界的独立汇总)
 3. **优先级 1 为在同轮证据上验收 Token 和张量比较。** `logprobs-diff` 提供 API 返回的 top-k 候选排序，可辅助检查选词分歧。已实现的 Token 比较在相同前文下核对全词表原始 logits、处理后分数和实际选词。分数超限、接受的 Token 不同或一端提前停止时，报告最早异常位置；停止原因的差异单列在结束边界。真实 GPU 与 NPU 的结果仍需同条件设备证据。客户张量阶段在 NPU 重放同一位置，对照 CPU 模块和 API 结果并报告漏采。独立的双端张量比较按冻结清单核验 GPU/NPU 文件。[Token 比较契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/references/token.md)

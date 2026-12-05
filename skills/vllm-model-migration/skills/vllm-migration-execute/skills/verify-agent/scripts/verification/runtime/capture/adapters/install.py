@@ -11,6 +11,9 @@ def install(role, module, cls):
         engine.input_processor(cls)
     elif role == caps.SCHEDULER:
         engine.scheduler(cls)
+        if (state.root() / 'graph.json').is_file():
+            from .aclgraph.trace_events import install_scheduler
+            install_scheduler(cls)
         if (state.root() / 'async-batch.json').is_file():
             from .async_batch.retire import watch_aborts
             watch_aborts(cls)

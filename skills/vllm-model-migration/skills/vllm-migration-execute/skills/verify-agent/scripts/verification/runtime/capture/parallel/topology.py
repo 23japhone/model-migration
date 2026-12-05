@@ -83,7 +83,7 @@ def seal_members(folder, refs, inspect, *, size=None):
     observed = {}
     try:
         live = inspect()
-        observed = {k:live[k] for k in ('observed_hooks',) if k in live}
+        observed = {k:live[k] for k in ('observed_hooks', 'engine_identity') if k in live}
         current = live['rank_workers']
         if len(current) != size:
             errors.append('seal 时的 TP 成员数不同')

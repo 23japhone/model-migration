@@ -6,7 +6,7 @@ from uuid import uuid4
 from weakref import WeakKeyDictionary
 
 from .. import state
-from .replay import active, capturing
+from .replay import active, capturing, compiled_segment
 
 MODULE = 'vllm_ascend.compilation.acl_graph'
 DIGEST = 'f891fe70cc9f5076ead734881dc984340dac2b483a5667f08af3fc9bc9a1aa77'
@@ -23,7 +23,7 @@ def install(module, wrapper=None):
     @wraps(replay)
     def played(graph, *args, **kwargs):
         rec = active.get()
-        timing = rec.observe(rec.start_clock) if rec is not None else None
+        timing = rec.observe(rec.start_clock) if rec is not None and rec.measure else None
         start = perf_counter()
         result = replay(graph, *args, **kwargs)
         if recorder is not None:
@@ -45,17 +45,20 @@ def install(module, wrapper=None):
         if entry is not None and entry.aclgraph is not None:
             rec.verify_inputs(entry.aclgraph, args, kwargs)
             return call(owner, *args, **kwargs)
-        binding = {'buffers': {}, 'errors': [], 'read_sources': {}}
+        binding = {'buffers': {}, 'errors': [], 'read_sources': {},
+                   'diagnostic_bucket': getattr(desc, 'num_tokens', None)}
         rec.bind_inputs(binding, args, kwargs)
         token = capturing.set(binding)
         start = perf_counter()
         try:
-            result = call(owner, *args, **kwargs)
+            from .prediction import scope
+            with scope(rec, capture=True):
+                result = call(owner, *args, **kwargs)
         finally:
             capturing.reset(token)
         graph = owner.concrete_aclgraph_entries[desc].aclgraph
         item = rec.log.capture(graph, wrappers.setdefault(owner, uuid4().hex), repr(desc),
-                               owner.runtime_mode.name, binding=binding)
+                               owner.runtime_mode.name, binding=binding, **compiled_segment(owner))
         rec.captured(item, perf_counter() - start)
         return result
     wrapper.__call__ = invoked

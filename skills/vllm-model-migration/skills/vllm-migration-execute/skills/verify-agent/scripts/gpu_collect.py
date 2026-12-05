@@ -17,7 +17,7 @@ def main():
     parser.add_argument('--devices', type=devices, required=True, help='按 TP rank 排序的 nvidia-smi 物理 GPU 编号')
     parser.add_argument('--output', type=Path, required=True, help='技能目录外的新目录')
     parser.add_argument('--model-files', type=Path, help='第三遍使用的首轮文件摘要映射或第二遍请求')
-    parser.add_argument('--engine-config', type=Path, help='原 GPU 推理的精度、量化和容量等参数 JSON')
+    parser.add_argument('--engine-config', type=Path, help='GPU 推理精度、容量及可选 CUDA 图 compilation_config JSON')
     args = parser.parse_args()
     script_dir = Path(__file__).resolve().parent
     skill = script_dir.parents[4]

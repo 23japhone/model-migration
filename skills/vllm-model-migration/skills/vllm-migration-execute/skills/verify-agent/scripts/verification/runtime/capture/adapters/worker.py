@@ -100,7 +100,7 @@ class Recorder:
         except (AttributeError, ImportError, TypeError, ValueError) as error:
             self.vision_error = str(error)
 
-    def install_sampler(self):
+    def install_sampler(self, *, include_random=True):
         sampler = self.runner.sampler
         original = sampler.greedy_sample
         logits_of = observe_arguments(original, 'logits')
@@ -113,7 +113,7 @@ class Recorder:
                 self.observe(self.candidate, result)
             return result
         sampler.greedy_sample = greedy
-        if hasattr(sampler, 'topk_topp_sampler'):
+        if include_random and hasattr(sampler, 'topk_topp_sampler'):
             from .random_sampling import install
             try:
                 install(self, save_vector)
@@ -311,8 +311,9 @@ def install(cls, *, graph=False):
                 rec.observe(joint.finish, rec, batch)
             if rec and rec.frame:
                 rec.observe(rec.close)
-                state.write(rec.folder / ('end-' + rec.frame['forward_id'] + '.json'),
-                            {**rec.frame, 'status': 'failed' if sys.exc_info()[0] else 'completed'})
+                if not rec.frame.get('trace_only'):
+                    state.write(rec.folder / ('end-' + rec.frame['forward_id'] + '.json'),
+                                {**rec.frame, 'status': 'failed' if sys.exc_info()[0] else 'completed'})
         if rec and rec.frame and rec.rank == 0:
             rec.observe(rec.logits)
         return result
@@ -333,8 +334,11 @@ def install(cls, *, graph=False):
             return forward(self, *args, **kwargs)
         rec.observe(rec.start, input_ids, positions)
         window = rec.observing(*padding_of(self, *args, **kwargs)) if graph else observe_decode(rec)
-        with window, observe_inventory(rec):
-            return forward(self, *args, **kwargs)
+        with window:
+            if graph:
+                return forward(self, *args, **kwargs)
+            with observe_inventory(rec):
+                return forward(self, *args, **kwargs)
     @wraps(sample)
     def sampled(self, *args, **kwargs):
         rec = getattr(self, '_verify_recorder', None)

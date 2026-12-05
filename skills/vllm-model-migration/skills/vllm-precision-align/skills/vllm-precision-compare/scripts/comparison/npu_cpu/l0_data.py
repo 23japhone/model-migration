@@ -54,8 +54,11 @@ def projection(node):
 def check_inputs(row):
     payload = {k: projection(row[k]) for k in ('args', 'kwargs')}
     canonical = json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
-    if hashlib.sha256(canonical.encode()).hexdigest() != row['input_sha256']:
+    if hashlib.sha256(canonical.encode()).hexdigest() != row.get('physical_input_sha256',row['input_sha256']):
         raise ValueError('模块前向输入的内容摘要不匹配')
+    if 'physical_input_sha256' in row:
+        from .aclgraph.state_identity import verify
+        verify(row,payload)
 
 
 def load(node, torch):

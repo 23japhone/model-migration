@@ -3,7 +3,7 @@ import copy
 import hashlib
 import re
 
-from .generation import OUTPUT_TOKENS
+from .generation import OUTPUT_TOKENS, output_budget
 
 
 def model_id(name):
@@ -16,7 +16,7 @@ def task_config(task, job, endpoint, thinking_supported):
     args = copy.deepcopy(catalog.get('dataset_args', {}))
     args.update(local_path=job['prepared']['asset']['path'], subset_list=[subset['name']],
                 eval_split=subset['split'], few_shot_num=0)
-    generation = {'stream': False, 'n': 1, 'retries': 1, 'max_tokens': OUTPUT_TOKENS,
+    generation = {'stream': False, 'n': 1, 'retries': 1, 'max_tokens': output_budget(task),
                   'temperature': 0, 'top_p': 1, 'seed': 42}
     if thinking_supported:
         generation['extra_body'] = {'chat_template_kwargs': {'enable_thinking': False}}
@@ -55,8 +55,8 @@ def request(task, job, prepared, evaluator, endpoint, session, thinking_supporte
     return {'schema_version': '1.0', 'dataset': job['receipt'], 'evaluator': tool, 'tasks': [item], 'targets': []}
 
 
-def context_tokens(jobs):
+def context_tokens(jobs, budget=OUTPUT_TOKENS):
     lengths = [job['subset']['max_prompt_tokens'] for job in jobs]
     if not lengths or any(type(n) is not int or n < 1 for n in lengths):
         raise ValueError('缺少原生评测样本的真实 tokenizer 长度')
-    return max(lengths) + OUTPUT_TOKENS
+    return max(lengths) + budget

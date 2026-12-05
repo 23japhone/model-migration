@@ -15,7 +15,7 @@ FIELDS = ('sample_id', 'anomaly_type', 'request', 'service')
 
 def _service(value):
     """校验服务标识 {endpoint, model}；不合法抛 ValueError。"""
-    if not isinstance(value, dict) or set(value) != {'endpoint', 'model'}:
+    if not isinstance(value, dict) or set(value) not in ({'endpoint', 'model'}, {'endpoint', 'model', 'deployment'}):
         raise ValueError('service 须为 {endpoint, model} 对象')
     if not isinstance(value['endpoint'], str) or not value['endpoint'].startswith(('http://', 'https://')):
         raise ValueError('服务端点无效')

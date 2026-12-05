@@ -21,6 +21,9 @@ class ModuleReplay:
             return value, {'basis': 'qwen3_same_input_cpu_v1', 'fallback_reason': str(error)}
 
     def forward(self, row):
+        if row['reference_hint']['kind'] in ('graph.rms','graph.state'):
+            from .aclgraph.replay import module
+            return module(row,self.torch)
         if 'upstream_mlp' in row:
             args, kwargs = arguments(row, self.torch)
             return self.packed_forward(row, *args, **kwargs)

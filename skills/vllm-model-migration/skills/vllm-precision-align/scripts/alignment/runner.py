@@ -72,7 +72,10 @@ def prepared_diagnosis(item,manifest):
     dependency=manifest['tasks']['deployments'][item['deployment']]
     if dependency['status']!='completed':raise ValueError('必需依赖未完成：deployment/'+item['deployment'])
     resource=summary.resource(dependency['receipt'])
-    return {'endpoint':resource['endpoint'],'model':resource['model']['name']}, item['badcase']
+    service = {'endpoint':resource['endpoint'],'model':resource['model']['name']}
+    if resource.get('execution_mode'):
+        service['deployment'] = dependency['receipt']
+    return service, item['badcase']
 
 
 def evaluations(request,values,attempt,manifest,timeout,action):

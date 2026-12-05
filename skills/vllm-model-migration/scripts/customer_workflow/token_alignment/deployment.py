@@ -1,8 +1,9 @@
-"""为需要定向预测的新建服务准备同步 Eager 采集。"""
+"""按客户运行模式为新建服务准备同步观测。"""
 from pathlib import Path
 
 from coordination.runtime import sources
 from device_contract import pure_tp_command
+from migration_contracts import graph_mode
 
 SYNC_FLAG = '--no-async-scheduling'
 
@@ -72,6 +73,13 @@ def attach(session, task, verification, image_observation=None):
     verification['npu']['allocation'] = session.value['steps']['allocation']['receipt']
     accuracy = task.get('accuracy', {})
     baselines = {row['dataset'] for row in accuracy.get('gpu_baselines', [])}
+    if graph_mode.requested(task) in graph_mode.MODES:
+        directory = session.parent / 'graph-worker-capture'
+        mount_capture(verification['service'], directory)
+        verification['worker_capture'] = {'adapter': 'msprobe_pytorch_aclgraph', 'output_root': str(directory),
+                                          'native_dump': False, 'graph_diagnostic': True,
+                                          'graph_diagnostic_bytes': task['environment'].get('graph_diagnostic_bytes', 2 * 1024**3)}
+        return
     if any(row['evaluator'] == 'evalscope' and row['name'] in baselines for row in accuracy.get('datasets', [])):
         session.value['token_capture_scheduling'] = prepare_capture(
             verification, session.parent / 'token-worker-capture',

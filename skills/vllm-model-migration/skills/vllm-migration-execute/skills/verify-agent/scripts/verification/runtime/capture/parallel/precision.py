@@ -14,9 +14,12 @@ def verify_workers(ready, profile):
         raise ValueError('；'.join(ready['service_errors']))
     if size < 2 or ready.get('output_rank') != 0:
         raise ValueError('定点采集缺少已核实的 TP 输出 rank')
+    mode = ready.get('mode', workers[0].get('mode'))
+    if mode not in ('eager','aclgraph'):
+        raise ValueError('TP 定点采集缺少支持的实际 worker 模式')
     for rank, member in enumerate(workers):
         expected = dict(rank=rank, world_size=size, group_ranks=list(range(size)), synchronous=True,
-                        mode='eager', vocab_size=ready['vocab_size'])
+                        mode=mode, vocab_size=ready['vocab_size'])
         if member.get(profile) is not True or any(member.get(k) != v for k,v in expected.items()):
             raise ValueError(f'rank{rank} 未确认支持纯 TP 同步 Eager 单题采集')
 

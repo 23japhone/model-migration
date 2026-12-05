@@ -44,7 +44,9 @@ def validate(request, action):
         return request
     object_fields(request, ('schema_version', 'service', 'badcase'),
                   ('render_mode', 'max_tokens', 'temperature', 'timeout_seconds'))
-    object_fields(request['service'], ('endpoint',), ('model',))
+    object_fields(request['service'], ('endpoint',), ('model', 'deployment'))
+    if 'deployment' in request['service']:
+        reference(request['service']['deployment'])
     endpoint(request['service']['endpoint'])
     if request['service'].get('model') is not None \
             and (not isinstance(request['service']['model'], str) or not request['service']['model']):

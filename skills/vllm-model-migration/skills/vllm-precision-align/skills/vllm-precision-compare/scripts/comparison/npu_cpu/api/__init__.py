@@ -52,6 +52,9 @@ def sources(request):
     l0 = bound(module['capture']).value
     check_capture(diagnostic_ref, l0, 'L0')
     validate_levels(diagnostic, capture, module, l0)
+    if 'graph_trace' in capture or 'original_graph_trace' in diagnostic['npu_replay']:
+        from ..l0 import check_reproduction
+        check_reproduction(capture,diagnostic)
     return diagnostic, capture, require_targets(capture, module)
 
 
@@ -86,7 +89,23 @@ def replay(row, capture, get_context, folder):
     return [{'api': name, 'kind': api_kind(name), **answers[name]} for name in row['api_names']], native
 
 
-def collect_modules(capture, selected, get_context, work, gaps):
+def compare_observed(row,capture,get_context,folder,thresholds):
+    if 'graph_trace' not in capture:
+        return replay(row,capture,get_context,folder)
+    from ..aclgraph.api import evaluate
+    observed = evaluate(row,thresholds)
+    native = {'basis':'isolated_acc_check','status':'unavailable','reason':row.get('isolated_unavailable',
+              '该后端边界无可映射的独立 msProbe API')}
+    if row.get('api_names'):
+        try:
+            apis,csv = replay(row,capture,get_context,folder)
+            native = {'basis':'isolated_acc_check','status':'completed' if csv else 'incomplete','apis':apis,'csv':csv}
+        except ERRORS as exc:
+            native['reason'] = str(exc)
+    return observed,native
+
+
+def collect_modules(capture, selected, get_context, work, gaps, thresholds=None):
     indexed = defaultdict(list)
     for row in capture['modules']:
         try:
@@ -105,7 +124,7 @@ def collect_modules(capture, selected, get_context, work, gaps):
         try:
             folder = work / str(index)
             folder.mkdir()
-            apis, native = replay(row, capture, get_context, folder)
+            apis, native = compare_observed(row, capture, get_context, folder, thresholds)
             reports.append({**meta, 'apis': apis, 'native': native})
         except ERRORS as error:
             gaps.append({**identity, 'reason': str(error)})
@@ -157,7 +176,12 @@ def run(request, request_ref, folder):
             raise ValueError(error)
         return value
 
-    modules = collect_modules(capture, selected, context, work, gaps)
+    thresholds = None
+    if 'graph_trace' in capture:
+        from ..l0_slots import frozen_policy
+        spec = diagnostic['tensor_tolerances']
+        thresholds = frozen_policy(spec,bound(spec['source']).value)
+    modules = collect_modules(capture, selected, context, work, gaps,thresholds)
     failed, unsupported, warnings = summarize(modules, gaps)
     incomplete = gaps or unsupported or warnings or not modules
     result = 'mismatch' if failed else 'insufficient_evidence' if incomplete else 'aligned'

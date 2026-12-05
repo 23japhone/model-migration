@@ -9921,7 +9921,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/extension.py::worker_rank": {
         "branches": 4,
-        "complexity": 12,
+        "complexity": 11,
         "line": 16,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/extension.py",
         "statements": 15
@@ -10753,11 +10753,11 @@
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/aclgraph/config.py::settings": {
-        "branches": 4,
-        "complexity": 15,
+        "branches": 2,
+        "complexity": 9,
         "line": 18,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/aclgraph/config.py",
-        "statements": 16
+        "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/aclgraph/evidence.py::check_attention": {
         "branches": 5,
@@ -14232,18 +14232,18 @@
         "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/streaming.py::engine_event": {
-        "branches": 7,
-        "complexity": 7,
+        "branches": 4,
+        "complexity": 5,
         "line": 43,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/streaming.py",
-        "statements": 12
+        "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/streaming.py::traced_stream": {
-        "branches": 12,
-        "complexity": 10,
+        "branches": 9,
+        "complexity": 9,
         "line": 7,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/streaming.py",
-        "statements": 27
+        "statements": 21
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py::Recorder.__init__": {
         "branches": 5,
@@ -16283,8 +16283,8 @@
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/session.py::verify_arm": {
-        "branches": 9,
-        "complexity": 15,
+        "branches": 8,
+        "complexity": 13,
         "line": 118,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/session.py",
         "statements": 17
@@ -24907,11 +24907,11 @@
         "statements": 24
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/runtime.py::prepare": {
-        "branches": 5,
-        "complexity": 7,
+        "branches": 1,
+        "complexity": 3,
         "line": 66,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/runtime.py",
-        "statements": 19
+        "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/runtime.py::verified_worker": {
         "branches": 1,

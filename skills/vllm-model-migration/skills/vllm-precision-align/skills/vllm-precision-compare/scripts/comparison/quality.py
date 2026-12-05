@@ -139,6 +139,8 @@ def compare(req, measured, historical, refs, issues):
     report = {"schema_version": "1.0", "task_id": "vllm-precision-compare", "operation": "run",
               "source": req["source"], "status": "completed", "baseline": baseline, "scores": rows,
               "comparison_basis": basis, "conclusions": conclusions, "evidence": refs, "uncovered": issues}
+    if "graph_execution" in measured:
+        report["graph_execution"] = measured["graph_execution"]
     if conclusions["precision_target"] == "fail":
         report["next_action"] = {"stage": "精度比较", "tasks": ["Token 预测对齐", "张量与算子对齐"],
                                  "requires_separate_run": True,

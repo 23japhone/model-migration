@@ -48,7 +48,7 @@ def check_reproduction(capture, diagnostic):
         from .worker_evidence import reproduction, verified
         _, receipt = verified(capture)
         reproduction(capture, diagnostic)
-        deployment = diagnostic['npu_replay']['native_request']['measurement']['deployment']
+        deployment = diagnostic['npu_replay'].get('diagnostic_capture_deployment') or diagnostic['npu_replay']['native_request']['measurement']['deployment']
         if capture['deployment'] != deployment:
             raise ValueError('L0 采集未绑定冻结的模型部署')
         origin = bound(deployment).value
@@ -68,7 +68,7 @@ def record(row, size):
         raise ValueError('缺少实际工作进程的前向身份')
     if not re.fullmatch('[0-9a-f]{64}', row['input_sha256']):
         raise ValueError('缺少实际模块输入摘要')
-    return {k: row[k] for k in (*TARGET, 'ordinal', 'forward_id', 'module_type')}
+    return {k: row[k] for k in (*TARGET, 'ordinal', 'forward_id', 'module_type', 'execution') if k in row}
 
 
 def groups(capture, size, gaps):
@@ -124,7 +124,7 @@ def replay_group(members, size, thresholds, torch, replay):
                 raise ValueError('同一 rank、模块及调用序号的实物重复')
             if torch is None:
                 raise ValueError('当前 CPU 环境缺少 PyTorch')
-            if row['reference_hint']['kind'] in (l0_parallel.COLUMN, l0_parallel.ROW):
+            if row['reference_hint']['kind'] in (l0_parallel.COLUMN, l0_parallel.ROW, 'graph.linear'):
                 pending.append((row, meta, l0_parallel.contribution(row, size, torch)))
                 continue
             prediction, method = replay.forward(row)

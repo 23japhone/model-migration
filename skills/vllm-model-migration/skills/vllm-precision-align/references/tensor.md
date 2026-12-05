@@ -7,13 +7,26 @@
 客户入口在第二遍确认同题、同前文的双端首差后提交 `handoff="npu_cpu"`。逐题回执中的 `diagnostic_request` 指向 `npu-cpu-diagnostic-request-v1`。请求冻结原题、模型身份、目标位置和前文、NPU 重放证据、数据类型容差及 `accuracy.tensor_alignment` 的显式覆盖。
 
 1. 重放同题、同前文的目标步。复用固定的部署、原始输入和实际 TP 成员。取得预测后核对第二层记录，复现失败时保留 `not_reproduced` 和本次回执。
-2. 已部署的 worker 使用 msProbe 的 `tensor/mix` 配置。L0 窗口仅保存模块回调的实参、状态与输出，L1 窗口仅保存选定异常模块调用下的原生 API dump。`module-cpu` 比较入口所在的 Python 环境需要可用的 CPU PyTorch。在 CPU 上使用采集时的实参、参数、缓冲区和模块属性执行参考前向，按输出槽位和数据类型计算误差。部分模块没有可核实的 CPU 路径时，在 `module_report.uncovered` 记录原因。单机纯 TP 按 rank 归属比较，涉及通信的参考需要完整成员和已验证的切分语义。
-3. 每个已确认超限的模块调用单独进入 L1，范围由模块路径、调用序号、rank 和输入摘要确定。用捕获的实际操作数执行 msProbe 原生 `acc_check`，读取前向输出的原生判据。L1 复测使用当前 NPU 与 CPU 的计算结果。L0 容差与 L1 原生阈值分别记录。[msProbe 单 API 精度检测说明](https://github.com/Ascend/msprobe/blob/master/docs/zh/user_guide/accuracy_checker/pytorch_accuracy_checker_instruct.md)
+2. Eager 部署的 worker 使用 msProbe 的 `tensor/mix` 配置。L0 窗口仅保存模块回调的实参、状态与输出，L1 窗口仅保存选定异常模块调用下的原生 API dump。`module-cpu` 比较入口所在的 Python 环境需要可用的 CPU PyTorch。在 CPU 上使用采集时的实参、参数、缓冲区和模块属性执行参考前向，按输出槽位和数据类型计算误差。部分模块没有可核实的 CPU 路径时，在 `module_report.uncovered` 记录原因。单机纯 TP 按 rank 归属比较，涉及通信的参考需要完整成员和已验证的切分语义。
+3. Eager 路径上，每个已确认超限的模块调用单独进入 L1，范围由模块路径、调用序号、rank 和输入摘要确定。用捕获的实际操作数执行 msProbe 原生 `acc_check`，读取前向输出的原生判据。L1 复测使用当前 NPU 与 CPU 的计算结果。L0 容差与 L1 原生阈值分别记录。[msProbe 单 API 精度检测说明](https://github.com/Ascend/msprobe/blob/master/docs/zh/user_guide/accuracy_checker/pytorch_accuracy_checker_instruct.md)
 4. `tensor-report.json` 的逐题记录引用 L0 报告和 `l1[].api_report`。已确认的 API 数值超限见 `failed_apis`，已观察到、CPU 或 acc_check 缺乏对照能力的调用见 `uncovered_apis`。警告见 `warnings`，缺文件、采集无法归属、工具执行错误等缺口见 `uncovered`。L0 已超限且所有可测 API 均通过时保留模块差异，其余调用仍待定位。
 
 Qwen3-14B 的单卡 BF16、未量化、同步 Eager 文本路径支持模块级 CPU 重算。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。旧采集包可继续读取；若其中只有 `unresolved`，须用新版 worker 在同一目标位置重新采集，才能补齐父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 
 已签发的单题 JSON 可直接作为下方命令的 `REQUEST`。使用同一运行目录重试时，阶段校验并复用同一现场的采集。客户通过 `--resume` 修改浮点容差时，阶段用原 L0 实物重算，只为本轮超限且缺采集的调用重放 L1。客户可沿用原 run-id 和客户回执运行 `migrate.py --task … --resume …`，通过 Agent 的 `context.evidence` 补交 `verify-agent-plus` 的采集回执。无可用服务及原件时保留 `awaiting_collection`。
+
+### FULL 与 PIECEWISE 的目标步诊断
+
+客户图部署在编译前启用 `worker_capture.graph_diagnostic=true`。单机同步纯 TP 的每个 rank 在模块边界登记设备复制，在目标前向完成后读取该次 replay 更新的值。`worker_capture.graph_diagnostic_bytes` 指定每个 worker 的设备快照预算。直接配置采集器时默认 512 MiB，客户入口默认每 rank 2 GiB，可通过 `environment.graph_diagnostic_bytes` 调整。各捕图尺寸均分预算，同一尺寸的分段共享一份，图外执行另预留一份。每个观察点注明所属图、跨子图边界或图外执行。预算耗尽和算子融合造成的缺口随数值结论一同报告。
+
+| 诊断项 | 现场输入与 CPU 参考 |
+| --- | --- |
+| 线性与归一化 | 本 rank 的有效输入、实际权重、偏置和残差。行并行归约及列并行收集还需要完整的 TP 成员 |
+| 普通因果注意力 | 有效 Q 和按当前请求页表读取的历史 K/V。另核对本轮物理槽位写入的 K 和 V |
+| Qwen3.5 GDN | 根据实测输入、卷积权重和状态行重算卷积输出与状态，按衰减、更新门及前态重算递归输出和终态。分块 prefill 另核对实际缓存写回 |
+| L1 | `modules[].apis[]` 记录可观察的图内或图外执行输出与 CPU 参考，`modules[].native` 单列独立 msProbe 复测及 CSV。观察到 `vllm.all_reduce` 时使用同一步 TP 全员的本地操作数求和。独立复测 ATen 调用时按实测 dispatcher 重载执行，绑定名记录在原生复测回执中。融合后端的结论使用可定位的执行边界 |
+
+同一服务按 rank 核对目标步之前的调度和图实例。独立的诊断服务可由 Agent 上下文 `diagnostic_capture_deployment` 提供带 SHA256 的部署回执。重新捕图时核对模型、软件版本、编译和调度参数、TP、前文、目标 Token、全词表 logits 与处理后概率，以及有序子图的稳定编译指纹。轨迹或指纹不足、结构变化或数值不复现时保留原因。独立组件验收可在 `tensor_alignment` 计划里用 `component_probe.original_receipt` 绑定同部署真实 NPU Token 回执，用 `component_probe.token_comparison` 绑定同一步的正式 GPU/NPU 首差。`npu-graph-component-capture-v1` 单独交付设备实物；客户第三层流程仍按第一层选题和第二层首差签发正式诊断。
 
 下文说明独立 GPU/NPU 数值比较。其请求包含 `schema_version="1.0"`、`quality_report`、`token_report` 和数组 `evidence`，支持可选的 `tensor_alignment`。报告及数组项使用 `{path,sha256}` 引用。需要本地 NPU 采集时再给首轮冻结的 `native_request`。以下命令中，`MIGRATION_SKILL_ROOT` 指向已安装的完整总 Skill。
 
