@@ -110,7 +110,7 @@ catalog 负责原生 metadata/subset/count/token 长度，不猜 source_file 或
 
 原生 loader 返回容器须公开提供 `keys()` 和 `[子集名]` 接口；普通字典与 EvalScope `DatasetDict` 均可使用，不要求直接迭代容器或访问内部属性。每次只接受唯一的非空所选子集；缺少接口时诊断包含实际类型和缺失能力。原生样本顺序、最多前 N 条/全量语义、tokenizer 长度计算及评分方式不因容器兼容而改变。
 
-token 长度使用模型聊天模板的实际 token ID 数量，保留生成提示和适用时关闭 thinking 的参数。调用显式指定 `return_dict=false`、`return_tensors=null`、`padding=false`、`truncation=false`；只接受单条样本的非空整数 ID 列表，其他返回形态给出实际类型并阻塞，不能把字典字段数、文本字符数或批次数当成长度。各子集取所选样本的最大值，客户编译器再加 8192 输出预算；修复前产生的错误长度须重新盘点并更新观察引用，不改写历史 catalog。
+token 长度使用模型聊天模板的实际 token ID 数量，保留生成提示和适用时关闭 thinking 的参数。调用显式指定 `return_dict=false`、`return_tensors=null`、`padding=false`、`truncation=false`；只接受单条样本的非空整数 ID 列表，其他返回形态给出实际类型并阻塞，不能把字典字段数、文本字符数或批次数当成长度。各子集取所选样本的最大值，客户编译器再加本次输出预算；修复前产生的错误长度须重新盘点并更新观察引用，不改写历史 catalog。
 
 catalog 在原生加载前后核对整个实际数据目录的文件集合及摘要，发现输出不写入数据目录。新增可选 dataset_manifest={path,sha256} 绑定准备回执；dataset.path 仍保留客户来源路径，实际 local_path 从回执取得。dataset_args 可传原生额外参数，显式 local_path 必须与回执边界一致；metadata_only=true 仅返回原生科目及 split，不加载数据/tokenizer。
 
@@ -214,8 +214,8 @@ evaluation_results 可显式补充原精度回执；通常无需填写，runner 
 
 观察记录原生模板摘要、Transformers 版本、渲染文本、真实 token 数与 chat_template_kwargs。模板声明 enable_thinking 时尝试传 false；模板不声明则不传，不推断模型一定不思考。渲染失败保留实际原因。显式使用无 padding/截断的单条整数 ID 列表；模板直接分词须与渲染文本按 add_special_tokens=false 再分词完全一致。
 
-文本用例向 /v1/completions 提交原生渲染字符串并关闭重复特殊 token。Chat/SSE 提交相同消息及已观察模板选项。三项共用 8192 输出预算和 temperature=0。SSE 请求 include_usage。每项 expected_prompt_tokens 都必须与实际 usage.prompt_tokens 相等。生成截断、流结束标记缺失、回答为空或输入 token 数不符时，协议检查失败。
+文本用例向 /v1/completions 提交原生渲染字符串并关闭重复特殊 token。Chat/SSE 提交相同消息及已观察模板选项。三项与普通精度评测共用 `accuracy.max_output_tokens`（默认 8192），并使用 temperature=0。SSE 请求 include_usage。每项 expected_prompt_tokens 都必须与实际 usage.prompt_tokens 相等。生成截断、流结束标记缺失、回答为空或输入 token 数不符时，协议检查失败。
 
 三个接口都要求模型计算 17 + 25 并简短回答，各自使用 `exact_or_review` 核对结果。每条请求预先保存的完整答案为 `42`、`42。`、`四十二`、`四十二。`、`17 + 25 = 42` 和 `17+25=42`。协议通过后，回答去掉首尾空白，完整命中即通过。Agent 只复核未命中的必需用例。三条均命中且其他必需检查通过时，迁移直接完成。已有待复核回执仍按原请求执行 review 和 finalize。
 
-部署上下文取精度与功能输入最大长度加8192，再校验模型与设备容量；独立数据尚未就绪时保留原先 model_max_context 策略，同时验证功能输入可容纳。客户 task.json 与三个交付 JSON 无新增字段。显式覆盖 tokenizer/chat_template/相关渲染配置的启动配方当前需另行绑定有效来源，不能当作模型原生模板自动处理；新观察会明确阻塞这些覆盖项，不静默忽略。
+部署上下文取精度与功能输入最大长度加本次输出预算，再校验模型与设备容量；独立数据尚未就绪时保留原先 model_max_context 策略，同时验证功能输入可容纳。显式覆盖 tokenizer/chat_template/相关渲染配置的启动配方当前需另行绑定有效来源，不能当作模型原生模板自动处理；新观察会明确阻塞这些覆盖项，不静默忽略。

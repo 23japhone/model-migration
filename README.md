@@ -6,7 +6,7 @@
 
 [快速开始](#快速开始) · [工作流程](#工作流程) · [交付物](#交付物) · [文档导航](#文档导航) · [参与开发](#参与开发)
 
-> 当前实现已通过本地离线回归，并取得 Qwen3.5-27B 的部署功能及部分精度实机证据；完整客户流程、其他模型/评测 SDK 组合及宿主发现仍需单独验收。版本和证据以[项目当前状态](docs/PROJECT_BRIEF.md#当前状态)及[验证基准](docs/TESTING.md#当前验证基准)为准。
+> Llama-3-8B-Instruct 整图与 Qwen3.5-27B 分段图已在单机 TP=1、2 上完成客户部署和三个配置文件交付。四组均取得 GPU/NPU 同题评分和逐步预测。实机评分未触发自动选题，首差诊断使用显式冻结的样本。版本和证据以[项目当前状态](docs/PROJECT_BRIEF.md#当前状态)及[验证基准](docs/TESTING.md#当前验证基准)为准。
 
 ## 为什么使用本项目
 
@@ -16,7 +16,7 @@
 - **使用原生评测**：新测量默认 EvalScope，兼容显式 AISBench；保留原生模板、评分和数据身份，分别判断测量有效性、GPU/NPU 可比性和目标达标情况。
 - **共用环境与证据**：客户 EvalScope 首次正式准备或显式升级时调用原版安装脚本，续接继承环境并核对实际绑定；性能启动前另行核验 Python、venv、CLI、版本和当前 PATH，实际两端共用须有进程证据。
 - **交付可核验配置**：完整 EvalScope 客户流程联合校验、整体发布三个 JSON，保留独立导出回执、文件路径和 SHA256。
-- **按输出 Token 回查运行数据**，通过 `verify-agent` 可找到产生该 Token 的实际前向、msProbe 张量及已适配层的缓存原值。单卡 Eager 可在同步或显式异步调度下采集多个文本请求，按各自的回执查询同一前向中的数据。同步 Eager 按所选物理卡数处理单机张量并行，双卡已有实机记录，四卡和八卡已做离线验证，单卡文本请求还支持 ACLGraph。MLA 缓存适配范围为单卡同步 Eager。[运行时采集工具](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)
+- **按输出 Token 回查运行数据**，通过 `verify-agent` 可找到产生该 Token 的实际前向、msProbe 张量及已适配层的缓存原值。单卡 Eager 可在同步或显式异步调度下采集多个文本请求，按各自的回执查询同一前向中的数据。同步 Eager 按所选物理卡数处理单机张量并行，双卡已有实机记录，四卡和八卡已做离线验证。同步 ACLGraph 文本服务可按请求核对每个 rank 的整图或分段图重放，逐步对齐预测，并在捕图前启用定点诊断。MLA 缓存适配范围为单卡同步 Eager。[运行时采集工具](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)
 
 本仓交付的是包含指令、脚本、契约和模板的 Skills。Agent 负责需求理解、资料核对、源码适配与语义复核；脚本负责确定性执行和证据记录。使用本项目无需启动 MoFix 后端。
 
