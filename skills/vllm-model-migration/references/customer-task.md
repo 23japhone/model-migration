@@ -18,7 +18,7 @@
 | `model.path` | 本地模型权重目录 | 否 | 查 ModelScope 和 Hugging Face 的实际缓存。多个可用快照时须指定路径。需下载时写入所选来源缓存根下的 `customer-models/<仓库ID>`。 |
 | `model.model_name` | 任务记录、结果展示和 API 调用共用的 vLLM 服务名 | 无法从模型解析时必填 | 依次取已核验的来源仓库 ID、配置中的仓库 ID、模型类型或唯一架构名。 |
 | `environment.image_name` | 部署镜像的 tag、digest 或镜像 ID | 否 | 从官方 Quay 选最高基础版本，冻结标签和目标平台 digest。变体须显式指定。见[缺省镜像选择](#缺省镜像选择)。 |
-| `environment.execution_mode` | `eager`、`FULL`（整图）、`PIECEWISE`（分段图） | 否 | 缺省沿用 Eager。显式图模式使用 BF16、同步、单活动请求、冷前缀、单机单卡或纯 TP。启动命令固化所选模式，正式请求按各 rank 实际重放核实。 |
+| `environment.execution_mode` | `eager`、`FULL`（整图）、`PIECEWISE`（分段图） | 否 | 缺省沿用 Eager。图模式要求同步调度、单活动请求、冷前缀和单机单卡或纯 TP。非量化模型使用 BF16，已声明量化的模型按配方指定计算 dtype。正式请求按各 rank 实际重放核实。[量化部署验收](../skills/vllm-migration-execute/references/quantized-deployment.md) |
 | `environment.graph_diagnostic_bytes` | 正整数字节数 | 否 | 指定 FULL 或 PIECEWISE 时，每个 worker 用于捕图诊断观察值的设备内存预算；客户入口默认每卡 2 GiB。预算分配到实际捕图桶，耗尽时回执列出缺少的观察值。 |
 | `accuracy.max_output_tokens` | 1 至 8192 的整数 | 否 | 功能用例和 EvalScope 共用的生成上限，缺省为 8192。按真实最长输入加上此值规划上下文。两端质量成绩和 Token 复测使用同一生成预算。 |
 | `environment.container_name` | Docker 容器名，最长 101 个字符 | 否 | 优先用 `vllm_<最终模型名>`，必要时规范化并附加稳定哈希。 |

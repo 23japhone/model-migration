@@ -27,4 +27,6 @@ Qwen3-14B 的全模型 L0 重算待用官方全尺寸权重和新版 worker 在�
 
 固定 prompt 的 `attention-replay` 已在实机完成 prefill 与跨页 decode 的逐层比较。历史和当步 K/V 已逐字节对齐，专项待定位的是内外 attention 输出超出 BF16 容差的原因。全模型 L0 仍按上一段单独验收。[实机结果与复核依据](TESTING.md#qwen3-14b-的定点-attention-重放)
 
-SGLang 迁移、性能优化执行、量化/训练、多机调度、宿主插件发布等排除项不会因列出路线图成为隐含待办；扩大范围需要新的明确需求。
+已声明量化模型的部署验收流程已有[离线回归记录](TESTING.md#已声明量化模型的部署验收)。目标机仍需按实际模型、镜像、TP 和执行模式分别验收，保留各 rank 的量化调用与请求回执。[目标机验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)
+
+本路线图的范围排除 SGLang 迁移、性能优化执行、重新量化、训练、多机调度和宿主插件发布。

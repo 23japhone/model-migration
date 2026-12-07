@@ -37,6 +37,7 @@
 - 元数据范围获取已知配置、模板与索引，不核对实际分片；可通过 `required_files` 明确额外的非权重资料。
 - 完整模型范围核对常见 Transformers tokenizer 文件；快速 tokenizer JSON 的类型限定为 BPE、WordPiece、WordLevel、Unigram 并检查基本 vocab，BPE 还要求 merges 列表；不执行 tokenizer 加载。`chat` 任务必须有非空模板。权重索引必须引用相应格式的相对路径分片，不能用普通配置冒充权重。
 - Safetensors 核对头部长度、数据偏移、已识别 dtype 的大小与形状、分片内索引张量；未识别 dtype 明确拒绝。`.bin` 只核对文件、索引及提供的内容校验值，不调用 pickle 或 torch。
+- 已声明量化的模型将方法、声明来源、原始配置与逐层格式写入 `asset.metadata.quantization`。完整准备可根据 ModelSlim 描述文件识别无索引的 `quant_model_weights.safetensors` 或连续编号分片。对于声明 `weight_block_size` 的 FP8 权重，还核对 safetensors 头中对应 FP32 逆缩放张量的形状。[部署时如何使用这份声明](../../../../vllm-migration-execute/references/quantized-deployment.md)
 - HF 官方缓存的正规 `models--*/snapshots/<commit>` 可读取相同缓存中 `blobs/` 下的文件链接；其他目录外链接与目录符号链接拒绝。
 - 忽略 `.git`、Python 缓存、官方 SDK 元数据 `.msc/.mv/.mdl`、SDK 临时目录和 `.cache/huggingface`、`.cache/modelscope`。它们不成为模型内容身份的一部分。
 - 未提供上游摘要的本地资产只建立内容身份与所述结构证据，不声称已与发布源逐字节一致。
