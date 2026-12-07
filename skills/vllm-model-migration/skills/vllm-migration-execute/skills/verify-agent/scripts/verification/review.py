@@ -17,6 +17,28 @@ def review_source(source):
         raise ValueError('原验证报告缺少共同外层或详细结果')
 
 
+def original_deployment(source_ref):
+    """解析 verify 或已通过的 review，核对公开回执及其原始响应字节。"""
+    source = read_bound(source_ref)
+    if source['operation'] == 'verify':
+        return source_ref
+    expected = {'schema_version':'1.0', 'task_id':'verify-agent', 'operation':'review', 'status':'completed'}
+    if source.get('success') is not True or any(source.get(k) != v for k,v in expected.items()):
+        raise ValueError('需要已完成且通过的部署语义复核')
+    original = source['inputs']['source']
+    raw = read_bound(original)
+    review_source(raw)
+    detail = source['detailed_report']
+    if (source['evidence'] != {**raw['evidence'], 'source':original['path']}
+            or detail['source_sha256'] != original['sha256'] or detail['review'] != source['inputs']['cases']
+            or source['conclusions'] != {**raw['conclusions'], 'semantic':'pass'}
+            or not verify_review(raw, detail['review'])):
+        raise ValueError('部署语义复核与原验证报告不一致')
+    from migration_contracts.review import confirm
+    confirm(raw, source)
+    return original
+
+
 def verify_review(source, judgments):
     review_source(source)
     if source['conclusions'].get('semantic') != 'review_required':

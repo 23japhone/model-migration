@@ -13,6 +13,20 @@ from .native import call_info, tensor_header
 EVIDENCE_ERRORS = (ValueError, KeyError, IndexError, OSError, TypeError)
 
 
+def engine_binding(ready):
+    if ready.get('mode') != 'aclgraph':
+        return {}
+    engine = ready['engine_identity']
+    return {'graph_engine': {key:engine[key] for key in ('pid', 'namespace', 'start_ticks')}}
+
+
+def check_engine(lease, ready):
+    bound = lease.get('graph_engine')
+    if bound and any(ready.get('engine_identity', {}).get(k) != v for k,v in bound.items()):
+        return {**ready, 'service_errors':[*ready.get('service_errors', []), 'arm 到 seal 的图调度引擎进程身份变化']}
+    return ready
+
+
 def bind_worker(folder, ready):
     path = folder/'graph-worker.json'
     write_json(path, ready)
@@ -64,7 +78,8 @@ def verified_replays(root, frame, ready, ordinals, shapes):
             raise ValueError('图实例 ID 无效')
         path = root / ('graph-' + graph + '.json')
         captured = read(path)
-        if any(event[k] != captured[k] for k in ('descriptor','wrapper_id','graph_id','mode')):
+        if (any(event[k] != captured[k] for k in ('descriptor','wrapper_id','graph_id','mode'))
+                or event.get('segment_fingerprint') != captured.get('segment_fingerprint')):
             raise ValueError('重放与捕图记录身份不符')
         if event['ordinal'] <= checked_ordinals.get(graph, 0) or event['mode'] != ready['graph']['requested_mode']:
             raise ValueError('重放序号或模式不符')

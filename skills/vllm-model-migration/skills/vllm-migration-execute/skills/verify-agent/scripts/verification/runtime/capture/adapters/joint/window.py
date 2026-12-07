@@ -89,7 +89,8 @@ def save_logits(rec, frame, logits):
     ):
         raise ValueError('logits 批行与 worker 不符')
     with observer_only():
-        for row in rows:
-            i = row['batch_row']
+        for i, row in enumerate(rows):
+            if row['batch_row'] != i:
+                raise ValueError('成员 logits 的实际采样行与登记行不同')
             path = rec.folder / ('member-' + row['trace_id']) / (frame['forward_id'] + '-logits.bin')
             row['logits'] = save_vector(path, logits[i : i + 1], rec.size)

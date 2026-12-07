@@ -6,7 +6,7 @@
 
 [快速开始](#快速开始) · [工作流程](#工作流程) · [交付物](#交付物) · [文档导航](#文档导航) · [参与开发](#参与开发)
 
-> 当前实现已通过本地离线回归，并取得 Qwen3.5-27B 的部署功能及部分精度实机证据；完整客户流程、其他模型/评测 SDK 组合及宿主发现仍需单独验收。版本和证据以[项目当前状态](docs/PROJECT_BRIEF.md#当前状态)及[验证基准](docs/TESTING.md#当前验证基准)为准。
+> Llama-3-8B-Instruct 整图与 Qwen3.5-27B 分段图已在单机 TP=1、2 上完成客户部署和三个配置文件交付。四组均取得 GPU/NPU 同题评分和逐步预测。实机评分未触发自动选题，首差诊断使用显式冻结的样本。版本和证据以[项目当前状态](docs/PROJECT_BRIEF.md#当前状态)及[验证基准](docs/TESTING.md#当前验证基准)为准。
 
 ## 为什么使用本项目
 
@@ -16,7 +16,7 @@
 - **使用原生评测**：新测量默认 EvalScope，兼容显式 AISBench；保留原生模板、评分和数据身份，分别判断测量有效性、GPU/NPU 可比性和目标达标情况。
 - **共用环境与证据**：客户 EvalScope 首次正式准备或显式升级时调用原版安装脚本，续接继承环境并核对实际绑定；性能启动前另行核验 Python、venv、CLI、版本和当前 PATH，实际两端共用须有进程证据。
 - **交付可核验配置**：完整 EvalScope 客户流程联合校验、整体发布三个 JSON，保留独立导出回执、文件路径和 SHA256。
-- **按输出 Token 回查运行数据**，通过 `verify-agent` 可找到产生该 Token 的实际前向、msProbe 张量及已适配层的缓存原值。单卡 Eager 可在同步或显式异步调度下采集多个文本请求，按各自的回执查询同一前向中的数据。同步 Eager 按所选物理卡数处理单机张量并行，双卡已有实机记录，四卡和八卡已做离线验证，单卡文本请求还支持 ACLGraph。MLA 缓存适配范围为单卡同步 Eager。[运行时采集工具](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)
+- **按输出 Token 回查运行数据**，通过 `verify-agent` 可找到产生该 Token 的实际前向、msProbe 张量及已适配层的缓存原值。单卡 Eager 可在同步或显式异步调度下采集多个文本请求，按各自的回执查询同一前向中的数据。同步 Eager 按所选物理卡数处理单机张量并行，双卡已有实机记录，四卡和八卡已做离线验证。同步 ACLGraph 文本服务可按请求核对每个 rank 的整图或分段图重放，逐步对齐预测，并在捕图前启用定点诊断。MLA 缓存适配范围为单卡同步 Eager。[运行时采集工具](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)
 
 本仓交付的是包含指令、脚本、契约和模板的 Skills。Agent 负责需求理解、资料核对、源码适配与语义复核；脚本负责确定性执行和证据记录。使用本项目无需启动 MoFix 后端。
 
@@ -149,7 +149,9 @@ flowchart TD
 
 第一层失败后自动选题。两端比较同一前文的全词表预测，默认 logits 和处理后概率绝对容差分别为 0.05 和 0.001。缺少 GPU 预测包时，将本次冻结的请求交给用户采集，沿原任务续接。[GPU 采集说明](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)
 
-Token 报告定位到同前文首差后，第三层消费已签发的诊断请求并核对 NPU 重放现场。L0 使用相同输入、模块属性和权重计算 CPU 参考，只对超限调用采集 L1。客户回执列出超限的 API、缺少 CPU 对照的调用和其他覆盖缺口。
+Token 报告定位到同前文首差后，第三层消费已签发的诊断请求并核对 NPU 重放现场。L0 使用相同输入、模块属性和权重计算 CPU 参考，只对超限调用采集 L1。客户回执列出超限的 API、缺少 CPU 对照的调用和其他覆盖缺口。[Qwen3-14B 单卡 BF16 的模块清单、重算命令与覆盖数](skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
+
+在已启用采集的单卡同步 Eager 部署上，可以用固定 prompt 核对 Qwen3-14B 某一步的 BF16 历史 K/V 和 attention 输出。请求包含部署回执、prompt 和输出 token 序号。[定点 attention 重放](skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/attention-replay.md)
 
 ## 支持范围与当前限制
 

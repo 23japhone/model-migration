@@ -47,7 +47,7 @@ python3 /实际技能目录/scripts/verify.py \
 
 ## 正式评测请求的采集会话
 
-`--action capture-session` 提供 begin/arm/seal/end/status，独立于 capture-one。调用方持有绑定控制进程启动身份的持久租约；单请求在转发前 arm，批次在并发转发前统一 arm，各成员收到响应后分别 seal，采集侧不发对照或额外请求。实际前端观察请求/响应 ID，worker 覆盖到 compute_logits，按调度器接受结果建立 Token 索引。来源不明、控制进程变化或活动请求未结束时保留现场并拒绝覆盖。V1 单 Token decode 可以选取一个输出序号，按自动识别的文本层清单回查各层边界、普通注意力 K/V 和 GDN 两种状态，见[缓存观测](references/runtime-capture.md#从一次-decode-回查层缓存)。单卡跨请求缓存命中可显式使用 `cache_capture.prefix_reuse=true`，按 prompt 位置分别回查生产请求原值和消费请求的真实前向，见[跨请求前缀缓存命中](references/runtime-capture.md#跨请求前缀缓存命中)。单请求冷前缀下可在 arm 选择 `cache_capture.mode=full_request`，从时间线按 prompt 位置、前向或输出 Token 查询每层数值，包括无输出的分块。见[完整请求回查](references/runtime-capture.md#从完整请求回查每次前向)。单卡 Eager 的 MLA 层可分别查询压缩 KV、位置分量及融合算子输入，见[MLA 缓存字段](references/runtime-capture.md#单卡同步-eager-的-mla-缓存)。仅需预测时，单卡或单机纯 TP 同步 Eager 文本贪心请求可用 [token_prediction 采集](references/runtime-capture.md#仅采集单题的-token-预测) 导出完整词表 logits、规则处理后的概率和实际输出。结束会话不停止模型服务；详见[契约](references/contract.md#正式评测采集会话)。
+`--action capture-session` 提供 check/begin/arm/seal/end/status，独立于 capture-one。调用方持有绑定控制进程启动身份的持久租约；单请求在转发前 arm，批次在并发转发前统一 arm，各成员收到响应后分别 seal，采集侧不发对照或额外请求。实际前端观察请求/响应 ID，worker 覆盖到 compute_logits，按调度器接受结果建立 Token 索引。来源不明、控制进程变化或活动请求未结束时保留现场并拒绝覆盖。V1 单 Token decode 可以选取一个输出序号，按自动识别的文本层清单回查各层边界、普通注意力 K/V 和 GDN 两种状态，见[缓存观测](references/runtime-capture.md#从一次-decode-回查层缓存)。单卡跨请求缓存命中可显式使用 `cache_capture.prefix_reuse=true`，按 prompt 位置分别回查生产请求原值和消费请求的真实前向，见[跨请求前缀缓存命中](references/runtime-capture.md#跨请求前缀缓存命中)。单请求冷前缀下可在 arm 选择 `cache_capture.mode=full_request`，从时间线按 prompt 位置、前向或输出 Token 查询每层数值，包括无输出的分块。见[完整请求回查](references/runtime-capture.md#从完整请求回查每次前向)。单卡 Eager 的 MLA 层可分别查询压缩 KV、位置分量及融合算子输入，见[MLA 缓存字段](references/runtime-capture.md#单卡同步-eager-的-mla-缓存)。仅需预测时，单卡或单机纯 TP 的同步文本贪心请求可用 [token_prediction 采集](references/runtime-capture.md#仅采集单题的-token-预测) 导出完整词表 logits、规则处理后的概率和实际输出。结束会话不停止模型服务；详见[契约](references/contract.md#正式评测采集会话)。
 
 调用方也可直接控制单条请求，不需要 GPU 基线或评测器；准备依赖、会话请求形状、输出引用与第二个 Token 的查询方法见[运行时采集工具](references/runtime-capture.md)。
 
@@ -55,10 +55,12 @@ python3 /实际技能目录/scripts/verify.py \
 
 单机张量并行的运行时采集使用 `capture-session`。按 Token 查询本地分片时使用 `capture-read` 的 `rank` 字段，见[多卡采集契约](references/runtime-capture.md#单机张量并行联合采集)。
 
-单卡 ACLGraph 文本服务使用 `msprobe_pytorch_aclgraph` 适配器。通过 `capture-read` 回查每个前向的实际图重放、msProbe 原件和全层状态快照。部署模式、预算与查询字段见[图模式采集契约](references/runtime-capture.md#单卡-aclgraph-文本请求)。
+单卡 ACLGraph 文本服务需要原生张量或全层缓存快照时使用 `msprobe_pytorch_aclgraph` 适配器。通过 `capture-read` 回查每个前向的实际图重放、msProbe 原件和全层状态快照。部署模式、预算与查询字段见[图模式采集契约](references/runtime-capture.md#单卡-aclgraph-文本请求)。
 
 单机多卡同步 Eager 会话也可按 SSE 事件、图像、视觉或文本层回查。单图、流式和固定 seed 采样的双卡实测范围见[生成与回查示例](references/runtime-capture.md#双卡图文流式与固定-seed-采样)。
 
-客户可在独立的 NVIDIA GPU 主机执行 `scripts/gpu_collect.py`，为客户 Token 对齐逐题重放 GPU 预测。独立 GPU/NPU 张量比较还可用此工具采集定点张量。该命令接收精度阶段导出的请求或计划，支持单卡及单机同步 Eager 纯 TP。设备选择、可搬运结果和续交示例见[客户 GPU 采集](references/gpu-collection.md)。
+客户可在独立的 NVIDIA GPU 主机执行 `scripts/gpu_collect.py`，为客户 Token 对齐逐题重放 GPU 预测。独立 GPU/NPU 张量比较还可用此工具采集定点张量。该命令接收精度阶段导出的请求或计划，支持单卡及单机同步纯 TP。Token 预测可选择 Eager、CUDA Graph FULL 或 PIECEWISE，GPU 定点张量使用 Eager。原生 EvalScope 单题在 GPU 图服务评分时，可通过 `scripts/gpu_http_quality.py` 将评分绑定到同一 HTTP 请求和各 rank 的 replay。设备选择、可搬运结果和续交示例见[客户 GPU 采集](references/gpu-collection.md)。
 
 NPU/CPU 首差诊断通过同一正式会话，在指定前向采集模块输入输出，再按已失败的模块调用筛选原生 API。单机纯 TP 会保留各 rank 的局部输入、输出和执行身份。[模块与 API 采集契约](references/contract.md#npucpu-首差的模块与-api-采集)
+
+单机纯 TP 的 FULL 和 PIECEWISE 同步文本服务可在普通 HTTP 评测后，按实际响应 ID 使用 capture-session 的 graph-trace 查询各 rank 的真实图重放。定向 arm 选择 token_prediction 时，封存结果带相同的图证据和输出 rank 的全词表预测。[按实际 HTTP 响应查询图重放](references/runtime-capture.md#按实际-http-响应查询图重放)

@@ -74,13 +74,19 @@ class CliCompatibilityTests(unittest.TestCase):
     def test_all_public_help_entries_without_pythonpath(self):
         for root in (ROOT, self.copy):
             entries = self.public_entries(root)
-            self.assertEqual(len(entries), 24)
-            self.assertTrue({'gpu_collect.py', 'freeze_gpu_inputs.py'} <= {entry.name for entry in entries})
+            self.assertEqual(len(entries), 25)
+            self.assertTrue({'gpu_collect.py', 'gpu_http_quality.py', 'freeze_gpu_inputs.py'} <= {entry.name for entry in entries})
             for entry in entries:
                 with self.subTest(root=root, entry=entry):
                     result = self.invoke(entry, '--help')
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn('--venv' if entry.name == 'install_evalscope.py' else '--request', result.stdout)
+                    expected = {'install_evalscope.py':'--venv', 'gpu_http_quality.py':'{prepare,seal}'}
+                    self.assertIn(expected.get(entry.name, '--request'), result.stdout)
+                    if entry.name == 'gpu_http_quality.py':
+                        for action in ('prepare', 'seal'):
+                            subcommand = self.invoke(entry, action, '--help')
+                            self.assertEqual(subcommand.returncode, 0, subcommand.stderr)
+                            self.assertIn('--sample', subcommand.stdout)
 
     def test_all_primary_plans_in_relocated_directory_are_read_only(self):
         layout = json.loads((self.copy/'references/skill-layout.json').read_text())

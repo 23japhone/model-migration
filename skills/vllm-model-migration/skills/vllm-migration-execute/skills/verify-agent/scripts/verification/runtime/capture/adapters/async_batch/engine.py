@@ -3,6 +3,7 @@ from functools import wraps
 from time import monotonic_ns
 
 from .. import state
+from ..bindings.arguments import observe_arguments
 from . import sources
 
 
@@ -26,17 +27,20 @@ def check_output(plan, result):
 
 def setup(core):
     executor = core.model_executor
-    scheduler = sources.verify(type(core.scheduler))
-    backend = sources.verify(type(executor))
+    scheduler = sources.verify(type(core.scheduler), ('schedule','update_from_output'))
+    backend = sources.verify(type(executor), ('execute_model',))
     if not core.async_scheduling or core.batch_queue is None or core.batch_queue_size < 2:
         raise ValueError('实际异步批次队列未启用')
     original = executor.execute_model
 
+    schedule_of = observe_arguments(original, 'scheduler_output')
+
     @wraps(original)
-    def execute(schedule, *args, **kwargs):
+    def execute(*args, **kwargs):
+        schedule, = schedule_of(*args, **kwargs)
         plan = getattr(schedule, '_verify_batch', None)
         if not plan or not plan.get('asynchronous'):
-            return original(schedule, *args, **kwargs)
+            return original(*args, **kwargs)
         group = state.root() / plan['group_id']
         entered = monotonic_ns()
         try:
@@ -45,7 +49,7 @@ def setup(core):
             state.fail(group, error)
             pending = []
         try:
-            result = original(schedule, *args, **kwargs)
+            result = original(*args, **kwargs)
         except Exception:
             (group / ('inflight-' + plan['forward_id'] + '.json')).unlink(missing_ok=True)
             raise
@@ -65,14 +69,16 @@ def setup(core):
     state.ready('async-engine', queue_depth=core.batch_queue_size, scheduler=scheduler, executor=backend)
 
 
-def install(cls):
+def install(cls, *, asynchronous=True):
     original = cls.__init__
 
     @wraps(original)
     def initialize(self, *args, **kwargs):
         original(self, *args, **kwargs)
         try:
-            setup(self)
+            state.ready('engine-scheduling', async_scheduling=getattr(self, 'async_scheduling', '缺失'))
+            if asynchronous:
+                setup(self)
         except Exception as error:
             state.fail(state.root(), error)
 

@@ -1,5 +1,5 @@
 """对模块输出的每个槽位分别判定，保留已核实的偏差和缺件。"""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from ..tensor.contract import policy
@@ -43,17 +43,21 @@ def discrepancy(path, actual, expected):
     return {'slot': path, 'result': 'fail', 'criterion': 'structure', 'actual': actual, 'reference': expected}
 
 
-def tensor_slot(node, expected, path, thresholds, torch):
+def tensor_slot(node, expected, path, thresholds, torch, rows):
     actual = load(node, torch)
     if not torch.is_tensor(expected):
         return discrepancy(path, 'tensor', type(expected).__name__)
     if actual.tensor.dtype != expected.dtype:
         return discrepancy(path, node['dtype'], str(expected.dtype).removeprefix('torch.'))
+    if rows and expected.shape==actual.tensor.shape and expected.ndim and expected.shape[0]==rows[0]:
+        count = rows[1]
+        scale = actual.scale[:count] if torch.is_tensor(actual.scale) else actual.scale
+        actual,expected = replace(actual,tensor=actual.tensor[:count],scale=scale),expected[:count]
     report = metrics(actual, expected, limits(actual, *thresholds), torch)
     return {'slot': path, 'shape': list(actual.tensor.shape), 'dtype': node['dtype'], **report}
 
 
-def tree_slots(node, expected, path, thresholds, torch):
+def tree_slots(node, expected, path, thresholds, torch, token_rows):
     items = children(node)
     kind = node['kind']
     typ = {'dict': dict, 'list': list, 'tuple': tuple}[kind]
@@ -64,20 +68,20 @@ def tree_slots(node, expected, path, thresholds, torch):
     rows = [] if set(keys) == set(cpu_keys) else [discrepancy(path, keys, sorted(cpu_keys))]
     for key in keys:
         if key in cpu_keys:
-            rows.extend(slots(items[key], expected[key], [*path, key], thresholds, torch))
+            rows.extend(slots(items[key], expected[key], [*path, key], thresholds, torch, token_rows))
     if not rows:
         rows.append({'slot': path, 'result': 'not_evaluated', 'reason': '空返回结构没有可验证张量'})
     return rows
 
 
-def slots(node, expected, path, thresholds, torch):
+def slots(node, expected, path, thresholds, torch, token_rows=None):
     try:
         if isinstance(expected, Missing):
             raise ValueError(expected.reason)
         if isinstance(node, dict):
             if node.get('kind') == 'tensor':
-                return [tensor_slot(node, expected, path, thresholds, torch)]
-            return tree_slots(node, expected, path, thresholds, torch)
+                return [tensor_slot(node, expected, path, thresholds, torch, token_rows)]
+            return tree_slots(node, expected, path, thresholds, torch, token_rows)
         if isinstance(node, list):
             raise ValueError('输出缺少结构标记')
         actual = scalar_value(node)

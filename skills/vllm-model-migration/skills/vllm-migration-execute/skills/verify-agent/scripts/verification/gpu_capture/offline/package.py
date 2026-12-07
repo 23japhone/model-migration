@@ -3,6 +3,7 @@ import hashlib
 import json
 
 from ...runtime.capture.adapters.alignment.manifest import write_native_index
+from ..graph.timeline import timeline
 from ..record import write_json
 
 
@@ -91,7 +92,8 @@ def seal_token(folder, options, reply):
     native = [{'forward_id':event['forward_id'], 'accepted':ref(folder/f'accepted-{i}.json',folder),
                'ranks':[ref(folder/f'rank-{rank}'/f'frame-{i}.json',folder) for rank in range(len(options['devices']))]}
               for i,event in enumerate(events)]
-    return {**options['case'], **fields, 'evidence_kind':frames[0]['evidence_kind'],
+    graphs = timeline(folder, options, events, tokens, ref) if options.get('graph_mode') else {}
+    return {**options['case'], **graphs, **fields, 'evidence_kind':frames[0]['evidence_kind'],
             'prompt_token_ids':options['prompt_token_ids'], 'output_token_ids':tokens,
             'stop_reason':stop, 'topology':topology(options), 'native_forwards':native}
 

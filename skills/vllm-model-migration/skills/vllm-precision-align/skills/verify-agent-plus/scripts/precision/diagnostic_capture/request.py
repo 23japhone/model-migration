@@ -101,6 +101,10 @@ def inputs(request):
     if selected['quality_report'] != diag['quality_report'] or selected['dataset'] != native['protocol']['dataset']:
         raise ValueError('选题清单不属于该质量报告')
     first = replay_measurement(quality,{'native_request':native},[case])
+    alternate = replay.get('diagnostic_capture_deployment')
+    if alternate:
+        from .graph import deployment
+        native = deployment(native,alternate)
     return diag,native,case,first
 
 
@@ -120,7 +124,12 @@ def worker_plan(request, diagnostic, observed, before):
         if any(actual.get(k) != v for k,v in frozen.items()):
             raise ValueError('部署与二遍 worker 的实际软件版本不同')
         frozen = actual
-    common = {k:diagnostic[k] for k in ('case','position','phase','prompt_token_ids','prefix_token_ids','model_identity')}
+    common = {}
+    if record.get('graph_trace'):
+        common['original_graph_trace'] = record['graph_trace']
+    if common.get('original_graph_trace') != diagnostic['npu_replay'].get('original_graph_trace'):
+        raise ValueError('冻结请求与原始图预测来源不一致')
+    common.update({k:diagnostic[k] for k in ('case','position','phase','prompt_token_ids','prefix_token_ids','model_identity')})
     return {**common, 'format':'npu-cpu-worker-plan-v1','level':request['level'],'targets':request['targets'],
             'diagnostic_request':request['diagnostic_request'],'runtime_versions':{'npu':frozen},
             **({'l0_report':request['l0_report']} if 'l0_report' in request else {}),

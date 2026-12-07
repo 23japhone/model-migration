@@ -1,6 +1,7 @@
 """三步定界编排：版本探测、渲染反解、原始生成对照与九类判定。"""
 from . import evidence
 from . import inputs
+from . import graph
 from .checks import render as render_checks
 from .checks import request as request_check
 from .judge import coverage as coverage_judge
@@ -138,6 +139,7 @@ def _fatal_request_result(items, advice):
 
 def run(request, parent, run_id):
     attempt, manifest = evidence.begin(parent, request, run_id, 'run')
+    client = None
     try:
         bound = inputs.bind(request)
         badcase = bound['badcase']
@@ -148,6 +150,7 @@ def run(request, parent, run_id):
         step1_items, step1_fatal = request_check.step1_check_request(badcase)
         if step1_fatal:
             manifest.update(_fatal_request_result(step1_items, advice))
+            manifest['detailed_report']['graph_execution'] = graph.observed(request['service'], [], attempt)
             return evidence.finish(manifest, 'completed')
         step1_fail = request_check.step1_has_fail(step1_items)
 
@@ -178,6 +181,7 @@ def run(request, parent, run_id):
                      'vllm_version': ver_str, 'tokenize_prefix': contract.get('tokenize_prefix', ''),
                      'detokenize_field': contract.get('detokenize_field', 'prompt'),
                      'request_count': client.request_count},
+            'graph_execution': graph.observed(request['service'], client.ledger, attempt),
             'step1_request': {'items': step1_items, 'fatal': False},
             'step2_render': {'mode': mode, 'prompt_len': len(text),
                              'n_token_ids': len(token_ids) if token_ids else 0,
@@ -191,10 +195,12 @@ def run(request, parent, run_id):
         return evidence.finish(manifest, 'completed')
     except DemarcationUnavailable as error:
         manifest['diagnostic'] = {'type': 'demarcation_unavailable', 'message': str(error)}
-        return evidence.finish(manifest, 'failed')
     except (OSError, ValueError, TypeError, KeyError, http_probe.RequestBudgetExceeded) as error:
         manifest['diagnostic'] = {'type': type(error).__name__, 'message': str(error)}
-        return evidence.finish(manifest, 'failed')
+    if client is not None:
+        manifest['evidence']['request_ledger'] = _save(attempt, 'request-ledger.json', client.ledger)
+        manifest['detailed_report']['graph_execution'] = graph.observed(request['service'], client.ledger, attempt)
+    return evidence.finish(manifest, 'failed')
 
 
 def analyze(request, parent, run_id):
@@ -217,7 +223,8 @@ def analyze(request, parent, run_id):
         advice = verdicts.load_profile()['advice']
         manifest['conclusions']['demarcation'] = 'pass' if primary != 'INCONCLUSIVE' else 'review_required'
         manifest['detailed_report'] = {
-            **report, 'verdict': verdict_list, 'primary': primary,
+            **report, **graph.historical(report, source.get('inputs', {}).get('service')),
+            'verdict': verdict_list, 'primary': primary,
             'advice': {verdict: advice.get(verdict, '') for verdict in verdict_list},
         }
         manifest['uncovered'] = coverage_judge.coverage(

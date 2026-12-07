@@ -47,8 +47,8 @@ class ReplayLog:
             return
         entry['ordinal'] += 1
         if record and self.events is not None:
-            self.events.append({key: entry[key] for key in
-                                ('graph_id', 'wrapper_id', 'descriptor', 'mode', 'ordinal')})
+            fields = ('graph_id', 'wrapper_id', 'descriptor', 'mode', 'ordinal', 'segment_fingerprint')
+            self.events.append({key:entry[key] for key in fields if key in entry})
 
     def finish(self):
         events, self.events = self.events, None
@@ -61,3 +61,18 @@ class ReplayLog:
             if self.expected.get(actual[0]) != actual:
                 self.errors.append('分段图序列与捕图时实际子图不符')
         return {'replays': events, 'errors': list(self.errors)}
+
+
+def compiled_segment(owner):
+    """同一后端实际持有的 FX 代码和编译分段索引，不用对象地址作跨部署标识。"""
+    from hashlib import sha256
+    runnable = getattr(owner, 'runnable', None)
+    graph = getattr(runnable, 'graph', None)
+    code = getattr(graph, 'code', None)
+    if not isinstance(code, str):
+        code = getattr(runnable, 'code', None)
+    if not isinstance(code, str) or not code.strip():
+        return {}
+    index = getattr(runnable, 'piecewise_compile_index', None)
+    identity = f'{type(runnable).__module__}.{type(runnable).__qualname__}\n{index}\n{code}'
+    return {'segment_fingerprint':sha256(identity.encode()).hexdigest()}

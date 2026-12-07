@@ -127,7 +127,6 @@ def install_schedule(cls, parallel=False):
                             'ordinal': ordinal, 'forward_id': uuid4().hex, 'schedule_id': uuid4().hex, **step}
                 state.write(folder / f'dispatch-{ordinal}.json', identity)
                 output._verify_forward = identity
-                self._verify_dispatch = identity
                 ordinal += 1
             plan = request_plan(self, output, internal, folder)
             if plan is not None:

@@ -2,15 +2,19 @@
 from functools import wraps
 
 from .. import state
+from ..bindings.arguments import observe_arguments
 from .worker import Pending, track_output
 
 
 def install(cls):
     execute, sample = cls.execute_model, cls.sample_tokens
 
+    schedule_of = observe_arguments(execute, 'scheduler_output')
+
     @wraps(execute)
-    def executed(self, schedule, *args, **kwargs):
-        result = execute(self, schedule, *args, **kwargs)
+    def executed(self, *args, **kwargs):
+        result = execute(self, *args, **kwargs)
+        schedule, = schedule_of(self, *args, **kwargs)
         plan = getattr(schedule, '_verify_batch', None)
         if plan and plan.get('asynchronous') and not plan['foreign_members']:
             try:

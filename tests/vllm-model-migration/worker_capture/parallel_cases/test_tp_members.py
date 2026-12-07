@@ -57,7 +57,9 @@ class MembersTests(unittest.TestCase):
             (folder / 'member-rank1.json').unlink()
             (folder / 'member-rank2.json').write_text('{}')
             records['worker-rank1']['pid'] += 200
-            bound = topology.seal_members(folder, refs, lambda: ready, size=4)
+            hooks = {'scheduler': {'sha256':'a' * 64}}
+            bound = topology.seal_members(folder, refs, lambda: {**ready,'observed_hooks':hooks}, size=4)
+            self.assertEqual(bound['observed_hooks'], hooks)
             self.assertEqual(bound['rank_workers'][3], records['worker-rank3'])
             self.assertEqual(bound['rank_workers'][0], records['worker-rank0'])
             self.assertNotIn('pid', bound['rank_workers'][1])

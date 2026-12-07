@@ -5,8 +5,8 @@ import re
 from ..evidence import bound
 from ..tensor.contract import check_members, natural
 from . import l0_parallel
+from .l0_replay import ModuleReplay
 from .l0_data import DATA_ERRORS
-from .l0_modules import forward
 from .l0_slots import Missing, frozen_policy, slots
 
 
@@ -48,7 +48,7 @@ def check_reproduction(capture, diagnostic):
         from .worker_evidence import reproduction, verified
         _, receipt = verified(capture)
         reproduction(capture, diagnostic)
-        deployment = diagnostic['npu_replay']['native_request']['measurement']['deployment']
+        deployment = diagnostic['npu_replay'].get('diagnostic_capture_deployment') or diagnostic['npu_replay']['native_request']['measurement']['deployment']
         if capture['deployment'] != deployment:
             raise ValueError('L0 采集未绑定冻结的模型部署')
         origin = bound(deployment).value
@@ -68,7 +68,7 @@ def record(row, size):
         raise ValueError('缺少实际工作进程的前向身份')
     if not re.fullmatch('[0-9a-f]{64}', row['input_sha256']):
         raise ValueError('缺少实际模块输入摘要')
-    return {k: row[k] for k in (*TARGET, 'ordinal', 'forward_id', 'module_type')}
+    return {k: row[k] for k in (*TARGET, 'ordinal', 'forward_id', 'module_type', 'execution') if k in row}
 
 
 def groups(capture, size, gaps):
@@ -93,7 +93,8 @@ def evaluated(row, meta, prediction, method, thresholds, torch):
     checks = slots(row['output'], prediction, ['output'], thresholds, torch)
     states = {slot['result'] for slot in checks}
     status = 'fail' if 'fail' in states else 'not_evaluated' if 'not_evaluated' in states else 'pass'
-    return {**meta, 'result': status, 'basis': method, 'slots': checks}
+    source = method if isinstance(method, dict) else {'basis': method}
+    return {**meta, 'result': status, **source, 'slots': checks}
 
 
 def peer_results(pending, size, thresholds, torch):
@@ -114,7 +115,7 @@ def peer_results(pending, size, thresholds, torch):
             yield {**meta, 'result': 'not_evaluated', 'reason': str(error), 'slots': []}
 
 
-def replay_group(members, size, thresholds, torch):
+def replay_group(members, size, thresholds, torch, replay):
     ranks = Counter(meta['rank'] for _, meta in members)
     pending = []
     for row, meta in members:
@@ -123,10 +124,10 @@ def replay_group(members, size, thresholds, torch):
                 raise ValueError('同一 rank、模块及调用序号的实物重复')
             if torch is None:
                 raise ValueError('当前 CPU 环境缺少 PyTorch')
-            if row['reference_hint']['kind'] in (l0_parallel.COLUMN, l0_parallel.ROW):
+            if row['reference_hint']['kind'] in (l0_parallel.COLUMN, l0_parallel.ROW, 'graph.linear'):
                 pending.append((row, meta, l0_parallel.contribution(row, size, torch)))
                 continue
-            prediction, method = forward(row, torch)
+            prediction, method = replay.forward(row)
             yield evaluated(row, meta, prediction, method, thresholds, torch)
         except DATA_ERRORS as error:
             yield {**meta, 'result': 'not_evaluated', 'reason': str(error), 'slots': []}
@@ -136,8 +137,9 @@ def replay_group(members, size, thresholds, torch):
 def compare(capture, size, thresholds, torch):
     gaps = list(capture['uncovered'])
     modules, failed = [], []
+    replay = ModuleReplay(capture, size, torch)
     for members in groups(capture, size, gaps):
-        for result in replay_group(members, size, thresholds, torch):
+        for result in replay_group(members, size, thresholds, torch, replay):
             target = {k: result[k] for k in TARGET}
             if result['result'] == 'fail':
                 failed.append(target)

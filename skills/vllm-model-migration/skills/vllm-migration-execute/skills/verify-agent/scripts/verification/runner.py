@@ -9,7 +9,7 @@ from .lifecycle import complete, finalize
 
 PHASES = ('inputs', 'carrier', 'devices', 'runtime', 'registration', 'service', 'cases', 'final_handoff')
 
-UNCOVERED = ['未做正式数据集精度评分或性能验收', '音频、视频、graph、量化、MTP与多机未验收',
+UNCOVERED = ['未做正式数据集精度评分或性能验收', '音频、视频、量化、MTP与多机未验收',
              '本次结果只覆盖显式版本、模型、硬件、配方及用例，不外推其他组合']
 
 
@@ -45,6 +45,8 @@ def run(request, target, run_id):
     manifest['uncovered'] = list(UNCOVERED)
     manifest['conclusions'] = {k: 'not_evaluated' for k in
                               ['inputs', 'runtime', 'registration', 'workers', 'functional_protocol', 'semantic', 'lifecycle']}
+    if request.get('worker_capture', {}).get('adapter') == 'msprobe_pytorch_aclgraph':
+        manifest['conclusions']['graph_execution'] = 'not_evaluated'
     resource = None
     fatal = False
     status = 'failed'
@@ -82,6 +84,8 @@ def run(request, target, run_id):
         manifest['detailed_report']['cases'] = results
         manifest['evidence']['cases'] = str(attempt / 'cases.json')
         manifest['conclusions'].update(conclusions(results))
+        from .runtime.capture.aclgraph.functional import record as graph_cases
+        graph_cases(request, handoff, results, attempt, manifest)
         completed(manifest)
         record(manifest, attempt, 'final_handoff')
         manifest['conclusions']['workers'] = 'not_evaluated'

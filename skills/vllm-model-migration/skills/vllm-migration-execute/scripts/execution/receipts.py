@@ -55,7 +55,8 @@ def plan(text,code):
 
 
 def verification(value):
-    if set(value['conclusions']) != VERIFY_KEYS:raise ValueError('验证必需结论不完整')
+    from migration_contracts.graph_mode import verification_keys
+    if set(value['conclusions']) != verification_keys(value, VERIFY_KEYS):raise ValueError('验证必需结论不完整')
     return value.get('status')=='completed' and value.get('success') is True and all(v=='pass' for v in value['conclusions'].values())
 
 

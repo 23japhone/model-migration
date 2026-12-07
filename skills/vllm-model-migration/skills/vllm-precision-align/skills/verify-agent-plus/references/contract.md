@@ -17,7 +17,7 @@
 | 字段 | 约定 |
 | --- | --- |
 | schema_version | 固定 `1.0`。 |
-| deployment | 已通过功能验收的 `verification-manifest.json` 引用。要求 completed、success=true 和七类必需结论 pass；review 报告必须绑定原始来源及相同部署交接。读取源交接真实模型、权重、运行版本、CID/PID、worker 和端点，不把文件路径当作运行证明。 |
+| deployment | 已通过功能验收的 `verification-manifest.json` 引用。要求 completed、success=true 和本次部署全部必需结论 pass（七项基础结论，声明 ACLGraph 采集时另加 graph_execution）；review 报告必须绑定原始来源及相同部署交接。读取源交接真实模型、权重、运行版本、CID/PID、worker 和端点，不把文件路径当作运行证明。 |
 | dataset | `vllm-dataset-prepare` 的 completed/assets=pass 清单引用。重新核对 asset 文件、大小、摘要、内容身份、原始选择和选择摘要，不下载数据。 |
 | evaluator | `python` 为评测解释器绝对路径，`config` 为必需引用；可选 `backend=evalscope/aisbench`。EvalScope 使用 JSON/YAML TaskConfig，AISBench 保留 Python 配置。新请求省略 `version`，与 `version=latest` 等价；旧显式版本仅作精确安装期望值。可选 `timeout_seconds`，默认14400，范围1—86400，用于单个实际评测进程。配置探测独立限时60秒，其中 latest 查询超时15秒。探测与实际评测的 cwd 均为各自的尝试子目录；配置辅助文件须使用绝对路径或已安装且可导入的模块，不依赖调用方 cwd。 |
 | tasks | 非空数组，每项有 `dataset`（逻辑任务标识；AISBench 仍为实际 dataset abbr）、`model_abbr`、`sample_ids`（实际 reader 输出的局部零基id）、`metrics`。任务标识唯一，不从名称猜测数据或评分器。EvalScope 还须有 benchmark、subset，并通过 model_abbr 对应 TaskConfig.model_id；其实际请求模型仍为交接的 served-model-name。AISBench 可选 source_columns 将实际 reader 列名映射到原文件的键、CSV 列号或嵌套键路径；省略时使用相同键名。映射只用于只读身份核验，不改写输入或评分。 |
@@ -92,16 +92,22 @@ EvalScope 在固定输出预算下保留原生评分：HTTP `finish_reason=lengt
 
 `validator.py --action token-run --request /abs/request.json --work-root /abs/output --run-id ID` 消费 `schema_version="1.0"`、首轮的完整 `native_request`、质量报告和阶段选题的 `quality_report`、`selection` 两份 path/sha256 引用。请求中的原生协议须与首轮 NPU 质量测量一致。
 
-评测器通过准备回执将稳定题号映射到原生 subset/index，核对原生样本的提示、few-shot 和答案。在已准备的 NPU 服务上按题取得独立租约，关联实际 HTTP、worker 预测和原生 review。复测支持单卡或单机纯 TP、同步 Eager、单请求、非流式文本贪心生成。多卡时逐 rank 核对同一次前向，由输出 rank 提供完整有效词表预测。每次只接受一个成功的正式生成请求。输出 `evidence.token_bundle` 绑定成功采集的单题记录。已取得预测、同轮评分不可用时，评分回执写明 `status=unavailable` 和原因，逐 Token 比较继续。当个别题失败，进程以非零结束，`detailed_report.case_errors` 逐项列明原因。只有前后服务和资产仍一致时才发布成功题的包。
+首题开始前，`token-run` 对保留的服务执行一次 `capture-session check`。引擎和所有预期 rank 均须有当前进程的同步调度回执。检查结果写入 `detailed_report.token_scheduling`。证据不足时返回 `blocked`，记录原因，整批题目均不发送推理请求。每题 `arm` 时再次核对进程身份和调度模式。
+
+评测器通过准备回执将稳定题号映射到原生 subset/index，核对原生样本的提示、few-shot 和答案。在已准备的 NPU 服务上按题取得独立租约，关联实际 HTTP、worker 预测和原生 review。复测支持单卡或单机纯 TP 的同步、单请求、非流式文本贪心生成。选用 FULL 或 PIECEWISE 时，按响应和各 rank 核实实际图重放。多卡时逐 rank 核对同一次前向，由输出 rank 提供完整有效词表预测。每次只接受一个成功的正式生成请求。输出 `evidence.token_bundle` 绑定成功采集的单题记录。已取得预测、同轮评分不可用时，评分回执写明 `status=unavailable` 和原因，逐 Token 比较继续。当个别题失败，进程以非零结束，`detailed_report.case_errors` 逐项列明原因。只有前后服务和资产仍一致时才发布成功题的包。
 
 ## 张量定向重跑
 
 `validator.py --action tensor-run` 复用首轮 NPU 的 `native_request`、`quality_report` 和阶段的 `selection`。请求另传 `tensor_plans` 引用列表，每道入选题对应一份冻结清单，绑定其首异常位置与两端预测。回执的 `evidence.tensor_bundles` 与 `evidence.replay_reviews` 分别指向已采集题目的 NPU 张量包和同轮评分记录。定向采集核验实际 HTTP 模型、输入、响应和封存回执。两端 TP 卡数须与冻结计划一致。多卡时每题交付一份总索引，索引引用本端各 rank 的目标前向原件。评分缺失时保留采集结果，在对应评分记录写入 `status=unavailable` 和原因。采集失败的题目见 `detailed_report.case_errors`。[阶段采集与续接](../../../references/tensor.md)
 
+## 固定输入的 attention 重放
+
+`validator.py --action attention-replay` 接受 `deployment`、`prompt`、`output_index` 三个字段。它在保留的 Qwen3-14B 部署上预检真实 worker 的 MindIE 写观察能力，缺件时返回退出码 3 和 `status=blocked`。预检通过才发送对照和观测请求，再调用 CPU 比较。[请求示例、运行条件与报告判读](attention-replay.md)
+
 ## NPU CPU 首差定向重放
 
 `validator.py --action npu-cpu-capture --request ... --work-root ... --run-id ...` 消费 `npu-cpu-diagnostic-request-v1`。顶层字段为 `schema_version="1.0"`、`diagnostic_request={path,sha256}`、`level` 和 `targets`。L0 使用空目标数组。L1 还必须传 `l0_report={path,sha256}`，每个目标为 `{module_path,occurrence,rank,input_sha256}`，且属于该报告中已确认超差的实测 L0 调用。计划模式只核验形状和输出边界。
 
-运行时使用原生 EvalScope reader、已冻结的同一题、生成设置和部署。保留服务需具备本版同步 Eager 采集适配器，物理卡与单机纯 TP 拓扑须能在前后两次服务检查中复核。重新比较同一 NPU 原始记录与本次目标步的已接受 Token、完整 raw logits 和处理后概率，沿用二遍的 Token 容差。前文、目标长度或目标步预测未复现时，失败清单中的 `reproduction.status` 为 `not_reproduced`，包含原始预测与新捕获的证据引用。
+运行时使用原生 EvalScope reader、已冻结的同一题、生成设置和部署。保留服务需具备与执行模式相符的同步采集适配器。FULL 和 PIECEWISE 服务在捕图前启用 `worker_capture.graph_diagnostic`，在目标步核实图实例或重新捕图的等价证据。物理卡与单机纯 TP 拓扑须能在前后两次服务检查中复核。重新比较同一 NPU 原始记录与本次目标步的已接受 Token、完整 raw logits 和处理后概率，沿用二遍的 Token 容差。前文、目标长度或目标步预测未复现时，失败清单中的 `reproduction.status` 为 `not_reproduced`，包含原始预测与新捕获的证据引用。
 
-成功清单的 `evidence.capture` 指向 `npu-cpu-capture-v1`，包含 `level`、`targets`、`case`、`phase`、`position`、`prefix_token_ids`、`topology`、`runtime_versions`、`worker_capture`、`source_receipt`、`prediction`、`reproduction`、`modules` 和 `uncovered`。L0 的 Tensor 叶子给出绝对路径、文件 SHA256、逻辑值 SHA256、形状和 dtype，输入值摘要与模块调用身份一起用于定向 L1。L1 每条记录给出原生 `dump_json`、对应的 `dump_files` 及实际 API 名称。评分、全局服务身份、可比的模块范围和已定位的问题各自保留证据。
+成功清单的 `evidence.capture` 指向 `npu-cpu-capture-v1`，包含 `level`、`targets`、`case`、`phase`、`position`、`prefix_token_ids`、`topology`、`runtime_versions`、`worker_capture`、`source_receipt`、`prediction`、`reproduction`、`modules` 和 `uncovered`。L0 的 Tensor 叶子给出绝对路径、文件 SHA256、逻辑值 SHA256、形状和 dtype，输入值摘要与模块调用身份一起用于定向 L1。Eager L1 按调用引用原生 `dump_json`、`dump_files` 及实际 API 名称。图模式分别报告原图输出对 CPU 的比较、可执行的独立 acc_check 及覆盖缺口。评分、服务身份、可比模块和定位结果各自保留证据。详见[图模式目标步诊断](../../../references/tensor.md#full-与-piecewise-的目标步诊断)。

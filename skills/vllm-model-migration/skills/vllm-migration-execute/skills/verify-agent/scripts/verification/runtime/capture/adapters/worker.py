@@ -1,9 +1,11 @@
 """采集实际 runner 前向，按执行模式登记 worker 能力。"""
+from functools import wraps
 from pathlib import Path
+from .bindings.arguments import observe_arguments
 from time import perf_counter
 from .architecture import discover
+from .attention_replay.capability import capability as replay_capability
 import sys
-import uuid
 from . import parallel as tp
 
 from . import state
@@ -26,8 +28,9 @@ def vector_snapshot(tensor, size):
 
 def persist_vector(path, snapshot):
     data, meta = snapshot
-    path.write_bytes(data)
-    return {'file': path.name, **meta}
+    from .alignment.vector_origin import publish_bytes, digest
+    publish_bytes(path, data)
+    return {'file': path.name, 'sha256': digest(data), **meta}
 
 
 def save_vector(path, tensor, size):
@@ -57,45 +60,65 @@ class Recorder:
         layers = [item['path'] for item in self.architecture['layers']]
         parallel = runner.vllm_config.parallel_config
         from .async_batch.sources import runner_mode
-        async_mode = runner_mode(runner, parallel)
-
         identity = tp.worker_group(runner)
         self.rank = identity['rank']
+        async_mode = runner_mode(runner, parallel, self.rank)
         self.world_size = identity.get('world_size', 1)
         role = 'worker' if self.world_size == 1 else f'worker-rank{self.rank}'
         if self.world_size > 1:
             identity['state_shards'] = tp.shards(model, runner.model_config.hf_text_config, self.world_size)
-        target_capable = not async_mode and getattr(runner, 'speculative_config', None) is None
+        target_capable = not async_mode
         if self.rank == 0 and not async_mode:
             self.install_sampler()
-        self.direct_calls = EagerCalls(model, self)
-        self.coverage = Coverage(self, model)
-        from .image_capture import install as install_images
-        install_images(self, model)
+        self.install_module_observers(model)
         batch_capable = batch_worker.capable(runner, self.world_size)
         if async_mode and not batch_capable:
             raise ValueError('异步采集要求 BF16、单卡、冷前缀和至少两个请求行')
         state.ready(role, **prepare_worker(self, model), **identity, mode='eager', synchronous=not async_mode,
-                    batch_identity=batch_capable, batch_joint=batch_capable, vocab_size=self.size, layers=layers,
-                    modules=self.modules, architecture=self.architecture, direct_eager_modules=self.direct_calls.paths,
-                    coverage_capability='modules_and_registered_apis', token_prediction=target_capable,
-                    tensor_alignment=target_capable and targeted.can_arm(),
+                    use_async_scheduling=async_mode, attention_replay=replay_capability(model),
+                    batch_identity=batch_capable, batch_joint=batch_capable and not self.module_hook_error, vocab_size=self.size, layers=layers,
+                    modules=self.modules, architecture=self.architecture, direct_eager_modules=self.direct_calls.paths if self.direct_calls else [],
+                    module_hook_error=self.module_hook_error, vision_error=self.vision_error,
+                    random_sampler_error=getattr(self, 'random_sampler_error', ''),
+                    coverage_capability='request_identity' if self.module_hook_error else 'modules_and_registered_apis', token_prediction=target_capable,
+                    tensor_alignment=target_capable and not self.module_hook_error and targeted.can_arm(),
                     hooks=worker_hooks(self.rank, async_mode))
 
-    def install_sampler(self):
+    def install_module_observers(self, model):
+        self.direct_calls = None
+        self.module_hook_error = ''
+        self.coverage = None
+        try:
+            self.direct_calls = EagerCalls(model, self)
+            self.coverage = Coverage(self, model)
+        except (AttributeError, ImportError, TypeError, ValueError) as error:
+            self.module_hook_error = str(error)
+        from .image_capture import install as install_images
+        self.vision_error = ''
+        try:
+            install_images(self, model)
+        except (AttributeError, ImportError, TypeError, ValueError) as error:
+            self.vision_error = str(error)
+
+    def install_sampler(self, *, include_random=True):
         sampler = self.runner.sampler
         original = sampler.greedy_sample
-        def greedy(logits):
+        logits_of = observe_arguments(original, 'logits')
+        @wraps(original)
+        def greedy(*args, **kwargs):
             if self.frame is not None:
-                self.observe(self.scores, logits)
-            result = original(logits)
+                self.observe(lambda: self.scores(*logits_of(*args, **kwargs)))
+            result = original(*args, **kwargs)
             if self.frame is not None:
                 self.observe(self.candidate, result)
             return result
         sampler.greedy_sample = greedy
-        if hasattr(sampler, 'topk_topp_sampler') and self.world_size > 1:
+        if include_random and hasattr(sampler, 'topk_topp_sampler'):
             from .random_sampling import install
-            install(self, save_vector)
+            try:
+                install(self, save_vector)
+            except (AttributeError, ImportError, TypeError, ValueError) as error:
+                self.random_sampler_error = str(error)
 
     def observe(self, function, *args):
         try:
@@ -126,13 +149,17 @@ class Recorder:
         self.folder, internal = state.mapped()
         if internal not in schedule.num_scheduled_tokens:
             return
+        if getattr(self, 'vision_error', '') and state.read(self.folder / 'request.json').get('mm_features'):
+            raise ValueError(self.vision_error)
         if len(schedule.num_scheduled_tokens) != 1:
             raise ValueError('目标前向混入其他请求')
         if self.world_size > 1:
             self.frame = tp.select_frame(self, schedule, internal)
         else:
-            self.frame = {'internal_id': internal, 'forward_id': getattr(schedule, '_verify_prefix_forward_id', None) or uuid.uuid4().hex,
-                          'count': schedule.num_scheduled_tokens[internal]}
+            dispatch = schedule._verify_forward
+            if (dispatch['internal_id'], dispatch['count']) != (internal, schedule.num_scheduled_tokens[internal]):
+                raise ValueError('单卡前向与实际调度成员不符')
+            self.frame = {**dispatch, 'rank': self.rank}
         intent = state.read(tp.request_folder(self.folder) / 'intent.json')
         if intent.get('profile') in ('token_prediction', 'tensor_alignment'):
             self.frame['profile'] = intent['profile']
@@ -166,13 +193,17 @@ class Recorder:
         absolute = runner._positions_np_buf[:count].tolist() if 'vision' in frame else axes[0]
         if 'vision' not in frame and any(axis != axes[0] for axis in axes):
             raise ValueError('文本前向位置轴不一致')
+        index = len(runner.requests[frame['internal_id']].output_token_ids)
+        if frame.get('output_index') != index:
+            raise ValueError('worker 已有输出长度与本次调度的输出位置不同')
         frame.update(input_ids=valid[:count].tolist(), positions=absolute, position_axes=axes, batch_row=0,
-                     logits_indices=runner.logits_indices.tolist(),
-                     output_index=len(runner.requests[frame['internal_id']].output_token_ids))
+                     logits_indices=runner.logits_indices.tolist(), output_index=index)
 
     def prepare_probe(self):
         from msprobe.pytorch import PrecisionDebugger
         if self.debugger is None:
+            if self.module_hook_error:
+                raise ValueError(self.module_hook_error)
             self.direct_calls.validate()
             self.debugger = PrecisionDebugger(str(state.root() / 'capture-config.json'))
             self.coverage.attach(self.debugger)
@@ -218,19 +249,25 @@ class Recorder:
         snapshots, self.pending_vectors = self.pending_vectors, {}
         if not ids:
             return
-        for field, suffix in (('raw', 'raw'), ('processed_probs', 'probs')):
-            path = self.folder / (frame['forward_id'] + '-' + suffix + '.bin')
-            frame[field] = persist_vector(path, snapshots[field])
+        from .alignment.vector_origin import publish
+        publish(self.folder, frame, snapshots, self.rank)
 
     def finish(self, result):
         frame = self.frame
-        ids = result.sampled_token_ids[result.req_id_to_index[frame['internal_id']]]
+        if result.req_id_to_index != {frame['internal_id']: frame['batch_row']} or len(result.sampled_token_ids) != 1:
+            raise ValueError('输出的采样行与 worker 的实际请求行不同')
+        ids = result.sampled_token_ids[frame['batch_row']]
         frame_path = self.folder / (frame['forward_id'] + '.json')
+        if ids and 'candidate' not in frame:
+            raise ValueError('worker 返回了 Token，缺少实际 sampler 的候选事件')
         if ids and ids != [frame['candidate']]:
             state.write(frame_path, frame)
             raise ValueError('runner 的候选与送往引擎的采样结果不同')
         if targeted.requests_prediction(frame):
             self.commit_prediction_vectors(frame, ids)
+        elif ids and 'raw' in frame:
+            from .alignment.vector_origin import record
+            record(self.folder, frame, {k: frame[k] for k in ('raw', 'scores', 'probabilities') if k in frame})
         state.write(frame_path, frame)
         if not ids:
             return
@@ -238,16 +275,20 @@ class Recorder:
         dest = self.folder / f'prediction-{index}.json'
         if dest.exists():
             raise ValueError('同一请求的输出序号重复')
-        state.write(dest, frame)
+        state.publish(dest, frame)
 
 
-def install(cls):
+def install(cls, *, graph=False):
     load, execute, forward, sample = cls.load_model, cls.execute_model, cls._model_forward, cls.sample_tokens
+    schedule_of = observe_arguments(execute, 'scheduler_output')
+    inputs_of = observe_arguments(forward, 'input_ids', 'positions')
+    padding_of = observe_arguments(forward, 'num_tokens_padded') if graph else None
+    @wraps(load)
     def loaded(self, *args, **kwargs):
         result = load(self, *args, **kwargs)
         self._verify_recorder = None
         try:
-            if (state.root() / 'graph.json').is_file():
+            if graph:
                 from .aclgraph.worker import GraphRecorder
                 self._verify_recorder = GraphRecorder(self)
             else:
@@ -255,39 +296,50 @@ def install(cls):
         except Exception as error:
             state.fail(state.root(), error)
         return result
-    def scheduled(self, scheduler_output, *args, **kwargs):
+    @wraps(execute)
+    def scheduled(self, *args, **kwargs):
         rec = getattr(self, '_verify_recorder', None)
+        scheduler_output, = schedule_of(self, *args, **kwargs)
         self._verify_batch = getattr(scheduler_output, '_verify_batch', None)
         if rec:
             rec.observe(rec.select, scheduler_output)
         try:
-            result = execute(self, scheduler_output, *args, **kwargs)
+            result = execute(self, *args, **kwargs)
         finally:
             batch, self._verify_batch = self._verify_batch, None
             if batch and rec:
                 rec.observe(joint.finish, rec, batch)
             if rec and rec.frame:
                 rec.observe(rec.close)
-                state.write(rec.folder / ('end-' + rec.frame['forward_id'] + '.json'),
-                            {**rec.frame, 'status': 'failed' if sys.exc_info()[0] else 'completed'})
+                if not rec.frame.get('trace_only'):
+                    state.write(rec.folder / ('end-' + rec.frame['forward_id'] + '.json'),
+                                {**rec.frame, 'status': 'failed' if sys.exc_info()[0] else 'completed'})
         if rec and rec.frame and rec.rank == 0:
             rec.observe(rec.logits)
         return result
-    def invoked(self, num_tokens_padded, input_ids=None, positions=None, *args, **kwargs):
+    @wraps(forward)
+    def invoked(self, *args, **kwargs):
         rec = getattr(self, '_verify_recorder', None)
         plan = getattr(self, '_verify_batch', None)
+        if not plan and (not rec or not rec.frame):
+            return forward(self, *args, **kwargs)
+        input_ids, positions = inputs_of(self, *args, **kwargs)
         if plan and not plan['foreign_members']:
             with batch_worker.forward(plan, self, input_ids, positions) as rows:
                 if rec and plan.get('profile') == 'batch_joint':
                     with joint.model(rec, plan, rows):
-                        return forward(self, num_tokens_padded, input_ids, positions, *args, **kwargs)
-                return forward(self, num_tokens_padded, input_ids, positions, *args, **kwargs)
+                        return forward(self, *args, **kwargs)
+                return forward(self, *args, **kwargs)
         if not rec or not rec.frame:
-            return forward(self, num_tokens_padded, input_ids, positions, *args, **kwargs)
+            return forward(self, *args, **kwargs)
         rec.observe(rec.start, input_ids, positions)
-        window = rec.observing(num_tokens_padded) if hasattr(rec, 'observing') else observe_decode(rec)
-        with window, observe_inventory(rec):
-            return forward(self, num_tokens_padded, input_ids, positions, *args, **kwargs)
+        window = rec.observing(*padding_of(self, *args, **kwargs)) if graph else observe_decode(rec)
+        with window:
+            if graph:
+                return forward(self, *args, **kwargs)
+            with observe_inventory(rec):
+                return forward(self, *args, **kwargs)
+    @wraps(sample)
     def sampled(self, *args, **kwargs):
         rec = getattr(self, '_verify_recorder', None)
         capturing = rec and rec.frame and rec.rank == 0

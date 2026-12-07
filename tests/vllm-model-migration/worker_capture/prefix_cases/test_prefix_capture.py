@@ -23,10 +23,11 @@ class PrefixTests(unittest.TestCase):
         from verification.runtime.capture.adapters.decode_cache.prefix.residency import Residency
         block = NS(block_id=3, block_hash=b'key', is_null=False)
         pool = NS(get_new_blocks=lambda n: [block], reset_prefix_cache=lambda: True)
-        manager = NS(block_pool=pool, get_computed_blocks=lambda req: (NS(blocks=([block],)), 4))
+        manager = NS(block_pool=pool, get_computed_blocks=lambda req, *, flags=None: (NS(blocks=([block],)), 4, flags))
         tracker = Residency(manager)
         tracker.target = 'B'
-        manager.get_computed_blocks(NS(request_id='B'))
+        result = manager.get_computed_blocks(NS(request_id='B'), flags=17)
+        self.assertEqual(result[2], 17)
         first = tracker.lookup['groups'][0][0]
         self.assertEqual((first['block'], first['hash']), (3, b'key'.hex()))
         pool.get_new_blocks(1)
@@ -34,3 +35,12 @@ class PrefixTests(unittest.TestCase):
         second = tracker.block(block)
         pool.reset_prefix_cache()
         self.assertNotEqual(second, tracker.block(block))
+
+    def test_lookup_uses_named_semantics_and_rejects_ambiguous_counts(self):
+        from collections import namedtuple
+        from verification.runtime.capture.adapters.decode_cache.prefix.residency import lookup_fields
+        blocks = NS(blocks=([],))
+        result = namedtuple('Lookup', 'other num_computed_tokens blocks')(37, 0, blocks)
+        self.assertEqual(lookup_fields(result), (blocks, 0))
+        with self.assertRaises(ValueError):
+            lookup_fields(dict(blocks=blocks, num_computed_tokens=0, num_new_computed_tokens=12))

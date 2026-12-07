@@ -47,8 +47,10 @@ def live(handoff, preparation, attempt):
         for rank in range(topology['world_size']):
             role = f'worker-rank{rank}'
             records[role] = state.read(root / (role + '.json'))
-        return validate_members(topology, records)
-    return state.read(root / 'worker.json')
+        ready = validate_members(topology, records)
+    else:
+        ready = state.read(root / 'worker.json')
+    return {**ready, 'engine_identity': state.read(root / 'engine.json')}
 ''')
     # A use of an evaluator SDK fails explicitly, even if installed on this host.
     (scripts / 'sitecustomize.py').write_text('''
@@ -103,8 +105,12 @@ def deployment(root, endpoint, cache=False, physical_devices=(0,)):
         'dump': {'path': str(runtime / 'dump'), 'runtime_path': str(runtime / 'dump')}})
     ready = {'rank': 0, 'vocab_size': 100, 'layers': ['model.layers.0', 'model.layers.1'],
              'adapter_files': {'fixture': 'synthetic'}, 'coverage_capability': 'modules_and_registered_apis'}
-    for role in ('worker', 'engine', 'frontend'):
-        record = dict(ready)
+    for role in ('worker', 'engine', 'engine-scheduling', 'frontend'):
+        record = dict(ready, namespace='fixture', pid=123, start_ticks='10', capture_protocol=1)
+        if role == 'engine-scheduling':
+            record['async_scheduling'] = False
+        if role == 'worker':
+            record['use_async_scheduling'] = False
         if cache and role in ('engine', 'worker'):
             record['decode_cache'] = {'status': 'ready', 'config_sha256': extra['decode_cache']['sha256']}
         write(runtime / (role + '.json'), record)

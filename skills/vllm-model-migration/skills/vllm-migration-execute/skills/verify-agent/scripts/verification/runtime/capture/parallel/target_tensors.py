@@ -5,10 +5,10 @@ from ..generation import tensor_alignment as tensors
 from .precision import qualify_prediction, relative_ref, timeline, topology, verify_vector_files
 
 
-def common_fields(plan, intent, ready, fid):
+def common_fields(plan, intent, ready, target):
     case = {k: plan[k] for k in ('case','position','prompt_token_ids','prefix_token_ids','model_identity')}
-    return {**case, 'forward_id': fid, 'hardware':'npu', 'evidence_kind':'runtime',
-            'phase':plan['phase'], 'plan_sha256':intent['tensor_plan']['sha256'],
+    return {**case, 'forward_id': target['forward_id'], 'hardware':'npu', 'evidence_kind':'runtime',
+            'phase':target['phase'], 'plan_sha256':intent['tensor_plan']['sha256'],
             'trace_id':intent['trace_id'], 'world_size':len(ready['rank_workers'])}
 
 
@@ -23,8 +23,9 @@ def target_frame(directory, fid, common, versions, member, prediction):
     if prediction is None:
         return end, directory / ('end-' + fid + '.json')
     frame = read(directory / (fid + '.json'))
+    mode_fields = ('graph_mode','replays','replay_errors') if member.get('mode')=='aclgraph' else ('native_step',)
     for key in ('dispatch','forward_id','rank','internal_id','positions','input_ids','logits_indices',
-                'output_index','versions','tensors','native_step','tensor_errors','targeted'):
+                'output_index','versions','tensors','tensor_errors','targeted',*mode_fields):
         if frame[key] != end[key]:
             raise ValueError('输出 rank 实际采样帧与目标前向结束帧不符')
     return frame, directory / (fid + '.json')
@@ -72,12 +73,12 @@ def seal_bundle(folder, intent, ready, mapped, tokens, plan):
     out = ready['output_rank']
     directory = folder / f'rank{out}'
     actual, prediction = tensors.target_prediction(directory, mapped, tokens, plan, ready['vocab_size'],
-                                                    request_folder=folder)
+                                                    request_folder=folder, protocol=ready.get('capture_protocol', 1))
     if actual['forward_id'] != fid:
         raise ValueError('目标预测行与实测调度前向不同')
     refs = [prediction[k] for k in ('raw_logits','processed_probs')]
     verify_vector_files(folder, directory, refs)
-    common = common_fields(plan, intent, ready, fid)
+    common = common_fields(plan, intent, ready, target)
     packages, statuses = [], []
     for member in ready['rank_workers']:
         row, status = seal_rank(folder, plan, common, member, prediction if member['rank'] == out else None)

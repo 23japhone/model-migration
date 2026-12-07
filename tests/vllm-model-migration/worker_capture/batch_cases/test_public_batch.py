@@ -46,6 +46,7 @@ class BatchSession(unittest.TestCase):
         request = dict(operation='arm', source=self.session, profile=getattr(self, 'profile', 'batch_identity'),
                        requests=[dict(trace_id=k, sample_key=k, native_id=k) for k in self.prompts])
         self.group = self.runtime / self.cli(request)['group_id']
+        self.outputs = {key: [] for key in self.prompts}
         for key, ids in self.prompts.items():
             folder = members.frontend_folder(key)
             external = 'external-' + key
@@ -80,8 +81,11 @@ class BatchSession(unittest.TestCase):
         output = NS(req_ids=sample_order, req_id_to_index={k:i for i,k in enumerate(sample_order)},
                     sampled_token_ids=[predictions[k] for k in sample_order])
         scheduler.record_samples(plan, output)
-        for k, index in zip(layout, previous):
-            scheduler.accepted(plan, NS(request_id=k, num_output_tokens=index + 1), (predictions[k], False))
+        for key in layout:
+            history = self.outputs[key]
+            history.extend(predictions[key])
+            request = NS(request_id=key, num_output_tokens=len(history), output_token_ids=history)
+            scheduler.accepted(plan, request, (predictions[key], False))
         return plan['forward_id']
 
     def seal(self, key, tokens, code=0):

@@ -39,9 +39,13 @@ def watch_aborts(cls):
     from ..batch import members
     original = cls.finish_requests
 
+    from ..bindings.arguments import observe_arguments
+    status_of = observe_arguments(original, 'finished_status')
+
     @wraps(original)
-    def finish(self, request_ids, finished_status):
-        result = original(self, request_ids, finished_status)
+    def finish(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        finished_status, = status_of(self, *args, **kwargs)
         if getattr(finished_status, 'name', None) == 'FINISHED_ABORTED':
             group = members.active()
             if group:

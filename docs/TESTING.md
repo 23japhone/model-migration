@@ -4,6 +4,105 @@
 
 ## 当前验证基准
 
+### 整图和分段图的精度流程
+
+| 阶段 | 整图 FULL · Llama-3-8B-Instruct | 分段图 PIECEWISE · Qwen3.5-27B | 判定依据 |
+| --- | --- | --- | --- |
+| 客户部署 | TP1、TP2 均交付，6 次 text/chat/stream 请求通过 | TP1、TP2 均交付，6 次 text/chat/stream 请求通过 | 启动命令、请求的协议与语义、全部 rank 的实际图轨迹 |
+| 独立采集 | 每次实际前向、每个 rank 重放 1 个整图 | 本次构建每次前向、每个 rank 顺序重放 65 个子图 | 请求绑定前向和接受步。按该模型与形状桶的捕获序列验收 |
+| 第一层任务质量 | TP1、TP2 各自的 GPU 和 NPU 均为 0 分 | TP1、TP2 各自的 GPU 和 NPU 均为 0 分 | 对同一道 GSM8K 题核对原生评分与实际响应。四组均无退化题自动入选 |
+| 第二层 Token 预测 | 冻结同题，TP1、TP2 的首步全词表 logits 最大绝对差分别为 0.21875、0.40625 | 同题分别为 0.359375、0.46875。TP2 的处理后概率在第 6 步首次超限 | 每组 16 个接受 ID 均一致。每步按相同前文比原始 logits 和处理后概率，核对全部 rank |
+| 第三层 L0 模块与 L1 API | 两种 TP 都完成短输入定位。正式题 TP1 取得 257 个 L0 调用，选定的 1 个 L1 目标复现 | 两种 TP 都完成短输入定位。正式题 TP2 取得 758 个 L0 调用，14 个 L1 代表目标全部复现 | 逐调用绑定权重、输入、缓存与重放，分别保留原图对 CPU 和独立 acc_check 的结果及缺口 |
+| 三步定界 | TP1、TP2 均通过，4 个生成响应已核回整图 | TP1、TP2 均通过，4 个生成响应已核回分段图 | Chat 与相同输入 ID 的原始 completion 各自绑定响应 ID。渲染、反解等无模型前向的步骤记为 `not_applicable` |
+
+四个客户 `migrate.py` 任务均已完成真实部署，分别交付 deployment、accuracy_plan 和 benchmark_plan 三个 JSON。每个服务的 text、chat、stream 均通过协议与语义检查；12 次实际功能请求全部核实到各自的图轨迹。客户用例的输出预算为 64。Qwen TP1 显式使用每卡 3 GiB 图诊断快照预算，其余使用客户默认的 2 GiB。两个独立任务同时选中同一空闲端口时，后启动的任务检测到已有监听者，以独立 attempt 重试后完成交付。
+
+本次设备组合是 Llama-3-8B-Instruct 的 FULL、Qwen3.5-27B 的 PIECEWISE，各测单机 TP1 和 TP2。GSM8K 使用 EvalScope 1.14.1、`main/test.jsonl#0` 和输出预算 16。四组均由真实 GPU HTTP 服务、NPU HTTP 服务各自完成一次评分，每端各有 18 次物理前向，包含只消费 prompt 的分块，生成并接受 16 个 Token。单端实际重放总数依次为 18、36、1170、2340。四组均为 0 分对 0 分；公开质量比较通过，自动 Token 选题数均为 0。原始 Chat 与原始 completion 的三步定界分别使用各自的服务响应 ID。层级诊断另用相同的 9-token 短输入，双端均生成 3 个 Token，四组在第 1 步都检出全词表首差。[逐配置数值与工具证据](MSPROBE_RUNTIME_CAPTURE.md#整图和分段图的精度流程)
+
+9-token 短输入的第 1 个输出已在四个拓扑复现同前文的 GPU/NPU 首差。L0 逐调用计算 NPU 图输出与 CPU 参考，L1 从实际超限调用中选择代表目标。下表中“目标”可以包含多个实际 API 或后端边界。
+
+| 模型、图模式与 TP | L0 通过 / 超限 | 已封存 L1 目标 / 选定 | 图中 API 或后端边界对 CPU | 独立 msProbe acc_check |
+| --- | ---: | ---: | --- | --- |
+| Llama FULL TP1 | 225 / 32 | 1 / 1 | 1 个 attention 边界超限 | 该边界缺少独立原生复测 |
+| Llama FULL TP2 | 407 / 107 | 6 / 6 | 2 个 attention 边界超限，4 个 GEMM 和 4 个 all_reduce 通过 | 选定目标缺少独立原生复测 |
+| Qwen PIECEWISE TP1 | 496 / 65 | 3 / 3 | 1 项通过，3 项超限，1 项缺少 CPU 参考证据 | 1 个 ATen.add.Tensor warning，原生 CSV 已封存 |
+| Qwen PIECEWISE TP2 | 888 / 234 | 14 / 14 | 16 项通过，8 项超限，4 项缺少 CPU 参考证据 | 4 个 ATen.add.Tensor warning，原生 CSV 已封存 |
+
+这些计数覆盖该前向有真实输入输出且有参考实现的调用。接口按模块路径、rank、调用序号和输入身份报告缺口。未提供可观察操作数的融合内部、未执行分支和没有 CPU 参考的叶模块均有独立状态。该轮设备验证使用公开首差比较及定点组件入口。真实质量题的自动选题数为 0，因业务退化而自然串行触发三层客户编排的情形由离线回归覆盖。
+
+显式冻结同一道 GSM8K 评分题后，四个配置均核回 16 步 GPU/NPU 原图预测。该题另在 FULL TP1 和 PIECEWISE TP2 上沿第 1 步首差完成 L0/L1，分别比较了 257 和 758 个 L0 调用。正式题的逐配置误差、L1 原图与独立复测结果、形状桶预算造成的覆盖缺口见[真实评分题的 16 步预测及首差诊断](MSPROBE_RUNTIME_CAPTURE.md#由真实评分题冻结的-16-步预测)。
+
+上述设备验收限于单机纯 TP、V1 同步调度、单个活动文本请求、BF16、贪心和冷前缀。多机、流水线并行、专家并行、异步并发与其他图后端需要各自的 rank、调度和状态归属证据。整图上的探针在捕图前加入，承载业务请求与第三层复测的实际图可以逐实例核对。旧服务在采集前已经覆写的中间值无法追溯。
+
+2026-12-05 复核使用此前真实运行的 GPU 原件。按 SHA256 验过四组评分的 36 处 GPU 来源引用，再用公开 Token 比较入口重算四组共 64 个位置。每步的接受 ID、最大误差及对应词表位置均与归档记录一致。NPU 主机上的 290 个索引文件引用逐个核对通过，含 28 份原生 CSV。无紧凑覆盖摘要的旧版回执从已绑定的逐前向记录重新判定，缺 rank、多次 FULL 重放和运行时模式回退分别保留对应状态。
+
+最终离线回归执行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -v`，1270 项中 1265 项通过，5 项因本机缺少可选 msProbe 或 MindIE Debugger 跳过。单独运行 source_contract 的 52 项均通过。结构审计为 0 个硬错误、572 条软提示。停服后，在 NPU 主机上用交付代码的公开 `validator.py --action analyze` 重读四份原生评分，每份均核回 1 个实际评分响应、0 个未核实样本。
+
+部署框架的图模式控制编译和调度的执行单元，TP 把一个前向拆到多个设备，KV cache 与 GDN 状态让连续两个前向存在数据依赖。单台设备的某个模块输出、配置项、日志中的捕图次数，都不足以证明某个样本在全部设备上走了哪条路径。测量时把请求、引擎接受步、rank、重放、张量和跨步状态分别绑定。实机结果见[图模式采集记录](MSPROBE_RUNTIME_CAPTURE.md#整图和分段图的精度流程)。
+
+### Qwen3-14B 的定点 attention 重放
+
+修复提交 `364d9f6` 已合入本地 `dev`（`619c56a`）。该版本全量离线回归 1203 项，1200 项通过、3 项跳过。14 项专项用例全部通过，覆盖空分层槽表、缺少 MindIE 时在请求前阻断、两个写缓存入口、跨页读取和损坏原件。写侧用例在 CPU 张量上运行真实的 `MemoryWatchpoint`。
+
+2026-12-04 在 Ascend 910B2、vLLM-Ascend 0.30.0、CANN 9.2.1、msProbe 26.0.0 和 MindIE Debugger 0.1.0 上复验了官方 Qwen3-14B BF16 权重，单卡同步 Eager，关闭前缀缓存。部署七项通过。短 prefill 的 24 个位置取得 40 条写记录；跨页 decode 取得 80 条写记录，覆盖先前 840 个位置（页大小 128，共 7 页）和位置 840 的当步写入。两份报告的 40 层历史及当步 K/V 均逐字节一致，开关观测时生成的 token 一致。
+
+两次复验均为 `complete=true`、`result=mismatch`。各自 40 层的内外 attention 输出均已比较，均有元素超出现有 BF16 容差（`atol=1e-5`、`rtol=0.016`）。第 0 层内层 attention 在 prefill 和 decode 各有 399/122880 和 8/5120 个元素超限。独立 FP64 SDPA 复算了同一层的内层 attention，两组 CPU 重放均有 0 个元素超出相同容差。其余层和外层输出未做这项独立复核，超差环节仍待定位。
+
+复验部署尝试 ID 为 `532af6ba3cf24609a23c99e6e9e29a4a`，两份模块报告的尝试 ID 分别为 `90bc48b187e04750a6d7ee52d70ad83f` 和 `af42e18d8c504a23ac91595c18fbdf59`。服务已通过 `verify-agent stop` 停止，回执 ID 为 `497cef50510449df98ab9d1b83f4bf56`。两份采集包可用于离线复核。[定点 attention 实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/attention-replay.md)
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_attention_replay.py -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/worker_capture -p test_attention_replay_preflight.py -v
+```
+
+### Qwen3-14B 的 L0 模块重算
+
+2026-12-02，功能提交 `4edbded` 合入本地 `dev`（`3691e4d`）。该版本的全量离线回归共 1177 项，1174 项通过，3 项因解释器缺少可选 msProbe 跳过。
+
+离线回归通过客户公开入口分别触发预填充和解码。使用 40 层、缩小宽度的 BF16 模型，保留 5:1 的查询头与 KV 头比例；每次前向产生并比较 565 次模块调用，包括根模块和独立词表投影。另用两层模型核验分块预填充、共享 RoPE、跨页历史、错误写槽和子模块输出损坏时的逐调用结果。官方权重及 NPU 上新版采集器的端到端结果仍待实机验收。[模块回归](../tests/vllm-model-migration/tensor_alignment/test_qwen3_l0.py) · [客户入口回归](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_qwen3_l0.py -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_cases -p test_customer_module_cpu.py -k qwen3 -v
+```
+
+两道题的历史 NPU 采集各有 563 条 `unresolved` 记录，另各有一次 `logits_processor` 因输出头对象无法封存而缺失。单独取两题中各 40 次 `AscendSiluAndMul` 的输入和输出，校验文件与张量值摘要后执行 CPU 激活参考，80 次均与 NPU 输出逐元素相等，最大绝对误差为 0。这项实物复核仅覆盖该激活函数。[真实模型验收](ROADMAP.md#客户三层精度实机验收)
+
+### L0 的上游模块前向
+
+在装有 CPU PyTorch、vLLM 和 Transformers 的解释器中，用以下两条命令验证当前安装包。第一条覆盖非默认 Softplus、多通道 PReLU、vLLM 原生父前向、Transformers 门控 MLP、错误布局和依赖缺失。第二条通过客户入口分别核对 40 层缩宽 BF16 用例的预填充和解码，每阶段 565 次模块调用、40 次完整 MLP，并核对单次 MLP 输出超差时的 L1 目标。两组均使用本地产生的张量。[上游前向用例](../tests/vllm-model-migration/tensor_alignment/test_upstream_forward.py) · [客户入口用例](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
+
+2026-12-04，使用基点 `8e569bf` 的 worker 与客户诊断请求生成旧格式的预填充和解码包。新旧比较器读取同一包，除输出报告路径外逐字段相同。用新版 worker 对相同输入重新采集，两阶段各 565 个调用身份、885 个槽位结果与基点一致，未覆盖数均为零。每阶段 40 个 MLP 运行了本地 Transformers 的父前向，单独的 vLLM 用例运行了本地 vLLM 的父前向。环境为 PyTorch 2.10.0、vLLM 0.19.1、Transformers 5.6.2。这次使用缩宽模型和合成张量，官方权重的 NPU 采集仍待实机验收。
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_upstream_forward.py -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_cases -p test_customer_module_cpu.py -k qwen3 -v
+```
+
+### Token 定向重跑的同步调度核验
+
+2026-12-02，功能提交 `cdddae1` 合入本地 `dev`（`08a0891`）。全量离线回归共 1162 项，1159 项通过、3 项跳过。专项回归覆盖按目标 CLI 能力选择同步开关、引擎或任一 rank 缺少同步证据时整批零请求、预检后 worker 的 PID 被复用时拒绝 `arm`，以及将探测后生效的开关写入三文件交付。[同步调度用例](../tests/vllm-model-migration/token_alignment/test_sync_scheduling.py) · [四题阻断用例](../tests/vllm-model-migration/token_alignment/test_rerun.py) · [交付用例](../tests/vllm-model-migration/deployment/test_capture_handoff.py)
+
+目标 vLLM 0.30.0 昇腾镜像上的单题真实采集仍待验收。实机核验需保留同一部署的 `check` 回执，以及同题 `arm`、HTTP 原件和 `seal` 返回的预测回执。
+
+### msProbe 包装启动后的三文件交付
+
+2026-12-02，修复 `c59ee33` 合入本地 `dev`（`e95a62b`）。全量离线回归运行 1149 项，1146 项通过，3 项因本机未加载可选 msProbe 跳过。
+
+专项用例以合成部署回执调用客户交付入口。在采集目录已删除的条件下，`python -m`、`python -B -m` 和 `vllm serve` 三种原始启动形式均导出三个 JSON，回执为 `ready`，`deployment.json.server` 保留原始 vLLM 参数。包装路径、解释器或业务参数不符时，交付被阻塞，正式目录没有部分文件。客户 NPU 上从实际采集到三文件发布的完整链路仍待验收。[交付回归用例](../tests/vllm-model-migration/deployment/test_capture_handoff.py) · [进程快照核对契约](../skills/vllm-model-migration/references/tuning-handoff.md#cann-的两种证据来源)
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration -p test_capture_handoff.py -v
+```
+
+### 采集协议 2 的挂点与 Token 归属
+
+2026-12-01，功能提交 `4183c82` 合入本地 `dev`（`ebebc38`）。全量离线回归运行 1144 项，1141 项通过，3 项因当前解释器缺少可选 msProbe 跳过。复验命令为 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q`。结构审计报告 0 个错误、498 条软提示。
+
+本机另用 vLLM 0.19.1 的真实调度器回调验证停止条件。输出上限设为两个 Token，第一次提交候选 `[7]`，第二次提交 `[7, 19]`。请求最终输出 `[7, 7]`，两条接受回执的输出序号分别为 0 和 1，各自指向本次调度的前向。候选 19 在引擎截断后没有进入回执。独立回归还检查了缺失输出历史、未完成的前向以及相邻步骤的向量互换。[调度与前向用例](../tests/vllm-model-migration/worker_capture/test_worker_events.py) · [预测向量归属用例](../tests/vllm-model-migration/worker_capture/binding_cases/test_prediction_origin.py)
+
+本次合入的验证覆盖本地回归和 CPU 回调。最终提交在目标 NPU 镜像上的端到端复验仍待完成。以往设备验收的模型、版本与运行模式见[运行时采集交付记录](MSPROBE_RUNTIME_CAPTURE.md)。
+
 ### 部署前观察检查与重试复用
 
 2026-11-30，功能提交 `dac852c` 的离线回归运行 1123 项。合入自动语义判定改动后的本地 `dev`（`0574787`）运行 1129 项，1126 项通过，3 项因缺少可选 msProbe 跳过。执行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q` 可复验。结构审计为 0 个错误、491 条软提示。与上一基准相比净增 13 条软提示，涉及输入校验、证据复用、迁移路线及测试。按审计结果收紧了 52 项已有指标基线。真实昇腾镜像启动耗时和双卡通信仍待实机测量。

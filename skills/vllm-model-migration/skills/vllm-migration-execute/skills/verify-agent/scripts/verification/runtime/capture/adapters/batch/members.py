@@ -79,7 +79,7 @@ def publish_frontend(folder, trace, external):
             return None
     if (folder / 'frontend.json').exists():
         raise ValueError('一道题出现多次或并行引擎请求')
-    state.write(folder / 'frontend.json', {'trace_id': trace, 'external_id': external})
+    state.publish(folder / 'frontend.json', {'trace_id': trace, 'external_id': external})
     return folder, trace
 
 

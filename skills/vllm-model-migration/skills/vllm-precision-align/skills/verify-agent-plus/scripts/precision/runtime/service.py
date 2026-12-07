@@ -109,6 +109,10 @@ def generation_parameters(argv):
         flag,separator,value=item.partition('=')
         if flag in GENERATION_FLAGS:
             result[flag]=value if separator else (argv[index+1] if index+1<len(argv) and not argv[index+1].startswith('--') else True)
+    from migration_contracts.graph_mode import MODES, compilation
+    config = compilation(argv)
+    if config and config.get('cudagraph_mode') in MODES:
+        result['--compilation-config'] = config
     return result
 
 

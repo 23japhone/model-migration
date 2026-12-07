@@ -5,7 +5,7 @@ import re
 import uuid
 
 from ... import outputs, request as schema
-from ...evidence import read_bound, write_json
+from ...evidence import read_bound, safe_text, write_json
 from .adapters.state import read
 from .generation import tensor_alignment, token_prediction
 from .batch_identity import session as batches
@@ -17,10 +17,18 @@ from .tensors import file_ref
 def validate(request):
     if request.get('profile') in ('batch_identity', 'batch_joint'):
         return batches.validate_arm(request, validate)
-    schema.fields(request, ['operation', 'source'], ['owner_pid', 'sample_key', 'native_id', 'trace_id', 'http', 'cache_output_index', 'cache_capture', 'profile', 'tensor_plan'])
+    schema.fields(request, ['operation', 'source'], ['owner_pid', 'sample_key', 'native_id', 'trace_id', 'http', 'cache_output_index', 'cache_capture', 'profile', 'tensor_plan', 'response_id'])
     schema.fields(request['source'], ['path', 'sha256']); schema.absolute(request['source']['path'])
     if not schema.HASH.fullmatch(str(request['source']['sha256'])): raise ValueError('来源摘要无效')
     op = request['operation']
+    if op == 'graph-trace':
+        from .aclgraph.trace import validate_lookup
+        return validate_lookup(request)
+    if op == 'check':
+        schema.fields(request, ['operation', 'source', 'profile'])
+        if request['profile'] not in ('token_prediction', 'attention_replay'):
+            raise ValueError('check 仅用于 token_prediction 或 attention_replay')
+        return
     permitted = {'begin': {'owner_pid'}, 'arm': {'sample_key', 'native_id', 'trace_id'},
                  'seal': {'trace_id', 'http'}, 'end': set(), 'status': set()}
     profile = request.get('profile')
@@ -97,6 +105,20 @@ def probe_directory(target, declared):
     return folder
 
 
+def check_prediction(request, target):
+    try:
+        declared, handoff, prep = deployment(request['source'])
+        folder = probe_directory(target, declared)
+        ready = live(handoff, prep, folder)
+        evidence = token_prediction.check_scheduling(Path(prep['config']['path']).parent, ready, prep['expected_ranks'])
+        if request['profile'] == 'attention_replay':
+            from .diagnostic.attention_replay import require_worker
+            evidence['attention_replay'] = require_worker(ready)
+        return 0, {'status': 'completed', **evidence}
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
+        return 3, {'status': 'blocked', 'reason': safe_text(error)}
+
+
 def begin(request, target, run_id):
     declared, handoff, prep = deployment(request['source'])
     root = Path(prep['config']['path']).parent
@@ -106,10 +128,13 @@ def begin(request, target, run_id):
         if owner['pid'] not in (os.getpid(), os.getppid()): raise ValueError('控制进程不是调用方')
         folder = probe_directory(target, declared)
         ready = live(handoff, prep, folder)
-        if ready.get('coverage_capability') not in ('modules_and_registered_apis', 'graph_replay'):
+        if ready.get('coverage_capability') not in ('modules_and_registered_apis', 'graph_replay', 'request_identity'):
             raise ValueError('旧 worker 缺少完整调用清单能力，请使用新适配器部署')
         authority = {'schema_version': '1.0', 'source': request['source'], 'root': str(root), 'owner': owner,
                      'nonce': uuid.uuid4().hex, 'run_id': run_id, 'derived_config': configure(root, prep)}
+        if 'observed_hooks' in ready:
+            authority['observed_hooks'] = ready['observed_hooks']
+            authority['capture_protocol'] = ready['capture_protocol']
         path = folder / 'capture-session.json'; write_json(path, authority); reference = file_ref(path, folder)
         write_json(root / 'lease.json', {'session': reference, 'nonce': authority['nonce'], 'state': 'idle', 'sealed': []})
         return 0, {'status': 'completed', 'session': reference}
@@ -119,12 +144,14 @@ def verify_arm(request, root, ready, preparation):
     if request.get('profile') == 'tensor_alignment':
         return tensor_alignment.verify_worker(ready)
     if 'profile' in request:
-        return token_prediction.verify_worker(ready)
+        return token_prediction.check_scheduling(root, ready, preparation['expected_ranks'])
+    from .adapters.eager_calls import require_module_hooks
+    require_module_hooks(ready)
     if request.get('cache_capture', {}).get('prefix_reuse') and not ready.get('decode_cache', {}).get('prefix_reuse'):
         raise ValueError('实际 worker 缺少单卡 Eager 本地前缀缓存能力')
     if ready.get('mode') == 'aclgraph':
-        if ('cache_capture' in request) != ready['graph']['observe_cache'] or 'cache_output_index' in request:
-            raise ValueError('图采集的全程观测范围须匹配捕图时的配置')
+        from .aclgraph.config import check_collection
+        check_collection(request, ready)
     if 'cache_capture' in request and not ready.get('decode_cache', {}).get('full_request'):
         raise ValueError('实际 worker 缺少全层 full_request 能力')
     if 'cache_output_index' in request or 'cache_capture' in request:
@@ -136,7 +163,7 @@ def verify_arm(request, root, ready, preparation):
 
 
 def arm(request, root, lease, ready, preparation):
-    if ready.get('synchronous') is False:
+    if ready.get('synchronous') is False and request.get('profile') != 'token_prediction':
         raise ValueError('异步 worker 仅支持批次身份和联合采集')
     if lease['state'] != 'idle' or (root / 'active.json').exists(): raise ValueError('已有活动请求')
     if any(row['trace_id'] == request['trace_id'] for row in lease['sealed']): raise ValueError('trace_id 已使用')
@@ -147,8 +174,10 @@ def arm(request, root, lease, ready, preparation):
     write_json(folder / 'intent.json', {**request, 'request_id': request['trace_id'], 'session_mode': True})
     if 'rank_workers' in ready:
         from .parallel.topology import bind_at_arm
+        from .aclgraph.receipt import engine_binding
         lease['members'] = bind_at_arm(folder, ready)
-    if ready.get('mode') == 'aclgraph':
+        lease.update(engine_binding(ready))
+    if ready.get('mode') == 'aclgraph' and 'rank_workers' not in ready:
         from .aclgraph.receipt import bind_worker
         lease['graph_worker'] = bind_worker(folder, ready)
     lease.update(state='armed', directory=folder.name, trace_id=request['trace_id'])
@@ -169,7 +198,8 @@ def operation_worker(operation, root, lease, handoff, prep, attempt):
     if 'members' in lease:
         from .parallel.topology import group_size, seal_members
         size = group_size(read_bound(prep['parallel']))
-        return seal_members(root / lease['directory'], lease['members'], inspect, size=size)
+        from .aclgraph.receipt import check_engine
+        return check_engine(lease, seal_members(root / lease['directory'], lease['members'], inspect, size=size))
     if 'group_id' in lease and batches.confirmed(root / lease['group_id']):
         return None
     return inspect()
@@ -195,6 +225,10 @@ def operate(request, target):
             return {'status': 'completed', 'sealed': lease['sealed'], 'previous_state': lease['state']}
         attempt = probe_directory(target, declared)
         ready = operation_worker(request['operation'], root, lease, handoff, prep, attempt)
+        if ready is not None and 'observed_hooks' in authority and ready.get('observed_hooks') != authority['observed_hooks']:
+            if ready.get('service_errors'):
+                raise ValueError('; '.join(ready['service_errors']))
+            raise ValueError('会话期间实际加载的采集挂点发生变化')
         if request.get('profile') in ('batch_identity', 'batch_joint'):
             return batches.arm(request, root, lease, ready, prep)
         if request['operation'] == 'seal' and 'group_id' in lease:
@@ -205,6 +239,7 @@ def operate(request, target):
             result = seal(request, authority, handoff, root, lease, ready)
             lease.pop('members', None)
             lease.pop('graph_worker', None)
+            lease.pop('graph_engine', None)
             lease['sealed'].append(result); lease.update(state='idle')
             write_json(root / 'lease.json', lease)
             (root / 'active.json').unlink()
@@ -214,6 +249,11 @@ def operate(request, target):
 
 def run(request, target, run_id):
     validate(request)
+    if request['operation'] == 'graph-trace':
+        from .aclgraph.trace import lookup
+        return lookup(request, target)
+    if request['operation'] == 'check':
+        return check_prediction(request, target)
     if request['operation'] == 'begin': return begin(request, target, run_id)
     result = operate(request, target)
     return int(result['status'] in ('incomplete', 'failed')), result

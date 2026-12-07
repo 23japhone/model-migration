@@ -31,13 +31,15 @@
 
 ## msProbe 采集准备
 
-使用[采集请求示例](../assets/worker-capture.request.example.json)在 verify 输入中声明可选的 `worker_capture`。Eager 服务使用 `adapter="msprobe_pytorch_eager"`。单卡图服务使用 `adapter="msprobe_pytorch_aclgraph"`，部署选项和会话范围见[图模式采集](runtime-capture.md#单卡-aclgraph-文本请求)。两种适配器均须声明宿主绝对路径 `output_root`，可选 `expected_msprobe_version` 精确匹配目标解释器安装的 `mindstudio-probe` 分发包版本。未知字段、非法类型和相对路径按输入无效处理。普通部署可省略整个对象。可选 `decode_cache={"max_snapshot_bytes":16777216}` 设置一次前向内所有快照共用的字节预算。全层观察使用 `layer_scope=all`（默认）。单卡 Eager 的旧式单步观察可选 `legacy_pair`，ACLGraph 的缓存观察要求 `all`。完整模型应按实际数据量设置预算。迁移阶段照常引用该请求文件及其 SHA256，公开的 `--plan` 只检查请求形状。
+使用[采集请求示例](../assets/worker-capture.request.example.json)在 verify 输入中声明可选的 `worker_capture`。Eager 服务使用 `adapter="msprobe_pytorch_eager"`。单机图服务使用 `adapter="msprobe_pytorch_aclgraph"`，逐请求与各 rank 的适配范围见[图重放契约](runtime-capture.md#按实际-http-响应查询图重放)。两种适配器均须声明宿主绝对路径 `output_root`，可选 `expected_msprobe_version` 精确匹配目标解释器安装的 `mindstudio-probe` 分发包版本。未知字段、非法类型和相对路径按输入无效处理。普通部署可省略整个对象。可选 `decode_cache={"max_snapshot_bytes":16777216}` 设置一次前向内所有快照共用的字节预算。全层观察使用 `layer_scope=all`（默认）。单卡 Eager 的旧式单步观察可选 `legacy_pair`，ACLGraph 的缓存观察要求 `all`。完整模型应按实际数据量设置预算。迁移阶段照常引用该请求文件及其 SHA256，公开的 `--plan` 只检查请求形状。
 
-采集服务须为自有。Eager 适配器要求显式 `--enforce-eager`，支持单 NPU 或单机多 NPU 纯张量并行，TP 大小须等于选定物理卡数。ACLGraph 适配器要求单 NPU，启动时省略 `--enforce-eager`，通过 `--compilation-config` 指定 `FULL` 或 `PIECEWISE`。按声明及目标环境核对并行设置。已有 `--additional-config` 指定的 `dump_config_path` 或目标环境的 `MSPROBE_CONFIG_PATH` 会产生配置冲突。Docker 请求须在创建容器前显式声明可写 bind mount；`output_root` 可为挂载源或其子目录，覆盖本次尝试的映射须唯一、未被其他目标挂载遮蔽。Linux process 使用同一宿主路径。输出根须在 Skill、注册资源、模型和构建输入之外。
+采集服务须为自有。Eager 适配器要求显式 `--enforce-eager`，支持单 NPU 或单机多 NPU 纯张量并行，TP 大小须等于选定物理卡数。ACLGraph 适配器支持单卡或单机纯 TP 的 BF16 同步文本服务，要求单活动请求、冷前缀。启动时通过 `--compilation-config` 指定 `FULL` 或 `PIECEWISE`，省略 `--enforce-eager`。图模式的全层缓存快照限单卡。按声明及目标环境核对并行设置。已有 `--additional-config` 指定的 `dump_config_path` 或目标环境的 `MSPROBE_CONFIG_PATH` 会产生配置冲突。Docker 请求须在创建容器前显式声明可写 bind mount；`output_root` 可为挂载源或其子目录，覆盖本次尝试的映射须唯一、未被其他目标挂载遮蔽。Linux process 使用同一宿主路径。输出根须在 Skill、注册资源、模型和构建输入之外。
 
 注册复验后、模型启动前，在 `output_root/<attempt_id>/msprobe.json` 生成 PyTorch 配置。Eager 的 `dump_path` 指向载体视角的本次 `dump/`，ACLGraph 指向 `dump/native/`。Eager 配置保存模块和受支持 API 的前向输入输出（`task=tensor`、`level=mix`、`risk_level=ALL`、`tensor.data_mode=["forward"]`），初始 `dump_enable=false`。短探针使用目标 Python、有效环境和载体身份，导入 PyTorch 调试入口，调用目标版本的配置解析器并核对结果。探针将唯一校验内容写入预定输出目录，宿主读回一致后移除校验文件。准备阶段封存配置和适配器源码摘要。服务启动时加载适配器；模型、Eager、并行和调度参数沿用原请求。
 
 每次声明采集的 verify 尝试在其证据目录生成 `worker-capture-preparation.json`。其中有 `run_id`、`attempt_id`、适配器、目标解释器；随进度记录实际版本、`config={path,runtime_path,sha256}`、`dump={path,runtime_path}`、探针观察及读写结果。宿主消费者用 `path`，worker 用 `runtime_path`。结果见 `verification-manifest.json` 的 `detailed_report.worker_capture={status,reason,receipt:{path,sha256}}`，不参与普通功能成功判定。已完成最后一次 worker 身份复核的部署交接也包含该字段，和 `final_service` 一起写入后再计算交接摘要。
+
+准备成功时，回执的 `adapter_files["bootstrap.py"]` 记录本次启动脚本的 SHA256。`config.runtime_path` 的同级 `adapters/` 是服务进程使用的脚本目录。客户交付可凭归档的回执解释监听进程快照中的包装 argv，见[三文件交付的进程快照核对](../../../../../references/tuning-handoff.md#cann-的两种证据来源)。
 
 | status | 可依据的证据 |
 |---|---|
@@ -91,7 +93,7 @@ owned 服务失败或取消只处理已核对的自有资源；成功默认 keep
 
 ## review 和 stop 输入
 
---action review 的请求为 {source:{path,sha256},cases:{用例id:{verdict:pass/fail,reason:中文理由,response_sha256:摘要}}}。source 必须是本次 verify completed、除 semantic 外全部必需结论 pass 的不可变报告；原报告七类必需结论必须齐全，原请求与结果的必需用例须一一对应且协议通过；全部必需响应、原始cases清单与绑定SHA256的部署交接证据必须完整。只完整复核所有必需且待复核用例。复核时重新校验响应与原HTTP/SSE摘要，生成新报告，原报告不变。该操作不刷新运行态，不重复启停服务。
+--action review 的请求为 {source:{path,sha256},cases:{用例id:{verdict:pass/fail,reason:中文理由,response_sha256:摘要}}}。source 必须是本次 verify completed、除 semantic 外全部必需结论 pass 的不可变报告；原报告须具备七项基础结论，声明 ACLGraph 采集时另须 `graph_execution=pass`，原请求与结果的必需用例须一一对应且协议通过；全部必需响应、原始cases清单与绑定SHA256的部署交接证据必须完整。只完整复核所有必需且待复核用例。复核时重新校验响应与原HTTP/SSE摘要，生成新报告，原报告不变。该操作不刷新运行态，不重复启停服务。
 
 --action stop 的请求为 {handoff:{path,sha256}}，指向 deployment-handoff.json。仅接受 owned，复查完整资源及启动身份，Docker 还须 owner nonce 匹配；PID/CID或启动身份变化则拒绝。stop 只对 lifecycle 给出结果，不宣称重新验证了功能。停止后的证明保留为独立结果。
 
@@ -126,26 +128,38 @@ process长期服务的主PID已退出而原组号仍有成员时，不能以成�
 
 ## 正式评测采集会话
 
-`verify.py --action capture-session` 沿用 request/work-root/run-id/plan。begin 请求字段为 operation=begin、source 部署报告摘要引用、owner_pid；返回不可变 session 引用，租约绑定 PID/启动身份、部署、派生配置和 nonce。其余操作的 source 为 session 引用：单请求 arm 在顶层填写 sample_key/native_id/trace_id，可选正整数 cache_output_index 或 `cache_capture={"mode":"full_request","max_request_snapshot_bytes":正整数}`。后者要求部署使用全层缓存观察；seal 必填 trace_id 与 http.request/http.response 原始字节文件 `{path,sha256}`；end/status 无其他字段。--plan 仅校验形状，零目标环境访问和写入。
+客户同步 Eager 定向部署优先使用与最终镜像及解释器匹配的 CLI 观察。缺少观察时，`worker_capture.probe_sync_scheduling=true` 让最终载体运行原生 API server 的 CLI 探针。支持关闭异步时，采集包装命令显式加入 `--no-async-scheduling`。准备回执 `sync_switch.status` 记录 supported、unsupported 或 unknown。后两种情况保留部署参数，由在线检查判断实际调度。
+
+`verify.py --action capture-session` 沿用 request/work-root/run-id/plan。Token 定向重跑先提交 `{"operation":"check","profile":"token_prediction","source":{"path":"部署报告绝对路径","sha256":"报告摘要"}}`。该操作核验引擎和每个预期 rank 的进程身份与实际调度，成功返回 `engine` 和 `workers`，失败返回 blocked 及具体原因。检查期间不创建会话租约。引擎和所有 rank 必须明确报告异步调度为 false；旧部署缺少回执时须重新部署后才能开始新的 Token 采集。每题 arm 再次核验。历史结果可继续离线读取。
+
+Qwen3-14B 的定点重放使用 `check` 的 `attention_replay` profile，复用调度和进程身份核验，并核对 worker 的 L0、MindIE 导入和 40 层写挂点回执。缺少专项能力时返回 `blocked`。[运行时采集契约](runtime-capture.md)
+
+begin 请求字段为 operation=begin、source 部署报告摘要引用、owner_pid；返回不可变 session 引用，租约绑定 PID/启动身份、部署、派生配置和 nonce。其余操作的 source 为 session 引用：单请求 arm 在顶层填写 sample_key/native_id/trace_id，可选正整数 cache_output_index 或 `cache_capture={"mode":"full_request","max_request_snapshot_bytes":正整数}`。后者要求部署使用全层缓存观察；seal 必填 trace_id 与 http.request/http.response 原始字节文件 `{path,sha256}`；end/status 无其他字段。--plan 仅校验形状，零目标环境访问和写入。
 
 begin 核验自有 retained 服务、新适配器真实 worker/engine/frontend 就绪记录与摘要；prepared 不等于 ready。跨命令通过文件锁保护持久 lease 状态，不依赖上次命令持有的进程锁。旧 capture-one 在租约存在时也拒绝。重复 arm、已封存 trace、其他控制者或失活租约不覆盖现场。
 
 单卡 Eager（同步或显式 `--async-scheduling`）的 `profile="batch_joint"` 在成员回执中增加原生张量切片、logits 和可选的全层缓存状态。`profile="batch_identity"` 只记录真实前向、Token 行和接受结果。两种批次模式都在 arm 的 `requests[]` 中一次登记至少两个成员，每项包含 `sample_key`、`native_id` 和组内唯一的 `trace_id`。随后按成员分别 seal。见[批次身份协议](runtime-capture.md#查询同一次前向中的多个请求)。
 
-单卡或单机纯 TP 同步 Eager 的 arm 可选 `profile="token_prediction"`，按样本导出完整词表预测回执。参数、实际 HTTP 字节约束和可迁移文件布局见[单题预测协议](runtime-capture.md#仅采集单题的-token-预测)。
+单卡或单机纯 TP 的同步 Eager、FULL 或 PIECEWISE 文本服务在 arm 时可选 `profile="token_prediction"`，按样本导出完整词表预测回执。参数、实际 HTTP 字节约束和可迁移文件布局见[单题预测协议](runtime-capture.md#仅采集单题的-token-预测)。
 
 前端从实际 engine_client.generate 参数取得 external ID，经 InputProcessor 记录 engine internal ID，并记录完整响应 ID 与最终引擎 Token 序列；不会将 Chat 请求套成固定 cmpl 后缀。worker 前向覆盖模型执行至 compute_logits；关闭 debugger 后复制原始全词表 logits，argmax 前复制处理后分数，调度器输出为最终接受依据。每个已开启前向都有 begin/end。seal 核对正式响应、接受序列、前文、所有 Token 前向、实际模块/API 调用与文件后生成 capture-receipt。EOS 短输出允许封存，不伪造第二个 Token。
 
-单请求文本 greedy 会话在单卡上支持同步 Eager 和 ACLGraph，图服务可回查每次实际重放。单机多卡同步 Eager 会话按实际 TP 组采集单图、SSE 和显式 seed 的随机采样证据。双卡已按场景做过实测，四卡和八卡的这些生成场景仍待实机验证。[单卡图服务](runtime-capture.md#单卡-aclgraph-文本请求) · [生成场景与双卡实测范围](runtime-capture.md#双卡图文流式与固定-seed-采样)
+单请求文本 greedy 会话支持同步 Eager 和单机纯 TP 的 ACLGraph，图服务可按响应回查各 rank 的实际重放。单机多卡同步 Eager 会话按实际 TP 组采集单图、SSE 和显式 seed 的随机采样证据。双卡已按场景做过实测，四卡和八卡的这些生成场景仍待实机验证。[单机图重放](runtime-capture.md#按实际-http-响应查询图重放) · [生成场景与双卡实测范围](runtime-capture.md#双卡图文流式与固定-seed-采样)
 
-msProbe 的覆盖范围为实际模块与注册 API；不保证设备 kernel 内部或未注册扩展内部可见。hook 包及目标源码摘要仍须匹配。采集失败不更改普通部署生命周期结论；会话操作自身失败返回 1，输入错误 2，成功 0。end 仅释放本次会话，未完结实际请求保留租约；不停止模型或其他任务。采集回执与查询产物独立于部署交接，后者不回写。
+msProbe 的覆盖范围为实际模块与注册 API；不保证设备 kernel 内部或未注册扩展内部可见。采集协议 2 校验部署的 hook 包摘要、实际加载的方法、会话绑定的来源和运行事件。采集失败不更改普通部署生命周期结论；会话操作自身失败返回 1，输入错误 2，成功 0。end 仅释放本次会话，未完结实际请求保留租约；不停止模型或其他任务。采集回执与查询产物独立于部署交接，后者不回写。
 
-单机多卡的全程采集使用 `capture-session`。封存回执包含一次逻辑前向及所有参与卡的本地逐层原值索引。按输出或 prompt 位置读取时可指定 `rank`。设备、分片及快照预算的语义见[运行时采集](runtime-capture.md#单机张量并行联合采集)。
+同步 Eager 的单机多卡全程采集使用 `capture-session`。封存回执包含一次逻辑前向及所有参与卡的本地逐层原值索引。按输出或 prompt 位置读取时可指定 `rank`。设备、分片及快照预算的语义见[运行时采集](runtime-capture.md#单机张量并行联合采集)。
 
 ## NPU/CPU 首差的模块与 API 采集
 
-在已加载本版 worker 适配器的 retained 同步 Eager 服务上，精度任务使用单题 `capture-session` 租约与 `profile="tensor_alignment"`。若 `tensor_plan` 的格式为 `npu-cpu-worker-plan-v1`，worker 会在冻结前文、目标位置和输出行一致时打开 msProbe 窗口。配置沿用已核对的同步 `tensor` / `mix`，L0 与 L1 表示从该窗口选择的模块或 API 边界。普通 `tensor-plan-v1` 继续按清单采集指定槽位。
+在 retained 的 FULL 或 PIECEWISE 服务上，首差定位使用捕图前布置的观察点，见[原图 L0/L1 契约](../../../../vllm-precision-align/references/tensor.md#full-与-piecewise-的目标步诊断)。以下为同步 Eager 的 msProbe 窗口采集流程。
+
+在已加载本版 Eager 适配器的服务上，精度任务使用单题 `capture-session` 租约与 `profile="tensor_alignment"`。若 `tensor_plan` 的格式为 `npu-cpu-worker-plan-v1`，worker 会在冻结前文、目标位置和输出行一致时打开 msProbe 窗口。配置沿用已核对的同步 `tensor` / `mix`，L0 与 L1 表示从该窗口选择的模块或 API 边界。普通 `tensor-plan-v1` 继续按清单采集指定槽位。
+
+单卡 BF16 Qwen3 的目标前向另记录根调用 `@root`、动态父调用序号和子模块角色。每层注意力从当前 worker 的前向上下文核验实际模块、页表、有效位置和本次写入槽，按逻辑顺序保存当前步之前的 K/V。logits 处理器的模块型实参绑定到本模型的独立 LM head 权重。参数及缓冲区按内容、精度和形状复用同一次采集中的文件。证据缺失的调用会列出原因。[CPU 重算覆盖范围](../../../../vllm-precision-align/skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 
 L0 按实际进入顺序记录每个模块的路径、rank、调用序号、输入参数、输出以及进入时的参数和缓冲区。实物保留原始 dtype 和形状，相同实参提供可跨重放复核的值摘要。L1 单独重放，只将 L0 比较回执列出的失败调用及其内部注册 API 送入原生数据收集器，并再次核对该次调用的输入摘要。每份 `dump.json` 和相邻的 `dump_tensor_data/` 都绑定到原生调用树和当前 worker 的文件。无法封存的操作数、未识别的模块和未注册的融合计算在报告中保留为待定位项。
 
 服务侧回执提供 `tensor_bundle` 和 `receipt` 两个摘要引用。前者指向 `npu-cpu-worker-capture-v1`，后者绑定租约、样本、原始 HTTP 字节、部署和采集计划。单机纯 TP 的每个模块调用保留实际 rank，输出 rank 的原始 logits、处理后概率和已接受 Token 用于核验同端复现。完整用户入口及输出字段见[精度阶段契约](../../../../vllm-precision-align/skills/verify-agent-plus/references/contract.md#npu-cpu-首差定向重放)。
+
+`capture-session` 接受只读操作 `graph-trace`，以部署报告和真实 HTTP 响应 ID 读取单机纯 TP 各 rank 的实际 FULL 或 PIECEWISE 轨迹。相同模式下 `token_prediction` 接受逐请求 arm/seal。输入、回执字段和回退时的状态见[图重放查询契约](runtime-capture.md#按实际-http-响应查询图重放)。

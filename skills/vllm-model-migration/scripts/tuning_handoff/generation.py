@@ -39,8 +39,8 @@ def argument_value(values):
     return value
 
 
-def server(original):
-    options = deployment.options(deployment.arguments(original['service']['command']))
+def server(original, handoff):
+    options = deployment.options(deployment.arguments(deployment.effective_command(original, handoff)))
     value = {('model_path' if key == '--model' else key[2:].replace('-', '_')): argument_value(items)
              for key, items in options.items()}
     value['port'] = int(value['port'])
@@ -69,7 +69,7 @@ def evaluation(raws, handoff):
 
 def generate(entry, capacity, environment_source=None):
     _, original, handoff, baselines = provenance.load(entry)
-    actual = server(original)
+    actual = server(original, handoff)
     for key in ('max_model_len', 'max_num_seqs'):
         if key in actual:
             contracts.require(capacity[key] <= int(actual[key]), '压测容量超出实际启动参数 ' + key)

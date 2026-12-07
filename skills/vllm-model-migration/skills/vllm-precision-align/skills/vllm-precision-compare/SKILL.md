@@ -27,6 +27,10 @@ description: 比较 GPU/NPU 总分、分项和逐题评分，核对同前文的 
 
 `scripts/compare.py --action module-cpu` 读取包含 `diagnostic_request` 和 `capture` 的请求。每项都是带 SHA256 的文件引用。使用 `--action api-cpu` 时再提供 `module_report`。API 报告分别记录原生数值超限、警告、没有 CPU 对照能力的调用，以及工具执行和数据覆盖缺口。[采集与结果契约](../../references/tensor.md)
 
+在 FULL 或 PIECEWISE 的逐题图诊断中，L1 按原图执行输出及 CPU 参考判断数值偏差，另行列出独立 acc_check 的结果。参见[图模式诊断的输入与证据](../../references/tensor.md#full-与-piecewise-的目标步诊断)。
+
+单卡 BF16 Qwen3-14B 可从模块实参重算至解码器和模型根调用，输出头按独立的 logits 调用比较。[模块清单与 KV 证据](references/tensor.md#qwen3-14b-的模块级-cpu-重算)
+
 ## 导入 GPU 原生 EvalScope 运行
 
 用 `python3 scripts/compare.py --inspect-gpu /abs/index.json` 可在调度 NPU 之前单独读取并核验 GPU 归档。成功时标准输出给出冻结协议、原生总分与分项分数、生效静态配置及来源引用，错误退出码为 2。后续定向重跑如需从已有原生资料定位退化题，可使用 `--include-samples` 一并提取可用的逐题成绩。

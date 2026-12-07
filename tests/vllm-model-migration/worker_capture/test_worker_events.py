@@ -24,7 +24,14 @@ class Scheduled:
     def __init__(self):
         pass
 
-    def _update_request_with_output(self, request, ids):
+    def schedule(self):
+        return NS(num_scheduled_tokens={self.request.request_id: 1})
+
+    def update_from_output(self, scheduler_output, model_runner_output):
+        return self._update_request_with_output(self.request, model_runner_output.sampled_token_ids[0], is_stale=False)
+
+    def _update_request_with_output(self, request, ids, *, is_stale):
+        request.output_token_ids.extend(ids)
         request.num_output_tokens += len(ids)
         return ids, request.num_output_tokens == 2
 
@@ -41,12 +48,12 @@ class Runner:
     def load_model(self):
         pass
 
-    def execute_model(self, schedule):
+    def execute_model(self, scheduler_output):
         self._model_forward(1, self.input, [self.position])
         self.scope_log.append('compute_logits') if hasattr(self, 'scope_log') else None
         self.execute_model_state = NS(logits=[[0., 5., 2.]])
 
-    def _model_forward(self, count, ids, positions):
+    def _model_forward(self, num_tokens_padded, input_ids, positions):
         pass
 
     def sample_tokens(self):
@@ -77,13 +84,13 @@ class Events(unittest.TestCase):
         worker.install(self.runner)
 
     def test_chunks_repeated_tokens_and_inplace_scores(self):
-        req = NS(request_id='cmpl-client-0', prompt_token_ids=[11,22], num_output_tokens=0,
+        req = NS(request_id='cmpl-client-0', prompt_token_ids=[11,22], num_output_tokens=0, output_token_ids=[],
                  get_finished_reason=lambda: 'length')
         self.input.assign_request_id(req)
         schedule = NS(num_scheduled_tokens={req.request_id: 1})
         runner = self.runner()
         runner.internal = req.request_id
-        runner.sampler = NS(greedy_sample=lambda scores: Result(scores[0].index(max(scores[0]))))
+        runner.sampler = NS(greedy_sample=lambda logits: Result(logits[0].index(max(logits[0]))))
         runner.input_batch = NS(sampling_metadata=NS(all_greedy=True))
         rec = object.__new__(worker.Recorder)
         rec.runner, rec.size, rec.debugger = runner, 3, None
@@ -96,15 +103,18 @@ class Events(unittest.TestCase):
         rec.install_sampler()
         runner._verify_recorder = rec
         scheduler = self.scheduler()
+        scheduler.request = req
+        scheduler.requests = {req.request_id: req}
         def save(path, scores, size):
             path.write_text(json.dumps(scores[0]))
             return {'file': path.name, 'size': size}
         with patch.object(worker, 'save_vector', side_effect=save):
             for pos, token in enumerate([11,22,2]):
                 runner.position, runner.input = pos, [token]
+                schedule = scheduler.schedule()
                 runner.execute_model(schedule)
                 result = runner.sample_tokens()
-                scheduler._update_request_with_output(req, result.sampled_token_ids[0])
+                scheduler.update_from_output(schedule, result)
         self.assertEqual(calls, ['start','close'] * 3)
         self.assertFalse(list(self.folder.glob('error-*')))
         first, second = [state.read(self.folder / f'accepted-{i}.json') for i in range(2)]
@@ -114,6 +124,63 @@ class Events(unittest.TestCase):
         self.assertEqual(state.read(self.folder / forward['raw']['file']), [0.,5.,2.])
         self.assertEqual(state.read(self.folder / forward['scores']['file']), [0.,-10.,2.])
         self.assertEqual(state.read(self.folder / 'request.json')['internal_id'], req.request_id)
+
+    def test_keyword_only_forward_preserves_defaults_and_original_failure(self):
+        sentinel = object()
+        class KeywordRunner(Runner):
+            def _model_forward(self, num_tokens_padded, /, *, input_ids=sentinel, positions=sentinel, extra=None):
+                calls.append((num_tokens_padded, input_ids, positions, extra))
+                if extra is sentinel:
+                    raise LookupError('original failure')
+                return extra
+        calls = []
+        worker.install(KeywordRunner)
+        instance = KeywordRunner()
+        self.assertEqual(instance._model_forward(1, extra='ok'), 'ok')
+        with self.assertRaisesRegex(LookupError, 'original failure'):
+            instance._model_forward(1, positions=3, extra=sentinel)
+        self.assertEqual(calls, [(1,sentinel,sentinel,'ok'), (1,sentinel,3,sentinel)])
+
+    def test_accept_without_returned_schedule_cannot_use_prediction_file(self):
+        internal = 'request-A'
+        state.write(self.folder / 'request.json', {'internal_id': internal})
+        state.write(self.folder / 'prediction-0.json', {'internal_id':internal, 'forward_id':'wrong'})
+        req = NS(request_id=internal, num_output_tokens=0, output_token_ids=[], get_finished_reason=lambda:None)
+        self.scheduler()._update_request_with_output(req, [11], is_stale=False)
+        self.assertFalse((self.folder/'accepted-0.json').exists())
+        error, = self.folder.glob('error-*.json')
+        self.assertIn('前向', state.read(error)['error'])
+
+    def test_forward_metadata_with_extra_identifiers(self):
+        class ExpandedRunner(Runner):
+            def _model_forward(self, num_tokens_padded, input_ids, positions, *, count, ids):
+                return (num_tokens_padded, input_ids, positions, count, ids)
+        worker.install(ExpandedRunner)
+        self.assertEqual(ExpandedRunner()._model_forward(3, [8], [0], count=12, ids=[99]),
+                         (3, [8], [0], 12, [99]))
+
+    def test_eager_forward_observes_real_inputs_without_graph_padding(self):
+        observations = []
+        class EagerRunner(Runner):
+            def _model_forward(self, input_ids, positions, *, ids):
+                return ids
+        worker.install(EagerRunner)
+        runner = EagerRunner()
+        rec = object.__new__(worker.Recorder)
+        rec.frame = {'internal_id':'r'}
+        rec.start = lambda inputs, positions: observations.append((inputs, positions))
+        runner._verify_recorder = rec
+        self.assertEqual(runner._model_forward([7], positions=[4], ids=[99]), [99])
+        self.assertEqual(observations, [([7], [4])])
+        with self.assertRaisesRegex(ValueError, 'num_tokens_padded'):
+            worker.install(EagerRunner, graph=True)
+
+    def test_accepted_callback_requires_request_output_history(self):
+        from verification.runtime.capture.adapters.batch import single_dispatch
+        for request in (NS(num_output_tokens=1), NS(num_output_tokens=2, output_token_ids=[7]),
+                        NS(num_output_tokens=1, output_token_ids=[8])):
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                single_dispatch.verify_suffix(request, [7])
 
     def test_mixed_request_rejected(self):
         req = NS(request_id='cmpl-client-0', prompt_token_ids=[1])
@@ -131,5 +198,8 @@ class Events(unittest.TestCase):
         rec.close = lambda: runner.scope_log.append('stop')
         rec.logits = lambda: runner.scope_log.append('raw_copy')
         runner._verify_recorder = rec
-        runner.execute_model(NS(num_scheduled_tokens={'internal':1}))
+        req = NS(request_id='internal', num_output_tokens=0)
+        scheduler = self.scheduler()
+        scheduler.request, scheduler.requests = req, {'internal': req}
+        runner.execute_model(scheduler.schedule())
         self.assertEqual(runner.scope_log, ['start','compute_logits','stop','raw_copy'])

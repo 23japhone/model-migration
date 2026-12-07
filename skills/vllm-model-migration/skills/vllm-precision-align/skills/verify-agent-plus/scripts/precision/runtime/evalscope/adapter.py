@@ -26,4 +26,10 @@ def execute(request, task, attempt):
         config.update(api_url=endpoint + '/v1', work_dir=str(root / 'evalscope'), no_timestamp=True)
         path = root / 'execution.json'; write(path, config)
         argv = [request['evaluator']['python'], '-I', '-B', str(Path(__file__).with_name('entry.py')), 'run', str(path)]
-        return run_process(argv, attempt / ('process-' + task['dataset']), timeout, check=False)
+        if 'graph_scope' in task:
+            argv.append('graph')
+        process = run_process(argv, attempt / ('process-' + task['dataset']), timeout, check=False)
+    if 'graph_scope' in task:
+        from .graph import archive
+        task['graph_report'] = archive(task)
+    return process

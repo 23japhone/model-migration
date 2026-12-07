@@ -18,6 +18,9 @@
 | `model.path` | 本地模型权重目录 | 否 | 查 ModelScope 和 Hugging Face 的实际缓存。多个可用快照时须指定路径。需下载时写入所选来源缓存根下的 `customer-models/<仓库ID>`。 |
 | `model.model_name` | 任务记录、结果展示和 API 调用共用的 vLLM 服务名 | 无法从模型解析时必填 | 依次取已核验的来源仓库 ID、配置中的仓库 ID、模型类型或唯一架构名。 |
 | `environment.image_name` | 部署镜像的 tag、digest 或镜像 ID | 否 | 从官方 Quay 选最高基础版本，冻结标签和目标平台 digest。变体须显式指定。见[缺省镜像选择](#缺省镜像选择)。 |
+| `environment.execution_mode` | `eager`、`FULL`（整图）、`PIECEWISE`（分段图） | 否 | 缺省沿用 Eager。显式图模式使用 BF16、同步、单活动请求、冷前缀、单机单卡或纯 TP。启动命令固化所选模式，正式请求按各 rank 实际重放核实。 |
+| `environment.graph_diagnostic_bytes` | 正整数字节数 | 否 | 指定 FULL 或 PIECEWISE 时，每个 worker 用于捕图诊断观察值的设备内存预算；客户入口默认每卡 2 GiB。预算分配到实际捕图桶，耗尽时回执列出缺少的观察值。 |
+| `accuracy.max_output_tokens` | 1 至 8192 的整数 | 否 | 功能用例和 EvalScope 共用的生成上限，缺省为 8192。按真实最长输入加上此值规划上下文。两端质量成绩和 Token 复测使用同一生成预算。 |
 | `environment.container_name` | Docker 容器名，最长 101 个字符 | 否 | 优先用 `vllm_<最终模型名>`，必要时规范化并附加稳定哈希。 |
 | `environment.available_npu_devices` | 本任务允许使用的物理 NPU ID，须为非负整数且无重复 | 否 | 将主机实际发现的全部 NPU 纳入候选池，再按容量和可用性选卡。 |
 | `accuracy.datasets[].evaluator` | 本条普通精度评测的工具，可填 `evalscope` 或 `aisbench`，大小写不敏感 | 每个显式条目必填 | 省略整个数据集清单时生成两个 EvalScope 条目。含 AISBench 的任务保留各项结果，整单三文件导出暂不支持。 |
@@ -32,6 +35,8 @@
 默认容器名先尝试 vllm_ 加模型名，合法时保持原样；否则将连续非法字符替换为 -，去掉两端替换分隔符，空结果用 model，截取最多 83 字符，再加连字符及原模型名 SHA256 前 12 位。显式容器名只校验、不改写。模型服务/API 名称原样保留，不套容器名规则。
 
 默认数据目录已有完整数据先校验复用，缺失时按现有官方来源准备；权限不足或已有内容冲突时阻塞，不静默换目录。显式只选择一个数据集时不追加另一项；显式列表中的 name 不允许缺失/null/-1，不按列表位置猜测。
+
+新建图服务在捕图前安装诊断观察点。因此部署功能用例、正式评测和定点重放能使用这些实际图实例，快照会占用额外设备内存。对于已在运行的其他服务，只能使用其原先封存的张量；另启诊断服务时，需要逐项复核部署工件、编译分段以及目标步数值。[原图诊断契约](../skills/vllm-precision-align/references/tensor.md#full-与-piecewise-的目标步诊断)
 
 ### GSM8K 子集与题数
 
@@ -128,9 +133,10 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 
 服务地址由内部部署策略生成：监听本机 `127.0.0.1`，从端口 `8000` 起逐个检查空闲端口，到 65535 仍不可用则阻塞。实际 host/port 写入冻结请求及交付文件，不再属于客户 JSON 或 prompt_fields。
 
+
 ## 精度方案
 
-普通精度测试固定 few_shot_num=0、temperature=0、top_p=1、seed=42、eval_batch_size=1、max_tokens=8192，stream=false、n=1、retries=1、model_args.max_retries=0、rule judge。支持 enable_thinking 时关闭，不支持时记录能力。用原生 loader 得到实际样本并以本模型 tokenizer 计算 prompt 长度；上下文不足明确阻塞，不截断输入、不降低 8192 输出预算。
+普通精度测试固定 few_shot_num=0、temperature=0、top_p=1、seed=42、eval_batch_size=1，max_tokens 取 accuracy.max_output_tokens（默认 8192），stream=false、n=1、retries=1、model_args.max_retries=0、rule judge。支持 enable_thinking 时关闭，不支持时记录能力。用原生 loader 得到实际样本并以本模型 tokenizer 计算 prompt 长度；上下文不足明确阻塞，保留原输入和任务声明的输出预算。
 
 每个数据集/子集生成独立评测项，使用真实原文件前 min(N,行数) 或全部样本身份。不得自改原生模板、答案解析或评分器。多个数据集完整汇总，同一数据集的子集在条件相同后合并到交付对象。输入端重复数据集名称拒绝。
 

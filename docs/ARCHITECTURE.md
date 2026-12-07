@@ -112,6 +112,8 @@ model_migration/
 
 `verify-agent` 另提供可选 msProbe 运行时采集：准备配置及部署摘要 → 实际前端/引擎/worker 挂点 → 会话登记单个请求或一组请求并按请求封存 → 按输出 Token 反查前向及模块/API 文件。指定一次 decode 或冷前缀完整请求时，调度器逐次记录分配，目标层算子实参和 mindie-debugger 数值快照沿同一 forward_id 封存。完整请求的时间线还索引没有接受输出的 prompt 块，并记录每次前向实际消费的 Token。单卡 Eager 批次中的成员共用物理前向的 `forward_id`，各自记录输入行区间、缓存槽位和接受的输出。异步模式还核对 worker 采样对象与引擎提交的身份，允许多个前向同时在途。全部实现归 `verification/runtime/capture/`，直接消费部署报告，不依赖 GPU 基线解析或评测 SDK。输入输出及实际覆盖边界见[运行时采集工具](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)；独立离线验证及固定环境的真实 NPU 验收见[交付记录](MSPROBE_RUNTIME_CAPTURE.md)。
 
+在 FULL 和 PIECEWISE 部署上，前端响应 ID 绑定引擎请求、调度的前向与输出行，各 rank 的 replay 绑定本 rank 捕图对象及单调递增的执行序号。质量和三步定界共用这套查询。第二层从实际采样行取全词表，第三层在首差位置读取捕图前预置的观察点，分段图同时保留段间运行的模块及状态更新。若另启诊断服务，独立核对部署工件、每个 rank 的有序分段结构和目标步的数值复现。[图执行证据与设备范围](TESTING.md#整图和分段图的精度流程)
+
 模型预检读取配置声明的层数和类型。加载模型后，worker 用实际文本层实例生成结构清单，并据此核对 msProbe 调用。缓存采集按实际后端类匹配观察点，核验实现源码、挂点和执行模式。普通注意力观察 K/V，GDN 观察卷积与递归状态，单卡同步 Eager 的 MLA 观察融合输入及写入物理槽的压缩 KV 和 RoPE。两种工具通过同一 `forward_id`、层和调用序号关联。遇到未知实现时，回执逐层标出缺失的内部状态并保留已取得的层边界。[后端适配与查询字段](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md#单卡同步-eager-的-mla-缓存)
 
 ## 4. 实际调用机制与流程
@@ -241,7 +243,7 @@ flowchart TD
 
 ### 6.2 三个交付 JSON
 
-完整 `deployment_precision/run` 流程在部署功能验证与有效精度基线之后，还须调用独立 `export_handoff.py`。总入口原阶段 `completed` 不代替导出；只有导出回执 `status=ready` 才表示三文件已发布。部分阶段、独立任务和历史分析不强制导出。
+客户入口 `migrate.py --task` 在部署功能验证和必需的 EvalScope 精度项有效后，自动生成候选配置、校验并整体发布三个 JSON。使用旧入口 `migrate.py --request` 完成 `deployment_precision/run` 后，可通过 `export_handoff.py` 提交候选配置。两条路径均以独立导出回执 `status=ready` 确认三文件已发布。部分阶段、独立任务和历史分析可单独完成。
 
 客户模式或显式 --layout flat 的最终路径：
 
@@ -251,7 +253,7 @@ work-root/run-id/deliverables/accuracy_plan.json
 work-root/run-id/deliverables/deployment.json
 ```
 
-旧导出器默认 legacy，保留原相对布局字面值作为兼容接口。新客户流程只定义输入与三个文件契约；AISBench 保留精度执行，本轮不支持三文件。
+独立导出入口默认使用 `legacy` 布局，可显式选择 `--layout flat`。AISBench 客户任务支持精度执行，三文件交付适用于全部必需评测均使用 EvalScope 的流程。
 
 导出器核验冻结候选文件、部署与基线身份、原始配置和可表达性，再整体发布；不启动服务、不评分、不执行下游调优。数据集全量使用 `limit: null`。缺参数只阻塞交接，不抹掉已完成的部署与基线，不重复运行前序任务。完整字段、CANN 来源、同配置服务重建关联及当前 EvalScope 导出限制统一见[三文件交付契约](../skills/vllm-model-migration/references/tuning-handoff.md)。
 

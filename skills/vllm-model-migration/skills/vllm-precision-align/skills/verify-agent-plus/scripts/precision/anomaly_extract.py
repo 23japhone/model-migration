@@ -1,7 +1,7 @@
 """从评测 HTTP 记录里提取异常检测所需的 (请求, 响应) 样本。
 
 数据来源是评测期间的回环记录（http-capture/）：request.bin 存完整原始请求，
-response.bin 存原始响应；index.json 按请求顺序登记，与 task.sample_ids 同序。
+response.bin 存原始响应；图模式按回执绑定样本，其余任务沿用顺序。
 """
 
 from pathlib import Path
@@ -26,7 +26,7 @@ def response_view(body):
     return {'content': choice.get('text'), 'tool_calls': None, 'reasoning_content': None}
 
 
-def samples(root, sample_ids):
+def samples(root, sample_ids, *, graph_rows=None):
     """读取 http-capture，返回 [(sample_id, request, response), ...]。
 
     request 为完整原始请求（含 messages/tools/tool_choice/采样参数）；
@@ -38,7 +38,13 @@ def samples(root, sample_ids):
     result = []
     for position, record in enumerate(records):
         request, response = raw_files(folder, record, {})
-        sample_id = sample_ids[position] if position < len(sample_ids) else position
+        if graph_rows is None:
+            sample_id = sample_ids[position] if position < len(sample_ids) else position
+        else:
+            row = graph_rows.get(position, {})
+            sample_id = row.get('sample_id')
+            if sample_id not in sample_ids or row.get('response_id') != response.get('id') or row.get('identity_error') or not row.get('response_id'):
+                continue
         result.append((sample_id, request, response_view(response)))
     return result
 
@@ -57,12 +63,20 @@ def from_evaluation(prepared, handoff):
     """
     profiles = load_profiles(_profiles_path())
     service = {'endpoint': handoff['endpoint'], 'model': handoff['model']['name']}
+    scope = next((t['graph_scope'] for t in prepared['tasks'] if t.get('graph_scope')), None)
+    if scope:
+        service['deployment'] = scope['deployment']
     result = []
     for task in prepared['tasks']:
         if not task.get('capture_required'):
             continue  # 未开启回环记录，无请求/响应可判定
         try:
-            triples = samples(task['output_root'], task['sample_ids'])
+            graph_rows = None
+            if 'graph_scope' in task:
+                from .runtime.evalscope.graph import history
+                rows = history(task)['graph_execution'].get('requests', [])
+                graph_rows = {row['attempt']: row for row in rows}
+            triples = samples(task['output_root'], task['sample_ids'], graph_rows=graph_rows)
         except (OSError, ValueError, KeyError, TypeError):
             continue  # 记录不可用则跳过；异常检测是可选预筛，不让它打断评测
         result.extend(collect_anomalies(profiles, triples, service))

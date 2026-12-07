@@ -43,7 +43,7 @@ def start(rec):
     request = rec.runner.requests[frame['internal_id']]
     if getattr(request, 'mm_features', None):
         raise ValueError('定向采集仅支持纯文本请求')
-    if not target_forward(rec.target_plan, frame, request):
+    if not select_target(rec, frame, request):
         return
     if 'topology' in rec.target_plan and rec.world_size == 1:
         worker = state.read(folder / 'target-worker.json')
@@ -61,13 +61,19 @@ def start(rec):
     rec.capture_start = monotonic()
     rec.target_gate = gate
     collector = debugger.service.data_collector
-    hooks = gate.intercept(collector)
-    hooks.__enter__()
+    from contextlib import ExitStack
+    from .module_boundaries import module_boundaries
+    hooks = ExitStack()
+    hooks.enter_context(gate.intercept(collector))
     rec.target_hooks = hooks
     try:
         debugger.start(model=model, rank_id=rec.rank)
         if debugger.service.data_collector is not collector or debugger.service.config.async_dump is not False:
             raise ValueError('msProbe 启动时变更了定向过滤采集器或同步写盘设置')
+        hooks.enter_context(module_boundaries(collector, model, gate.errors))
+        if getattr(gate, 'wrap_root', True) and getattr(gate, 'qwen', None):
+            from ..decode_cache.snapshots import observer_only
+            gate.qwen.wrap_root(hooks, gate, observer_only)
         frame['native_step'] = debugger.service.current_iter
     except Exception:
         # The runner records observer errors and continues inference. Disarm before it enters the model.
@@ -75,7 +81,20 @@ def start(rec):
         raise
 
 
+def select_target(rec, frame, request):
+    if rec.target_plan['format'] == 'qwen3-attention-replay-plan-v1':
+        if frame['output_index'] >= rec.target_plan['position']:
+            return False
+        from ..attention_replay.watch import begin
+        if rec.runner.vllm_config.cache_config.enable_prefix_caching:
+            raise ValueError('定点验收需要关闭前缀复用，以观察本次请求全部真实写入')
+        begin(rec)
+    return target_forward(rec.target_plan, frame, request)
+
+
 def versions_match(plan, expected, actual):
+    if plan['format'] == 'qwen3-attention-replay-plan-v1':
+        return bool(actual)
     if plan['format'] == 'npu-cpu-worker-plan-v1':
         return bool(expected) and all(actual.get(k) == v for k,v in expected.items())
     return expected == actual
@@ -92,13 +111,20 @@ def target_forward(plan, frame, request):
 
 
 def capture_gate(rec, model):
+    if rec.target_plan['format'] == 'qwen3-attention-replay-plan-v1':
+        from ..attention_replay.gate import AttentionGate
+        return AttentionGate(rec, model)
     if rec.target_plan['format'] == 'npu-cpu-worker-plan-v1':
         from ..diagnostic.gate import ModuleGate
-        return ModuleGate(rec.target_plan, rec.folder, rec.rank, model, coverage=rec.coverage)
+        return ModuleGate(rec.target_plan, rec.folder, rec.rank, model, coverage=rec.coverage, positions=rec.frame['positions'])
     return TargetGate(rec.target_plan, rec.folder, rank=rec.rank if rec.world_size > 1 else None, model=model)
 
 
 def close(rec):
+    write_hooks = getattr(rec, 'attention_write_hooks', None)
+    if write_hooks is not None:
+        write_hooks.close()
+        rec.attention_write_hooks = None
     hooks = getattr(rec, 'target_hooks', None)
     if hooks is None:
         return

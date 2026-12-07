@@ -38,7 +38,7 @@ def pending(previous):
 
 
 def context_identity(supplied):
-    return identity({k: v for k, v in supplied.items() if k not in ('evidence', 'task_source')})
+    return identity({k: v for k, v in supplied.items() if k not in ('evidence', 'task_source','diagnostic_capture_deployment')})
 
 
 def has_bound_token(previous):
@@ -70,6 +70,7 @@ def can_resume(previous, task, supplied):
     if prediction_change(previous, task, supplied):
         return any(row.get('report') for row in previous.get('task_quality', []))
     return (has_bound_token(previous) and (old.get('tensor_alignment') != task['accuracy'].get('tensor_alignment')
+            or previous.get('diagnostic_capture_deployment')!=supplied.get('diagnostic_capture_deployment')
             or bool(added_evidence(previous, supplied)) or pending(previous)))
 
 
@@ -102,6 +103,8 @@ def check_delivery(old):
 def resume(session, task, supplied, work_root, guarded):
     session.value['tensor_context_evidence'] = supplied.get('evidence', [])
     session.value['tensor_context_identity'] = context_identity(supplied)
+    if 'diagnostic_capture_deployment' in supplied:
+        session.value['diagnostic_capture_deployment'] = supplied['diagnostic_capture_deployment']
     if session.tensor_handoff is not True:
         return None
     old = session.previous

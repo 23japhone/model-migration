@@ -7,6 +7,8 @@
 | 环节 | 必需输入 | 可交给下一环节的输出 |
 | --- | --- | --- |
 | `verify` 准备并启动 | 原部署请求 + `worker_capture`，已声明可写输出路径 | 验证报告、最终部署交接、采集准备回执和配置摘要 |
+| `capture-session check`（Qwen3-14B attention 重放） | 部署报告 `source={path,sha256}`、`profile="attention_replay"` | 核对单卡同步 Eager、实际 worker PID、MindIE MemoryWatchpoint 和逐层 KV 写挂点。成功交付调度证据及 `attention_replay.hooks`；阻塞时返回退出码 3 和原因，无需租约 |
+| `capture-session check`（单题 Token 预测） | 部署验证报告 `source={path,sha256}`、`profile="token_prediction"` | `completed` 附引擎和各 rank 的调度证据，或 `blocked` 附原因。此步无需租约 |
 | `capture-session begin` | 验证报告 `{path,sha256}`、调用控制进程 `owner_pid` | 不可变 `session={path,sha256}`；持久租约 |
 | `capture-session arm` | session 引用。单请求在顶层填写 `sample_key`、`native_id` 和唯一 `trace_id`。批次在 `requests[]` 中逐成员填写这三个字段 | 单请求返回活动目录，批次返回 `group_id` 与成员 trace 列表 |
 | 调用模型 | 每个成员发送带自己 `X-Precision-Trace` 的真实请求 | 调用方保存的原始 HTTP JSON 请求、JSON 或 SSE 响应字节及摘要 |
@@ -16,7 +18,7 @@
 
 所有动作通过同一个 `scripts/verify.py`，保留 `--request --work-root --run-id --plan`。`--plan` 只做静态检查，不验证来源材料、进程或设备。真实调用在部署的 Linux 宿主侧执行；Docker 使用已有显式可写 bind mount，配置同时记录宿主路径与容器路径。调用方与运行材料必须在同一可见路径空间；不存在自动 SSH 或跨机文件传输。
 
-会话使用自有且状态为 `retained` 的服务。默认逐条采集。要并发采集文本请求，使用单卡 Eager 的[批次会话](#查询同一次前向中的多个请求)。同步 Eager 文本 greedy 支持单卡和单机多卡纯张量并行，单卡文本服务也可使用 ACLGraph 适配器。单图、SSE 与固定 seed 采样使用单机多卡同步 Eager 会话。完整总 Skill 资源必须可访问，既有共享设备合同是依赖；单独复制 `capture/` 不足以部署。目标解释器必须已经安装兼容 msProbe。工具核对适配器源码、目标 vLLM/vLLM-Ascend 源码及挂点，不自动安装、升级或改变服务并行/图模式。`prepared` 仅证明准备成功，开始会话还需实际 worker、engine、frontend 就绪记录及当前服务身份。
+会话使用自有且状态为 `retained` 的服务。默认逐条采集。要并发采集文本请求，使用单卡 Eager 的[批次会话](#查询同一次前向中的多个请求)。同步 Eager 文本 greedy 支持单卡和单机多卡纯张量并行，同步 BF16 单请求、冷前缀的单卡或单机纯 TP 图服务支持[逐响应重放与定点采集](#按实际-http-响应查询图重放)。单图、SSE 与固定 seed 采样的联合数值采集已有双卡同步 Eager 实测。文本图服务也可凭完整 SSE 响应的 ID 核实各 rank 重放。完整总 Skill 资源必须可访问，既有共享设备合同是依赖；单独复制 `capture/` 不足以部署。目标解释器必须已经安装兼容 msProbe。工具核对适配器源码、目标 vLLM/vLLM-Ascend 源码及挂点，不自动安装、升级或改变服务并行/图模式。`prepared` 仅证明准备成功，开始会话还需实际 worker、engine、frontend 就绪记录及当前服务身份。
 
 ## 无评测器的会话调用
 
@@ -81,7 +83,15 @@ worker 就绪回执的 `batch_joint=true` 表示支持该服务的批次数值�
 
 ## 仅采集单题的 Token 预测
 
-在准备了 `worker_capture.adapter="msprobe_pytorch_eager"` 的自有单卡或单机纯 TP 服务上，worker 就绪记录的 `token_prediction=true` 表示支持这种采集。调用 `capture-session begin`，在每个实际评测请求转发前调用以下 arm。字符串或整数 `sample_key` 将作为跨端的样本 ID。
+在准备了 `worker_capture.adapter="msprobe_pytorch_eager"` 的自有单卡或单机纯 TP 服务上，先用部署验证报告执行 `check`。客户 `token-run` 在首题前自动执行这一步。
+
+```json
+{"operation":"check","source":{"path":"/work/deploy/verification-report.json","sha256":"<部署报告摘要>"},"profile":"token_prediction"}
+```
+
+检查要求引擎的 `async_scheduling` 和每个预期 rank 的 `use_async_scheduling` 均为布尔值 `false`，且每个 worker 支持 `token_prediction`。图服务另须核实申请模式及各 rank 的重放，见[逐响应图回执](#按实际-http-响应查询图重放)。若返回 `blocked`，按 `reason` 检查引擎或对应 rank。旧部署缺少调度回执时，需要用当前适配器重新部署才能采集新题。历史采集结果仍可离线读取。[会话契约](contract.md#正式评测采集会话)
+
+检查通过后，调用 `capture-session begin` 取得租约。每题发送推理请求前执行以下 `arm`，再次核对实际进程身份和调度模式。字符串或整数 `sample_key` 用作跨端样本 ID。
 
 ```json
 {"operation":"arm","source":{"path":"/work/session/capture-session.json","sha256":"<会话摘要>"},"sample_key":37,"native_id":37,"trace_id":"test-37","profile":"token_prediction"}
@@ -211,7 +221,7 @@ Ascend MLA 目前支持未量化 BF16、PA 布局、128 Token 物理块、单卡
 | 请求与输出范围 | 默认会话逐条采集。单卡 Eager 的 batch_identity 可追踪同批多个文本请求的实际 Token 行与接受结果，batch_joint 还可取回已适配的成员张量和缓存。sample_key/native_id 由调用方提供，工具不生成评测题目清单 |
 | 查询与采集选择 | layer/api/occurrence 只筛选已落盘结果；msProbe 采集范围沿用原配置；可选缓存观察支持一个 decode 或全程全层采集；单卡 Eager 可显式记录跨请求前缀复用 |
 | 预测与张量 | 开启数值采集时，greedy 请求保留产生输出所用的 logits 和选词分数，多卡固定 seed 采样可在输出 rank 查到抽样前概率。只为已识别布局提供 Token 切片，其余保留整张量。prompt 每个位置的全词表和每个中间选词步骤超出采集范围。 |
-| 执行路径 | 单卡 ACLGraph 已验收 Llama 整图和 Qwen 分段图的文本请求。单机多卡 V1 同步 Eager 支持单图、SSE 和带 seed 的全词表随机采样。单卡文本 Eager 批次支持同步或显式异步调度。多卡异步批次、多卡图模式、beam、推测解码、音视频和多图仍待适配。 |
+| 执行路径 | 同步单机 ACLGraph 已在 Llama 整图和 Qwen 分段图的 TP1、TP2 上验收文本请求，详见下文逐响应图回执。单机多卡 V1 同步 Eager 支持单图、SSE 和带 seed 的全词表随机采样。单卡文本 Eager 批次支持同步或显式异步调度。多卡异步批次、跨机图模式、beam、推测解码、音视频和多图仍待适配。 |
 | 数据范围 | 实际模块及注册 API 的前向输入输出；可选缓存观察单独提供已适配层的算子边界、地址计划和状态快照。设备 kernel 内部未观测 |
 | 存储与恢复 | 当前配置同步保存真实张量；缓存原始字节受单前向预算和全程模式的请求预算限制，msProbe 仍按原配置保存；压缩去重、自动租约恢复和跨机传输未接入。离线查询依赖回执原路径，不是可自动搬迁的数据包 |
 
@@ -231,9 +241,13 @@ Ascend MLA 目前支持未量化 BF16、PA 布局、128 Token 物理块、单卡
 
 begin 在第一次身份观察写日志之前创建独立尝试目录。arm、seal 和 status 的身份观察也各自使用新的目录，允许调用方使用尚不存在的 work-root/run-id；失败的观察日志保留，不创建成功租约或覆盖旧尝试。--plan 保持零写入。
 
-Chat 前端另审核了源文件 SHA256 `8c41af967ef813bf6fd2e2f16b8eedbbf6098d78c971639a58b6297d1c217c02`：`create_chat_completion(request, raw_request)` 的非流式路径从 `raw_request` 读取 trace，调用 `engine_client.generate(engine_input, sampling_params, sub_request_id, ...)` 并等待最终响应。适配器继续读取实际 generate 参数和响应 ID，不自行重建 chatcmpl ID。离线回归使用该版本真实挂点协议摘录检验位置参数、关键字参数和最终输出绑定；未登记的源码字节仍拒绝。此记录对应最初的非流式契约。双卡生成扩展见本页下节。目标实机结果仍必须由该次部署、采集回执和张量读取证据证明。
+新部署的准备回执写入 `capture_protocol=2`。启动时适配器在已加载的 vLLM 和 vLLM-Ascend 模块中定位请求分配、调度、worker 和前端方法。它按实际签名读取观察字段，并将位置参数和关键字参数原样传给引擎。请求参数改名时，须能从实参中唯一识别带有所需身份字段的对象。Eager 前向读取 `input_ids` 和 `positions`，图模式还需要 `num_tokens_padded`。
 
-部分 vLLM 模型的编译装饰器在 `do_not_compile=True` 时直接调用 `forward()`，绕过 PyTorch 模块 hook。适配器核验装饰器源码摘要后，仅在采集活动期间将目标实例的这一分支接到 PyTorch 标准模块调用，确保外层模型容器也产生 msProbe 输入输出；关闭采集和其他实例保留原调用。就绪记录的 `direct_eager_modules` 列出这些模块。已有局部或全局用户 hook、未知源码或执行模式变化会阻塞该适配，不删减缺失模块来宣称覆盖完整。
+挂点回执记录实现类、方法名、定义该类的模块及文件 SHA256。实现来自框架命名空间之外时，回执还记录框架从哪个模块导出该类。换镜像后重新探测实际接口。`begin` 把本次部署的 `observed_hooks` 写入会话，后续需要在线观察的操作复核这份记录。打开历史部署时，准备回执标为协议 1 或缺少协议字段，才按旧源码摘要清单核验。
+
+单请求的调度结果携带 `forward_id`、内部请求 ID 和输出序号。引擎消费该调度结果时，适配器核对请求实际输出的长度和末尾 Token，再登记接受事件。封存预测时，`seal` 核对前向已完成、生产向量的 rank 与采样行、文件摘要，以及引擎和 HTTP 返回的输出。例如连续两步都接受 Token 7，两条记录仍有各自的 `forward_id`。交换两步的向量会导致封存失败。
+
+Eager 模块观察检查实际装饰器的直接 forward 分支及模型上已有的 hook。worker 的 `module_hook_error` 给出模块观察受限的原因，`token_prediction` 和 `batch_identity` 分别报告自己的能力。版本兼容性由每个模式的实际回执确认。
 
 ## 双卡图文、流式与固定 seed 采样
 
@@ -269,3 +283,21 @@ SSE 保留重复 Token、空内容和独立用量事件。完成需要终止原�
 `capture-read` 使用 `view="timeline"` 查看无输出的 prefill 块、产生首个输出的最后一块、以及每次 decode。按 `output_index`、`forward_id` 或 `prompt_position` 选择前向。`replays` 列出该前向的图实例、wrapper、批次描述符和重放序号。`layer_index` 选择文本层，`native_files` 列出可检查的原生 Tensor 文件。Qwen 的第二个输出使用 `output_index=1`，第 3 层可查 `key.input`、`value.input`、`key.after`、`value.after`，第 0 层可查 `conv.before`、`conv.after`、`ssm.before`、`ssm.after`。读取层记录中的 `plan` 可查有效槽位或状态行，`sources` 标明图内重放或图外调用。推理结果见 `inference_status`，单前向重放见 `graph_status`，联合证据缺项见 `cache_errors`。
 
 msProbe 原生文件按实际 step、rank、调用名、调用序号与输入输出标识归档。例如 `Module.model.layers.3.…` 可直接归到第 3 层，独立的 `Aten.…` 调用保留在前向级文件索引中。模块融合后的内部层次只在原生记录提供对应名称时归属到层。`api` 与 `occurrence` 可选择该步的具体原生调用。mindie-debugger 的层边界快照保存有效 Token 上的 hidden states。
+
+## 按实际 HTTP 响应查询图重放
+
+在已准备 `msprobe_pytorch_aclgraph` 的单机纯 TP 文本服务上，单卡和多 rank 均支持 FULL 或 PIECEWISE。服务显式使用 BF16、同步调度、冷前缀和 `--max-num-seqs 1`。用于质量评测和 Token 预测时可设置 `worker_capture.native_dump=false`。普通文本、聊天与完整 SSE 的单输出请求只记录前端、调度、各 rank 的图对象身份和重放序号。编图过程记录完整子图序列，PIECEWISE 在每次请求中核对此序列。
+
+保存原始完成、聊天响应或完整 SSE 事件中的 `id` 后，使用部署回执查询该请求。此操作不需要会话租约。流式请求须按顺序收齐相同响应 ID 的事件和 `[DONE]`，引擎逐次返回的 DELTA Token 在该请求内累加。
+
+```json
+{"operation":"graph-trace","source":{"path":"/work/deploy/verification-manifest.json","sha256":"<部署回执摘要>"},"response_id":"<实际 HTTP 响应 ID>"}
+```
+
+查询的 `source` 可以引用原始 verify 报告，或引用对该部署已完成且通过的语义 review 报告。使用 review 时，查询核对原始 verify、复核判断以及响应字节的摘要，再用原始交接检查在线 worker。轨迹的 `deployment` 字段保留调用方提供的引用。
+
+通过 `scripts/verify.py --action capture-session --request … --work-root … --run-id …` 执行。输出 `graph_trace={path,sha256}`，其配套的 `graph_observation` 绑定相同响应、模式、部署和完整轨迹的 SHA256；质量评测可流式复核大型轨迹。完整轨迹记录实际请求 ID、逐 rank 同步调度身份和按位置排列的 `forwards`。无输出的分块 prefill 使用 `output_index=null`。实际产生 Token 的前向绑定调度器接受序号，每个 rank 均需具有本次模式及可回溯的图捕获记录。观察到回退或缺少 rank 时，查询返回非零并保留已有证据。
+
+图模式下 `capture-session check/begin/arm/seal` 可选择 `profile="token_prediction"`。输出 rank 保存完整实际 logits 和 greedy 选词前分数在 CPU 以 FP64 softmax 归一化的全词表向量，并将输出、终止原因和各 rank 图回放绑定到同一次请求。`token-sample.json` 和采集回执的 `graph_trace` 字段可复核本次实际执行。全层 KV、GDN 状态快照仍按单卡图采集契约检查。
+
+需要在同一组图中检查模块或算子时，部署前设置 `worker_capture.graph_diagnostic=true`。可选的 `graph_diagnostic_bytes` 是每个 worker 用于保存图诊断观察值的字节预算，须为正整数，默认 536870912。用完预算的观察点在回执中列为未覆盖。定点请求按真实图实例、目标 forward 和模块选择采集；额外部署的服务有独立的图实例身份。

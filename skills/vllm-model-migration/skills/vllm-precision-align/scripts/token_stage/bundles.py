@@ -1,6 +1,7 @@
 """仅使用与本轮质量来源及选中题目绑定的预测包。"""
 from alignment.evidence import bound, safe
 from . import gpu_forwards
+from .cuda_graph.replay import configuration
 from alignment.request import fields, reference
 from .transfer import case_refs, transfer_request
 from .selection import case_key, degraded
@@ -34,6 +35,8 @@ def check_record(entry, key, bundle, frozen):
     if bundle['hardware'] == 'gpu':
         if 'native_forwards' in value:
             return gpu_forwards.verify(value, entry['record'])
+        if configuration(value) is not None:
+            raise ValueError('GPU 图预测缺少逐 Token 的接受事件和 rank 原件')
         if frozen is not None and bundle['evidence_kind'] == 'runtime':
             raise ValueError('GPU 运行时导出缺少每步接受事件和 rank 原始前向')
     return None

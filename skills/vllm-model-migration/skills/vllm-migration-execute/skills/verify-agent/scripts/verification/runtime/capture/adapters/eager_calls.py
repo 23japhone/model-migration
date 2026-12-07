@@ -1,11 +1,8 @@
 """让已审核编译装饰器的直接 Eager forward 经过 msProbe 模块 hooks。"""
 from functools import wraps
-import hashlib
 import importlib
-from inspect import getsourcefile, unwrap
-from pathlib import Path
 
-from .sources import SOURCES
+from .alignment.eager_branch import direct_forward
 
 TARGET = 'vllm.compilation.decorators'
 LOCAL_HOOKS = ('_forward_pre_hooks', '_forward_hooks', '_backward_pre_hooks', '_backward_hooks')
@@ -19,8 +16,8 @@ class EagerCalls:
         for name, module in model.named_modules():
             original = type(module).__call__
             if original.__module__ != TARGET: continue
-            digest = hashlib.sha256(Path(getsourcefile(unwrap(original))).read_bytes()).hexdigest()
-            if digest not in SOURCES[TARGET]: raise ValueError('未适配的 Eager 装饰器源码')
+            if not direct_forward(original):
+                raise ValueError('无法确认 Eager 装饰器直接转发 forward')
             if getattr(module, 'do_not_compile', None) is not True: raise ValueError('要求直接 Eager 分支')
             self.modules.append(module); self.paths.append(name)
         self.validate()
@@ -54,3 +51,9 @@ def module_hooks_enabled(frame):
     if frame.get('profile') == 'tensor_alignment':
         return frame.get('targeted') is True
     return frame.get('profile') != 'token_prediction'
+
+
+def require_module_hooks(ready):
+    for member in ready.get('rank_workers', [ready]):
+        if member.get('module_hook_error'):
+            raise ValueError(member['module_hook_error'])

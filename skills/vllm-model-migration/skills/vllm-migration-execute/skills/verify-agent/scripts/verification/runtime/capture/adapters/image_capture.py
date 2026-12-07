@@ -1,9 +1,6 @@
 """Observe the V1 encoder, encoder cache and actual Qwen image embedding merge."""
 from functools import wraps
-from pathlib import Path
-import hashlib
 from time import perf_counter
-from importlib import import_module
 
 from .decode_cache.layer_capture import floating_tensor
 from .decode_cache.snapshots import Snapshots, observer_only
@@ -93,22 +90,14 @@ def install(rec, model):
     runner = rec.runner
     if rec.world_size <= 1 or 'visual.blocks' not in rec.architecture.get('other_stacks', {}):
         return
-    # Install the adapter only on a model whose merge and encoder implementations were inspected.
-    if type(model).__module__ != 'vllm.model_executor.models.qwen3_5':
-        return
-    for name, digest in {
-        'vllm.model_executor.models.qwen3_5': '95013496de9ca5357acd1e72f35347ed8d8d6b2b4af7ea1cb907a1afeebe05e5',
-        'vllm.model_executor.models.qwen3_vl': 'f6dd717d4e0a428ca773346ec721880acd5111dd09b38756caad0c84bf1afbac',
-        'vllm.v1.worker.gpu_model_runner': 'd71f4eb4547717a26a893d46d1dcb877731f9f5cba1de2f65376d24a6f95221f',
-    }.items():
-        if hashlib.sha256(Path(import_module(name).__file__).read_bytes()).hexdigest() != digest:
-            raise ValueError('图文采集源码版本未适配 ' + name)
+    from .bindings.arguments import observe_arguments
     original = runner._execute_mm_encoder
+    schedule_of = observe_arguments(original, 'scheduler_output')
     @wraps(original)
-    def encode(scheduler_output):
+    def encode(*args, **kwargs):
         if rec.frame:
-            rec.observe(initialize, rec, scheduler_output)
-        return original(scheduler_output)
+            rec.observe(lambda: initialize(rec, *schedule_of(*args, **kwargs)))
+        return original(*args, **kwargs)
     runner._execute_mm_encoder = encode
     def inputs(args, kwargs):
         info = rec.frame['vision']

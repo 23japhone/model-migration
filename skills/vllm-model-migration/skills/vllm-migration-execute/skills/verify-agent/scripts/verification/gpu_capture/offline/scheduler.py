@@ -15,8 +15,12 @@ class CaptureScheduler(Scheduler):
         if output.num_scheduled_tokens:
             internal, = output.num_scheduled_tokens
             active = json.loads(Path(os.environ['VLLM_GPU_COLLECTION_ACTIVE']).read_bytes())
+            if getattr(self, '_capture_trace', None) != active['trace_id']:
+                self._capture_trace = active['trace_id']
+                self._capture_index = 0
             output.gpu_collection = {'trace_id':active['trace_id'], 'forward_id':uuid4().hex,
-                                     'internal_id':internal, 'output_index':self.requests[internal].num_output_tokens}
+                                     'forward_index':self._capture_index, 'internal_id':internal, 'output_index':self.requests[internal].num_output_tokens}
+            self._capture_index += 1
         return output
 
     def update_from_output(self, scheduler_output, model_runner_output):

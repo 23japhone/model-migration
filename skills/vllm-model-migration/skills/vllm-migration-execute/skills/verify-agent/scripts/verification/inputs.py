@@ -31,12 +31,25 @@ def check_inventory_path(root, name, allow_cache):
         raise ValueError('文件越界或使用符号链接')
 
 
+def complete_weights(model, actual):
+    listed = set(model['weight_files'])
+    if listed == actual:
+        return True
+    # 同时发布 Transformers safetensors 和原版 PyTorch checkpoint 的仓库。
+    # 两种格式均固定文件摘要，运行集只选择权重索引指向的 safetensors。
+    if not listed or not listed <= actual or not actual <= model['files'].keys():
+        return False
+    if not all(name.endswith('.safetensors') for name in listed) or 'model.safetensors.index.json' not in model['files']:
+        return False
+    return all(Path(name).parts[:-1] == ('original',) and Path(name).suffix == '.pth' for name in actual - listed)
+
+
 def assets(model):
     root = Path(model['root'])
     result = file_inventory(root, model['files'], model_cache=True)
     actual = {str(p.relative_to(root)) for p in root.rglob('*')
               if p.suffix in ('.safetensors', '.bin', '.pt', '.pth')}
-    if actual != set(model['weight_files']):
+    if not complete_weights(model, actual):
         result['errors'].append('完整权重文件集合与显式清单不一致')
     try:
         config = json.loads((root / model['config']).read_text(encoding='utf-8'))

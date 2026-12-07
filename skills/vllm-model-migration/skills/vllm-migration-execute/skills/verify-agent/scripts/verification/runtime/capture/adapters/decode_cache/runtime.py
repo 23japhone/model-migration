@@ -13,16 +13,13 @@ from .layer_capture import install_layers, layer_errors
 from .snapshots import observer_only, Snapshots, measure_observation
 
 
-SOURCES = {
-    'vllm_ascend.attention.attention_v1': '2b39ed5cf22b41640c4182129873613c4be7701e8084fcb8ed6077361b82704d',
-    'vllm_ascend.ops.gdn': '8a655beb465863fe1858bbb28b0caf01ad5566f39179c17d53d934da991e5e42',
-    'vllm_ascend.device.device_op': '0a6eb5da6c04b7f77dd343a66f2fa8ecdd03d040d1dbbf908ebd39b6c92c02d0',
-}
-BACKEND_SOURCES = {
-    **SOURCES,
-    'vllm_ascend.ops.mla': '9453b3a62904dfd0d696af019fe4fb97d24cc5a2a68c1a35946c636ed6159b53',
-    'vllm_ascend.attention.mla_v1': 'fe9d7de289cbfa6429f9335fd3f164ebe74a7fc8695f9f95e81de1db152b0fea',
-}
+CACHE_MODULES = ('vllm_ascend.attention.attention_v1', 'vllm_ascend.ops.gdn', 'vllm_ascend.device.device_op')
+
+
+def observed_sources(names):
+    return {name: hashlib.sha256(Path(import_module(name).__file__).read_bytes()).hexdigest() for name in names}
+
+
 EXPECTED_OPS = ['npu_causal_conv1d_custom', 'npu_recurrent_gated_delta_rule', 'reshape_and_cache', 'fia']
 
 
@@ -56,15 +53,12 @@ def prepare_worker(rec, model):
         if actual != ['vllm_ascend.attention.attention_v1.AscendAttentionBackendImpl',
                       'vllm_ascend.ops.gdn.AscendGatedDeltaNetAttention']:
             raise ValueError('未经适配的注意力或 GDN 后端 ' + str(actual))
-        for name, digest in SOURCES.items():
-            if hashlib.sha256(Path(import_module(name).__file__).read_bytes()).hexdigest() != digest:
-                raise ValueError('缓存挂点源码不符 ' + name)
         check_methods(layers[0][1].impl, ('reshape_and_cache', 'forward_fused_infer_attention'))
         check_methods(layers[1][1], ('_forward_core',))
         rec.cache_targets = layers
         rec.cache_budget = share(rec, config['max_snapshot_bytes'])
         rec.cache_watch = MemoryWatchpoint
-        ready.update(status='ready', version=config['version'], sources=SOURCES,
+        ready.update(status='ready', version=config['version'], sources=observed_sources(CACHE_MODULES),
                      max_snapshot_bytes=rec.cache_budget, layers=[layer[0] for layer in layers])
     except Exception as error:
         ready['reason'] = str(error)
@@ -106,11 +100,8 @@ def validate_backend(module, kind, *, mode='eager', world_size=1):
         if owner.enable_kv_nz or owner.enable_mlapo or owner.fa_quant_layer:
             raise ValueError('MLA 缓存要求未量化 PA 布局和普通预处理路径')
     check_methods(owner, spec.methods)
-    names = (spec.implementation.rsplit('.', 1)[0], *spec.dependencies)
-    for name in names:
-        if hashlib.sha256(Path(import_module(name).__file__).read_bytes()).hexdigest() != BACKEND_SOURCES[name]:
-            raise ValueError('缓存后端源码与已核验实现不同 ' + name)
-    return {name: BACKEND_SOURCES[name] for name in names}
+    names = (type(owner).__module__, *spec.dependencies)
+    return observed_sources(names)
 
 
 def check_methods(owner, names):

@@ -42,6 +42,8 @@ def check_issued(request):
         if native != archived.get('expected', archived):
             raise ValueError('单题 NPU 重放协议不属于首轮回执')
         request = {**request, 'native_request': native}
+    if 'diagnostic_capture_deployment' in value['npu_replay']:
+        request = {**request,'diagnostic_capture_deployment':value['npu_replay']['diagnostic_capture_deployment']}
     expected = collection_request({'quality': quality, 'request': request}, original, value['case'])
     if value != expected:
         raise ValueError('诊断请求与上游签发的模型、前文、首差或容差不符')

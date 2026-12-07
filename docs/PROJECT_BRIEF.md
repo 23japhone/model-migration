@@ -37,6 +37,8 @@
 
 2026-11-30 合入本地 `dev` 的客户流程已通过离线验收。用例覆盖共同题得分触发 Token 选题、用 CPU 重算同输入模块、仅对超限调用下钻 L1。真实 GPU 预测与 NPU 首差的联合复现、对应 L0/L1 设备采集仍待验收。[任务质量与选题](TESTING.md#第一层成绩与-token-选题) · [模块与 API 诊断](TESTING.md#npucpu-第三层诊断) · [已有单机 TP 实测范围](TESTING.md#单卡与单机纯-tp-的三层对齐)
 
+客户任务可以通过 `environment.execution_mode` 请求整图或分段图。自动部署、普通 EvalScope、Token 预测、NPU/CPU 模块和 API 诊断、服务三步定界分别保存自己的回执。支持范围为同步文本、单个活动请求、BF16、冷前缀、单机单卡或纯 TP。设备上实际到达的阶段见[图模式分项验收](TESTING.md#整图和分段图的精度流程)。
+
 截至 2026-11-26，`verify-agent` 可独立采集 msProbe 张量并通过 mindie-debugger 观察已适配层的缓存状态。普通注意力和 GDN 的单机同步 Eager 采集按所选物理卡数工作。Llama 和 Qwen 的单卡、双卡已有 NPU 实测，四卡和八卡已通过离线验证。单卡还分别验收了 Llama 和 Qwen 的 ACLGraph 文本请求，以及 DeepSeek-V2-Lite-Chat 的 Eager MLA 缓存。单卡同步文本批次已有双模型全程数值对照。异步批次已有 Llama 共享前向的请求归属和双模型单前向数值证据，双模型多请求全程联合验收待完成。[使用契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md) · [按模型和模式查看实测证据](MSPROBE_RUNTIME_CAPTURE.md)
 
 2026-11-05，缺省镜像选择功能 `e6dc69e` 已通过 `1a21cf0` 合入本地 `dev`。客户未指定镜像时，准备阶段从官方 Quay 选版，客户入口将选中的标签和目标平台 digest 交给镜像任务。同一任务续接沿用冻结的选择。显式镜像和模板的用法见[缺省镜像选择](../skills/vllm-model-migration/references/customer-task.md#缺省镜像选择)。
@@ -48,8 +50,8 @@ GSM8K 派生目录生成默认 main 配置并将 README 纳入摘要，default/m
 - 客户输入保留 model、environment、accuracy 三组；组内按字段支持缺失、null、整数 -1。模型名、容器名、设备候选池和数据选择按证据解析、冻结；明确 prompt 先于默认值合成，数据集保持名称序列并逐字段补值。
 - 数据路径缺失时，Agent 查官方来源及有依据的默认本地位置，通过内部 default_local 先尝试读取；默认位置明确不存在或官方未提供默认位置时下载到客户指定路径，坏数据保留并报错。评测继续绑定准备回执路径；默认目录复用与下载分支的证据仍为离线回归，详见[默认目录契约](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md#指定路径缺失时的来源选择)。
 - 客户 EvalScope 首次正式准备或显式升级时调用原版安装脚本，首次默认共享 venv；续接继承基础 Python/venv，成功后固定实际 EvalScope 版本，操作开关每次明确指定。配置冲突和实际漂移在安装前核验。AISBench 与资产 SDK 保持各自准备流程。
-- 客户新部署通过公开只读观察生成原生模板输入，按模板能力关闭 thinking，功能与普通精度测试共用 8192 输出预算。部署容量纳入两者最大输入长度。三种功能接口须完整结束、真实输入用量一致。固定算术题逐条匹配预设完整答案，未命中的回答交给 Agent 复核。见[功能输入契约](../skills/vllm-model-migration/references/customer-observations.md#功能输入与生成预算)。
-- 完整 EvalScope 流程要求部署功能、全部必需精度项及三个 JSON 的独立 ready 导出回执。性能启动前通过 check_evalscope_handoff.py 核验并显式传递 Python、venv、CLI、版本及本次 PATH；核验 ready 表示环境可交接，两端共用仍须实际进程证据。
+- 客户新部署通过公开只读观察生成原生模板输入，按模板能力关闭 thinking，功能与普通精度测试共用 `accuracy.max_output_tokens` 指定的输出预算，默认 8192。部署容量纳入两者最大输入长度。三种功能接口须完整结束、真实输入用量一致。固定算术题逐条匹配预设完整答案，未命中的回答交给 Agent 复核。见[功能输入契约](../skills/vllm-model-migration/references/customer-observations.md#功能输入与生成预算)。
+- 完整 EvalScope 流程要求部署功能、全部必需精度项及三个 JSON 的独立 `ready` 回执。msProbe 包装启动后，使用归档证据导出三个 JSON 已通过[离线验证](TESTING.md#msprobe-包装启动后的三文件交付)。性能启动前通过 `check_evalscope_handoff.py` 核验并传递 Python、venv、CLI、版本及本次 PATH。两端共用环境仍须实际进程证据。
 
 当前离线证据及命令统一见[验证基准](TESTING.md#当前验证基准)。原服务器已验证镜像、catalog、上下文预算、已退出同名容器替换，以及 Qwen3.5-27B 复用服务和新建服务的文本/Chat/SSE功能；一项 C-Eval 子集取得有效评分。后续因服务收到停止信号而中断，具体发起者仍无法确认，完整客户结果为 blocked；不据此推导服务当前存活或全流程完成。历次职责与结构背景见[实现记录](CUSTOMER_WORKFLOW_IMPLEMENTATION.md)，近期修复的 RED-GREEN 和实测范围见验证文档；历史提交前状态不作为当前 Git 或部署状态。
 

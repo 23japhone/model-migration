@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from .. import state
 from ..decode_cache.plan import step_position
-from . import members
+from . import members, single_dispatch
 from ..async_batch import retire
 
 accepting = ContextVar('verify_accept_batch', default=None)
@@ -60,13 +60,14 @@ def accepted(plan, request, result):
     folder = members.member(group, trace)
     try:
         token, = result[0]
+        single_dispatch.verify_suffix(request, result[0])
         index = request.num_output_tokens - 1
         path = folder / f'accepted-{index}.json'
         if path.exists():
             raise ValueError('同一输出序号被重复接受')
         if plan.get('asynchronous'):
             plan.setdefault('_accepted', {})[request.request_id] = index
-        state.write(path, {'internal_id': request.request_id, 'output_index': index,
+        state.publish(path, {'internal_id': request.request_id, 'output_index': index,
                            'forward_id': plan['forward_id'], 'token_id': token})
     except Exception as error:
         state.fail(folder, error)
@@ -81,6 +82,11 @@ def install(cls):
     def scheduled(self, *args, **kwargs):
         output = schedule(self, *args, **kwargs)
         group = members.active()
+        if not group:
+            try:
+                single_dispatch.bind(output, self)
+            except Exception as error:
+                state.fail(state.active() or state.root(), error)
         if group:
             try:
                 ordinal = getattr(self, '_verify_batch_ordinal', 0)
@@ -90,9 +96,14 @@ def install(cls):
                 state.fail(group, error)
         return output
 
+    from ..bindings.arguments import observe_arguments
+    returned = observe_arguments(update, 'scheduler_output', 'model_runner_output')
+
     @wraps(update)
-    def updated(self, scheduler_output, model_runner_output, *args, **kwargs):
+    def updated(self, *args, **kwargs):
+        scheduler_output, model_runner_output = returned(self, *args, **kwargs)
         plan = getattr(scheduler_output, '_verify_batch', None)
+        dispatch = single_dispatch.current.set(getattr(scheduler_output, "_verify_forward", None))
         context = accepting.set(plan)
         asynchronous = plan and plan.get('asynchronous')
         dispositions = {}
@@ -106,11 +117,12 @@ def install(cls):
                 except Exception as error:
                     group = state.root() / plan['group_id']
                     state.write(group / ('samples-' + plan['forward_id'] + '.json'), {'error': str(error)})
-            result = update(self, scheduler_output, model_runner_output, *args, **kwargs)
+            result = update(self, *args, **kwargs)
             failed = False
             return result
         finally:
             accepting.reset(context)
+            single_dispatch.current.reset(dispatch)
             if asynchronous:
                 try:
                     retire.complete(plan, dispositions, failed)

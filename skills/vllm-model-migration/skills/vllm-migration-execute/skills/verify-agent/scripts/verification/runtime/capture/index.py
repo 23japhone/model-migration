@@ -71,7 +71,13 @@ def prediction_values(folder, frame, accepted, ready, mapped, outputs, index):
         meta = frame[name]
         if meta['size'] != ready['vocab_size']:
             raise ValueError(f'输出 {index} 的 {name} 不是完整词表')
-        refs[name] = {**meta, **file_ref(folder / meta['file'], folder)}
+        reference = file_ref(folder / meta['file'], folder)
+        if ready.get('capture_protocol') == 2:
+            from .adapters.alignment.vector_origin import verify
+            verify(folder, frame, name)
+            if reference['sha256'] != meta['sha256']:
+                raise ValueError(f'输出 {index} 的 {name} 与 worker 生产时的摘要不同')
+        refs[name] = {**meta, **reference}
     raw, scores = vector(refs['raw']), vector(refs['scores'])
     candidate = max(range(len(scores)), key=scores.__getitem__)
     sample = {}

@@ -15,7 +15,10 @@ def resource(reference):
     handoff=bound({'path':raw['evidence']['handoff'],'sha256':raw['detailed_report']['handoff_sha256']})
     final=handoff.get('final_service')
     if not isinstance(final,dict) or final.get('state')!='retained':raise ValueError('精度服务未保留或资源交接无效')
-    return {'deployment':reference,'handoff':{'path':raw['evidence']['handoff'],'sha256':raw['detailed_report']['handoff_sha256']},
+    from migration_contracts.graph_mode import MODES, declared
+    mode = declared(raw['inputs']['service'].get('command', []))
+    graph = {'execution_mode': mode} if mode in MODES else {}
+    return {**graph, 'deployment':reference,'handoff':{'path':raw['evidence']['handoff'],'sha256':raw['detailed_report']['handoff_sha256']},
             'lifecycle_owner':'verify-agent','stage_ownership':'delegated',
             'service_ownership':raw['inputs']['service']['ownership'],'endpoint':handoff['endpoint'],
             'model':handoff.get('model'),'workers':handoff.get('workers'),'final_service':handoff['final_service'],

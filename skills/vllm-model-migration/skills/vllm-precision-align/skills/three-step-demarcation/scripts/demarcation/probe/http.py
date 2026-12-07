@@ -55,11 +55,15 @@ class Client:
             if len(raw) > MAX_BYTES:
                 raise ValueError('响应超过证据大小限制')
             record['status'] = response.status
-            self._ledger.append(record)
             if response.status != 200:
+                self._ledger.append(record)
                 return False, 'HTTP %s: %s' % (response.status,
                                               raw.decode('utf-8', errors='ignore')[:300])
-            return True, json.loads(raw.decode('utf-8'))
+            value = json.loads(raw.decode('utf-8'))
+            if isinstance(value, dict) and isinstance(value.get('id'), str):
+                record['response_id'] = value['id']
+            self._ledger.append(record)
+            return True, value
         except (OSError, ValueError, http.client.HTTPException) as error:
             record['error'] = str(error)
             self._ledger.append(record)
