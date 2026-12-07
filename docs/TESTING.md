@@ -78,20 +78,22 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/worker_capture 
 
 2026-12-02，功能提交 `4edbded` 合入本地 `dev`（`3691e4d`）。该版本的全量离线回归共 1177 项，1174 项通过，3 项因解释器缺少可选 msProbe 跳过。
 
-离线回归通过客户公开入口分别触发预填充和解码。使用 40 层、缩小宽度的 BF16 模型，保留 5:1 的查询头与 KV 头比例；每次前向产生并比较 565 次模块调用，包括根模块和独立词表投影。另用两层模型核验分块预填充、共享 RoPE、跨页历史、错误写槽和子模块输出损坏时的逐调用结果。官方权重及 NPU 上新版采集器的端到端结果仍待实机验收。[模块回归](../tests/vllm-model-migration/tensor_alignment/test_qwen3_l0.py) · [客户入口回归](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
+离线回归通过客户公开入口分别触发预填充和解码。使用 40 层、缩小宽度的 BF16 模型，保留 5:1 的查询头与 KV 头比例；每次前向产生并比较 565 次模块调用，包括根模块和独立词表投影。另用两层模型核验分块预填充、共享 RoPE、跨页历史、错误写槽和子模块输出损坏时的逐调用结果。[模块回归](../tests/vllm-model-migration/tensor_alignment/test_qwen3_l0.py) · [客户入口回归](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
 
 ```bash
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_qwen3_l0.py -v
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_cases -p test_customer_module_cpu.py -k qwen3 -v
 ```
 
-两道题的历史 NPU 采集各有 563 条 `unresolved` 记录，另各有一次 `logits_processor` 因输出头对象无法封存而缺失。单独取两题中各 40 次 `AscendSiluAndMul` 的输入和输出，校验文件与张量值摘要后执行 CPU 激活参考，80 次均与 NPU 输出逐元素相等，最大绝对误差为 0。这项实物复核仅覆盖该激活函数。[真实模型验收](ROADMAP.md#客户三层精度实机验收)
+两道题的历史 NPU 采集各有 563 条 `unresolved` 记录，另各有一次 `logits_processor` 因输出头对象无法封存而缺失。单独取两题中各 40 次 `AscendSiluAndMul` 的输入和输出，校验文件与张量值摘要后执行 CPU 激活参考，80 次均与 NPU 输出逐元素相等，最大绝对误差为 0。这项实物复核仅覆盖该激活函数。
+
+2026-12-04，版本 `98b1bcc` 在 Ascend 910B2 上对 Qwen3-14B 单卡 BF16 同步 Eager 的固定输入执行 L0。预填充和解码各观察并比较了 565 次模块调用、885 个槽位，均无覆盖缺口。按冻结容差，预填充有 156 次调用超差，解码有 149 次超差。两阶段各有 40 个 MLP 使用 vLLM 的上游前向。从实际质量退化题自动选题、关联 GPU/NPU 首差仍需单独验收。归档 `report.json` 的 SHA256 为 `4f0119b6192c05d5bd46c40c3eb882f6249cdcaabd9ae99c31e4ac909e1e3b37`。[待验收范围](ROADMAP.md#客户三层精度实机验收)
 
 ### L0 的上游模块前向
 
 在装有 CPU PyTorch、vLLM 和 Transformers 的解释器中，用以下两条命令验证当前安装包。第一条覆盖非默认 Softplus、多通道 PReLU、vLLM 原生父前向、Transformers 门控 MLP、错误布局和依赖缺失。第二条通过客户入口分别核对 40 层缩宽 BF16 用例的预填充和解码，每阶段 565 次模块调用、40 次完整 MLP，并核对单次 MLP 输出超差时的 L1 目标。两组均使用本地产生的张量。[上游前向用例](../tests/vllm-model-migration/tensor_alignment/test_upstream_forward.py) · [客户入口用例](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
 
-2026-12-04，使用基点 `8e569bf` 的 worker 与客户诊断请求生成旧格式的预填充和解码包。新旧比较器读取同一包，除输出报告路径外逐字段相同。用新版 worker 对相同输入重新采集，两阶段各 565 个调用身份、885 个槽位结果与基点一致，未覆盖数均为零。每阶段 40 个 MLP 运行了本地 Transformers 的父前向，单独的 vLLM 用例运行了本地 vLLM 的父前向。环境为 PyTorch 2.10.0、vLLM 0.19.1、Transformers 5.6.2。这次使用缩宽模型和合成张量，官方权重的 NPU 采集仍待实机验收。
+2026-12-04，使用基点 `8e569bf` 的 worker 与客户诊断请求生成旧格式的预填充和解码包。新旧比较器读取同一包，除输出报告路径外逐字段相同。用新版 worker 对相同输入重新采集，两阶段各 565 个调用身份、885 个槽位结果与基点一致，未覆盖数均为零。每阶段 40 个 MLP 运行了本地 Transformers 的父前向，单独的 vLLM 用例运行了本地 vLLM 的父前向。环境为 PyTorch 2.10.0、vLLM 0.19.1、Transformers 5.6.2。这次离线对照使用缩宽模型和合成张量。全尺寸模型的单卡运行见[Qwen3-14B 的 L0 模块重算](#qwen3-14b-的-l0-模块重算)。
 
 ```bash
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_upstream_forward.py -v
