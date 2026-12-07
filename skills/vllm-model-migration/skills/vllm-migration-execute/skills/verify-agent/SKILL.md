@@ -32,7 +32,7 @@ python3 /实际技能目录/scripts/verify.py \
 
 公开入口另支持 --action review、--action stop 和只读 --action inspect-devices，沿用相同四个参数。详见契约及[输入模板](assets/request.example.json)。计划不读目标资产、构建镜像、启动服务或创建运行目录。实际执行的每次尝试写入独立目录。
 
-需要为后续精度采集准备 msProbe 时，在同一 verify 请求声明可选的 `worker_capture`。从最终部署交接核对准备回执、配置摘要及服务终态，见[采集准备契约](references/contract.md#msprobe-采集准备)。对有真实进程就绪证据的单卡同步 Eager retained 服务，用 `capture-one` 采集单条文本请求，再用 `capture-read` 按输出序号回查全部解码层。见[Eager 采集与回查](references/contract.md#eager-单请求采集与回查)。
+需要为后续精度采集准备 msProbe 时，在同一 verify 请求声明可选的 `worker_capture`。普通自有部署也会[准备调试包并记录安装回执](references/contract.md#调试依赖自动准备)。从最终部署交接核对准备回执、配置摘要及服务终态，见[采集准备契约](references/contract.md#msprobe-采集准备)。对有真实进程就绪证据的单卡同步 Eager retained 服务，用 `capture-one` 采集单条文本请求，再用 `capture-read` 按输出序号回查全部解码层。见[Eager 采集与回查](references/contract.md#eager-单请求采集与回查)。
 
 ## 证据与失败边界
 

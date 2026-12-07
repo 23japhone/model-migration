@@ -107,6 +107,8 @@ def migrate(session, task, observations, jobs, work_root, supplied):
     allocation = recovery.allocate(session, {**deployment.allocation_request(task, host, spec),
                                             'observation': session.value['steps']['host_observation']['receipt']}, work_root)
     verification = deployment.verify(task, asset, prepared, observations, allocation, host['port'], context_length, functional)
+    if 'debug_tool_install' in supplied:
+        verification['debug_tool_install'] = supplied['debug_tool_install']
     token_deployment.attach(session, task, verification, recipe.get('image_observation'))
     verify_ref = session.artifact('verify', verification)
     request = {'schema_version': '1.0', 'preparation': session.value['steps']['preparation']['receipt'],

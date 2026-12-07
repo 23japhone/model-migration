@@ -10,6 +10,7 @@ from ..evidence import safe_text, write_json
 from ..devices.policy import creation_environment
 from .execution import docker_prefix
 from . import startup
+from ..debug_tools.deployment import wheel_mount
 
 
 def inspect(container, attempt, phase, timeout=120):
@@ -50,6 +51,8 @@ def create(request, attempt, nonce):
     for mount in config['mounts']:
         value = 'type=bind,src=' + mount['source'] + ',dst=' + mount['target']
         argv += ['--mount', value + (',readonly' if mount['read_only'] else '')]
+    extra_mount, wheelhouse = wheel_mount(request, nonce)
+    argv.extend(extra_mount)
     for key, value in creation_environment(request).items():argv += ['--env', key + '=' + value]
     if request['runtime'].get('cwd'):argv += ['--workdir', request['runtime']['cwd']]
     argv += ['--entrypoint', request['runtime']['python'], image, '-c', 'import time; time.sleep(604800)']
@@ -58,6 +61,8 @@ def create(request, attempt, nonce):
     # 后续外部操作前保存CID，启动失败时仍能按精确身份恢复清理。
     resource = {'kind': 'docker', 'ownership': 'owned', 'nonce': nonce,
                 'identity': {'container_id': container, 'image_id': image, 'started_at': None}}
+    if wheelhouse:
+        resource['debug_wheelhouse'] = wheelhouse
     write_json(attempt / 'resource-pending.json', resource)
     run(['docker', 'start', container], attempt / 'container-start')
     observed = inspect(container, attempt, 'container-created')

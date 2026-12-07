@@ -145,6 +145,7 @@ class ReadinessTests(unittest.TestCase):
         self.enterContext(patch.object(runner, 'collect', return_value={'errors': [], 'model': {'architectures': []}}))
         self.enterContext(patch.object(carrier, 'prepare', return_value=self.resource))
         self.enterContext(patch.object(carrier, 'resolve_devices', side_effect=lambda req, *_: req))
+        self.enterContext(patch.object(runner.debug_tools, 'prepare'))
         self.enterContext(patch.object(carrier, 'inspect_runtime', return_value={}))
         self.enterContext(patch.object(carrier, 'check_registration', return_value={}))
         self.enterContext(patch.object(carrier, 'service_logs', side_effect=logs))

@@ -4,6 +4,17 @@
 
 ## 当前验证基准
 
+### 调试包缺失时自动安装
+
+在临时 venv 中运行真实的 pip，用带摘要的测试 wheel 覆盖两包均缺、只缺其一、已安装复用、依赖冲突和并发安装。Docker 执行边界、上游下载和原生图扩展构建使用替身。专项用例可从仓库根目录运行。
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/debug_tools -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/worker_capture -p test_preparation.py -v
+```
+
+现场可按部署报告里的 `detailed_report.debug_tools.receipt.path` 核对目标解释器、两个包的状态和安装摘要。设备上的原生 ACLGraph 扩展加载和实际采集留待真机验收。[NPU 部署验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md#调试依赖自动准备) · [GPU 定点采集步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md#gpu-调试依赖)
+
 ### 三层精度比较的离线回归
 
 用 `python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q` 运行本地回归。质量输入覆盖历史基线、指标和逐题分数。Token 用相同与超差的预测核对容差边界、首差位置、质量复现和客户摘要。FULL、PIECEWISE 各覆盖 TP1 和 TP2 的图轨迹缺失场景，非输出 rank 缺项单列，预测原件摘要损坏则记录受影响的题目。张量回归覆盖历史计划 SHA256、L0 模块 CPU 重算，以及 L1 缺少部署和具有复测条件时的行为。L1 的设备调用由测试替身提供。

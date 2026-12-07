@@ -79,6 +79,8 @@ def seal_handoff(attempt, manifest, final):
     details = manifest['detailed_report']
     value = json.loads(handoff.read_text())
     value['final_service'] = final
+    if 'debug_tools' in details:
+        value['debug_tools'] = details['debug_tools']
     if 'worker_capture' in details and any(row['step'] == 'final_handoff' and row['status'] == 'succeeded'
                                            for row in details.get('ledger', [])):
         value['worker_capture'] = details['worker_capture']

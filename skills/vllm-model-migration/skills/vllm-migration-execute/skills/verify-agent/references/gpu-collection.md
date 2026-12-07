@@ -1,6 +1,6 @@
 # 客户 GPU 单机采集
 
-在已有 CUDA、PyTorch、vLLM 和同一模型文件的 GPU 主机上执行。代码按 vLLM V1 的 v0.20.2 同步 GPUModelRunner 接口实现。客户 Token 阶段从 GPU 取回预测包。客户第三层按[诊断契约](../../../../vllm-precision-align/references/tensor.md#客户任务与独立入口)使用 NPU 与 CPU。独立 GPU/NPU 张量比较需要在 GPU 实装 msProbe，预测采集能读取其版本时附带已识别模块清单。支持单文本请求、单返回、非流式、贪心、TP=1 或单机纯 TP。用 GPU 主机实际可见的 `nvidia-smi` 物理编号按 rank 顺序传入。worker 会读取本卡的 CUDA UUID 与所选设备逐一核对。
+在已有 CUDA、PyTorch、vLLM 和同一模型文件的 GPU 主机上执行。代码按 vLLM V1 的 v0.20.2 同步 GPUModelRunner 接口实现。客户 Token 阶段从 GPU 取回预测包。客户第三层按[诊断契约](../../../../vllm-precision-align/references/tensor.md#客户任务与独立入口)使用 NPU 与 CPU。GPU 定点张量采集在引擎启动前按冻结版本补装缺失的 msProbe，预测采集能读取其版本时附带已识别模块清单。支持单文本请求、单返回、非流式、贪心、TP=1 或单机纯 TP。用 GPU 主机实际可见的 `nvidia-smi` 物理编号按 rank 顺序传入。worker 会读取本卡的 CUDA UUID 与所选设备逐一核对。
 
 ## 第二遍 GPU 预测
 
@@ -18,6 +18,10 @@ GPU_CLI="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent
 每个 rank 在同一次调度中收到相同的前向标识，并核验真实前文及输出行。只在输出 rank 保存完整有效词表的原始 logits、贪心选词前最后一份规则处理分数的 FP64 softmax 及候选 ID。封存时逐步核对 EngineCore 实际接受 ID、最终返回 ID 和该步每个 rank 的原始记录。分块 prefill 中未出词的块不生成预测样本。第二遍独立命令没有数据集评分器，同轮评分的 review 会记录为 unavailable，预测向量仍可比较。
 
 整体复制 `$NEW_TOKEN_DIR`，保留子目录名字和文件字节。将 `token-bundle.json` 在接收端的绝对路径及其 SHA256 交给客户流程的 `context.evidence`。包内预测记录、评分状态、冻结请求、可用的 `tensor-inventory.json` 和二进制向量使用相对路径。逐题失败信息见 `collection-errors.json`。已有成功题仍生成预测包，命令以非零退出码提示缺项。
+
+### GPU 调试依赖
+
+使用 `tensor-plan-v1` 时，主进程先在调用 `gpu_collect.py` 的 Python 中按 `runtime_versions.gpu.msprobe` 准备 msProbe。各 TP rank 启动后复核实际版本。在原命令附加 `--debug-wheelhouse /data/debug-wheels` 可完全离线安装；目录和摘要格式见[调试依赖契约](contract.md#调试依赖自动准备)。先查看输出目录的 `debug-tool-preparation.json`：缺包安装成功为 `installed`，已就绪为 `reused`。准备失败时返回非零退出码，原因写入回执，引擎尚未加载。再次执行请指定新的输出目录，沿用同一 Python 即可验证复用。仅运行 Token 预测时，msProbe 仍为可选。
 
 ## 第二遍 CUDA Graph 预测
 

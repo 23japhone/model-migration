@@ -8,6 +8,7 @@ import sys
 
 from . import request as inputs
 from . import outputs
+from .debug_tools.deployment import describe as debug_plan
 from .evidence import safe_text
 from .runtime.capture import action as capture_action
 from .runtime.capture import session as capture_session
@@ -67,7 +68,10 @@ def main():
         print('输入无效：' + safe_text(error), file=sys.stderr)
         return 2
     if args.plan:
-        print(json.dumps({'status': 'not_run', 'operation': args.action, 'request': request}, ensure_ascii=False))
+        plan = {'status': 'not_run', 'operation': args.action, 'request': request}
+        if args.action == 'verify':
+            plan['debug_tools'] = debug_plan(request)
+        print(json.dumps(plan, ensure_ascii=False))
         return 0
     operation = {'capture-session': capture_session.run, 'capture-one': capture_action.run, 'capture-read': capture_action.lookup,
                  'verify': run, 'review': review, 'stop': stop, 'inspect-devices': inspect_devices}[args.action]
