@@ -33,7 +33,7 @@
 
 ## 结果、失败及资源
 
-`work-root/run-id/vllm-migration-execute/UUID` 包含 migration-manifest.json、task-ledger.json、migration-handoff.json、冻结请求、计划/执行stdout/stderr与process记录，以及子任务/容器复制的证据。共同外层保持1.0；conclusions包含preparation、migration、functional_validation。verify 的七项基础结论全部通过、success=true 且部署交接完整时，迁移阶段才可通过。声明 ACLGraph 采集时，还须验证 graph_execution。
+`work-root/run-id/vllm-migration-execute/UUID` 包含 migration-manifest.json、task-ledger.json、migration-handoff.json、冻结请求、计划/执行stdout/stderr与process记录，以及子任务/容器复制的证据。共同外层保持1.0；conclusions包含preparation、migration、functional_validation。verify 的七项基础结论全部通过、success=true 且部署交接完整时，迁移阶段才可通过。声明量化的模型还须通过 `quantization` 并核对量化回执。声明 ACLGraph 采集时还须通过 `graph_execution`。
 
 指定 register_container 时，静态资源按总入口规则从当前目录枚举，无需构建清单；复制前后核对源和目标集合及字节摘要。本次成功复制的实际身份另存为 `registration-resource-identity.json`，格式仍为相对总 Skill 根的路径到 SHA256 映射，不改变请求或阶段结果外层，也不改写历史记录。资源变化或身份写入失败时不继续本次注册，不自动重试。
 

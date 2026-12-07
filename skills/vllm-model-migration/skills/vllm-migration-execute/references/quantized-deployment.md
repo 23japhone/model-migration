@@ -38,10 +38,10 @@
 }
 ```
 
-在目标机的仓库根执行。替换示例路径和运行标识。计划检查只读取顶层输入，正式运行会按请求启动服务并执行功能用例。
+在目标机进入完整的 `vllm-model-migration` Skill 目录，其中包含 `SKILL.md`、`scripts/migrate.py` 和 `skills/`。将请求文件和包外运行目录替换为目标机上的真实绝对路径，避开符号链接，并填写本次运行标识。`--plan` 只检查顶层输入与输出路径。第二条命令启动服务并执行功能用例。
 
 ```bash
-stage=skills/vllm-model-migration/skills/vllm-migration-execute/scripts/execute.py
+stage=skills/vllm-migration-execute/scripts/execute.py
 python3 -B "$stage" --request /data/acceptance/stage.request.json \
   --work-root /data/acceptance/runs --run-id quant-eager-tp1 --plan
 python3 -B "$stage" --request /data/acceptance/stage.request.json \
@@ -52,7 +52,7 @@ python3 -B "$stage" --request /data/acceptance/stage.request.json \
 
 ## 判读与留存
 
-打开阶段输出的 `manifest`，从 `tasks.verify.receipt.path` 读取原始 `verification-manifest.json`。检查 `conclusions.quantization`、`functional_protocol` 和 `semantic`。图请求另查 `graph_execution`。所有必需项通过且阶段为 `completed` 后，该组合完成验收。
+打开阶段输出的 `manifest`，从 `tasks.verify.receipt.path` 读取原始 `verification-manifest.json`。检查 `conclusions.quantization`、`functional_protocol` 和 `semantic`。图请求另查 `graph_execution`。若原始报告的 `semantic` 为 `review_required`，按[阶段复核流程](contract.md#finalize-请求)完成复核，从新阶段清单的 `tasks.verify.review` 查阅语义结论。所有必需项通过且阶段为 `completed` 后，该组合完成验收。
 
 | 量化结论 | 含义与定位 |
 | --- | --- |
