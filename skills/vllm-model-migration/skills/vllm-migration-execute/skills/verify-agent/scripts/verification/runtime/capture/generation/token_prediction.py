@@ -167,7 +167,7 @@ def seal(request, authority, handoff, folder, intent, ready):
     if len(list(folder.glob('accepted-*.json'))) != len(tokens):
         raise ValueError('调度器接受数量与最终响应不符')
     sample_path = folder / 'token-sample.json'
-    write_json(sample_path, {'evidence_kind': 'runtime', 'sample_id': intent['sample_key'],
+    write_json(sample_path, {'sample_id': intent['sample_key'],
                             'prompt_token_ids': mapped['prompt_ids'], 'output_token_ids': tokens,
                             'stop_reason': termination(engine['finish_reason'], stop_trigger),
                             'raw_logits': raw, 'processed_probs': probs, **extra})

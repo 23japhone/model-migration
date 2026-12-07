@@ -61,6 +61,14 @@ def omitted(value):
     return value is None or type(value) is int and value == -1
 
 
+def without_legacy_labels(value):
+    if isinstance(value, list):
+        return [without_legacy_labels(item) for item in value]
+    if isinstance(value, dict):
+        return {key: without_legacy_labels(item) for key, item in value.items() if key != 'evidence_kind'}
+    return value
+
+
 def normalize_score(item, basis):
     if not isinstance(item, dict) or not isinstance(item.get("metric"), str) or not item["metric"].strip():
         raise ValueError("GPU 分数缺少指标")
@@ -173,6 +181,7 @@ def operation_for(action, value):
         token.token_request(value)
         return token.run
     request(value)
+    value['baseline'] = without_legacy_labels(value['baseline'])
     if 'ordinary_sources' in value:
         return run
     value["baseline"] = normalize_baseline(value["baseline"], value.get("baseline_source"))

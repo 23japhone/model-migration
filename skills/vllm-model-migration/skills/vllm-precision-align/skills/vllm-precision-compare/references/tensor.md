@@ -62,7 +62,7 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 ## 实物与来源
 
-`tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase`、`rank` 和实际来源 `evidence_kind`。单卡独立包使用 `rank=0`。多卡时每个子包填写实际 rank，比较入口读取[本端总索引](#单机多卡-tp-原件)。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。
+`tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase` 和 `rank`。单卡独立包使用 `rank=0`。多卡时每个子包填写实际 rank，比较入口读取[本端总索引](#单机多卡-tp-原件)。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。
 
 `tensors[]` 每项指明 `call`、`slot`、相对该包目录的 `path`、`sha256`、实际 `shape`、`dtype`（如 `bfloat16`）和 `layout="strided"`。支持单张量 `.pt`（`torch.load(weights_only=True,map_location="cpu")`）及 `.npy`（`allow_pickle=False`）。离散数据保持原 dtype；量化模块需要明确作用范围内的实际编码、比例等状态。稀疏、复数和 PyTorch 量化张量在当前比较器中记为未覆盖。引用路径不得越界或经过符号链接。
 
@@ -70,7 +70,7 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 原生索引还需由目标 worker 记录 `execution.versions`。其中 `torch`、`vllm`、`msprobe` 三个实际版本字符串须逐项匹配计划的 `runtime_versions[hardware]`。
 
-`evidence_kind` 记录每端采集来源。所有标签使用相同的计划绑定、字节摘要、dtype、形状和数值判定。
+两端按同一套规则核对计划绑定、字节摘要、dtype 和形状，再按当前容差计算张量差异。
 
 ## 数值判定与 CPU 参考
 

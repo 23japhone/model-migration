@@ -24,6 +24,17 @@ class QualityContractTests(unittest.TestCase):
         old = json.loads((ROOT / 'assets/template.json').read_text())
         self.assertEqual(old, normalize(old))
 
+    def test_archived_labels_do_not_change_quality_inputs(self):
+        task = raw()
+        baseline = task['accuracy']['gpu_baselines'][0]
+        score = baseline['scores'][0]
+        sample = {'sample_id':42, 'score':1}
+        score['sample_results'] = [sample]
+        expected = normalize(copy.deepcopy(task))
+        for label, data in zip(('runtime', 'synthetic', 'unknown'), (baseline, score, sample)):
+            data['evidence_kind'] = label
+        self.assertEqual(normalize(task), expected)
+
     def test_optional_fields_and_zero_values(self):
         original = raw()
         baseline = normalize(original)['accuracy']['gpu_baselines'][0]

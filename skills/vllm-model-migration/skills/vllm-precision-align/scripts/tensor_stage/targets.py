@@ -99,7 +99,7 @@ def prediction_target(quality, request, case, row):
             'capture_mode': {'world_size':1, 'execution':'eager', 'request_count':1,
                              'scheduling':'synchronous', 'input':'text', 'sampling':'greedy'},
             'static_conditions': measurement.get('static_conditions') or {},
-            'triggers': sorted(report['differences']), 'vocab_size': vocab_size, 'prediction_evidence_kind': row.get('evidence_kind', {})}
+            'triggers': sorted(report['differences']), 'vocab_size': vocab_size}
     return target, measurement, {'gpu': gpu, 'npu': npu}
 
 

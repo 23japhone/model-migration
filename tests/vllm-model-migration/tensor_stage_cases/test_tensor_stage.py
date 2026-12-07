@@ -161,6 +161,16 @@ class TensorStage(unittest.TestCase):
                                   'token_id':record['output_token_ids'][at]})
         return self.put('tensor-'+side+'.json',bundle)
 
+    def test_legacy_plan_keeps_its_original_digest_for_bound_tensors(self):
+        self.action['evidence'] = [self.inventory(side) for side in ('gpu', 'npu')]
+        current = self.get(self.invoke()['plans'][0])
+        self.assertNotIn('prediction_evidence_kind', current)
+        archived = self.put('archived-plan.json', {**current, 'prediction_evidence_kind':{'npu':'synthetic'}})
+        self.action['evidence'] = [archived, *(self.runtime_bundle(archived, side) for side in ('gpu', 'npu'))]
+        report = self.get(self.invoke()['tensor_report'])
+        self.assertEqual(report['cases'][0]['plan'], archived)
+        self.assertEqual(report['alignment_status'], 'aligned')
+
     def test_automatic_plan_preserves_one_sided_fp8_scale(self):
         import hashlib
         import torch
@@ -270,7 +280,7 @@ class TensorStage(unittest.TestCase):
         self.assertEqual((output['alignment_status'], output['target_status']), ('mismatch', 'fail'))
         case = self.get(output['tensor_report'])['cases'][0]
         self.assertNotIn('simulated', case)
-        self.assertEqual(case['evidence_kind'], {'gpu':'synthetic','npu':'synthetic'})
+        self.assertNotIn('evidence_kind', case)
         physical = self.get(case['comparison'])
         self.assertEqual(physical['largest_error']['call'], 'add0')
         self.assertEqual(physical['largest_error']['slot'], 'y')

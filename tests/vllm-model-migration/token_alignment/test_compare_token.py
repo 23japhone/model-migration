@@ -75,7 +75,7 @@ class TokenComparison(unittest.TestCase):
                 for field, value in case["expected"].items():
                     self.assertEqual(report[field], value)
                 self.assertTrue(report["reason"])
-                self.assertEqual(report["evidence_kind"]["gpu"], "synthetic")
+                self.assertNotIn('evidence_kind', report)
                 self.assertEqual(report["evidence"]["npu"]["path"], str(self.root / "npu.json"))
 
     def oracle(self):

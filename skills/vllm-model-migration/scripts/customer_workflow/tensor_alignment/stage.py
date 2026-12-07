@@ -25,7 +25,7 @@ def compare_one(session, key, token, policy, root, evidence=(), deployment=None)
         if 'native_request' in origin['inputs']:
             request['native_request'] = origin['inputs']['native_request']
     result = execute(session, key, 'vllm-precision-align', request, root, action='tensor')
-    return {**{k: result[k] for k in ('status', 'alignment_status', 'comparison_result', 'target_status', 'tensor_report', 'diagnostic_requests', 'evidence_kind') if k in result},
+    return {**{k: result[k] for k in ('status', 'alignment_status', 'comparison_result', 'target_status', 'tensor_report', 'diagnostic_requests') if k in result},
             'stage': session.value['steps'][key]['receipt'], 'quality_report': quality, 'token_report': token['token_report']}
 
 

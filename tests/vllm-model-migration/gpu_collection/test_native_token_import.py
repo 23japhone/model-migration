@@ -44,7 +44,9 @@ class NativeTokenImport(unittest.TestCase):
         case = {**self.case, 'record':self.put(self.folder/'token-record.json',data)}
         case['record']['path'] = 'case-0/token-record.json'
         spec = {'format':'token-prediction-bundle-v1','quality_report_sha256':self.sha, 'hardware':'gpu',
-                'evidence_kind':data['evidence_kind'],'cases':[case]}
+                'cases':[case]}
+        if 'evidence_kind' in data:
+            spec['evidence_kind'] = data['evidence_kind']
         if source:
             spec['source'] = {**self.issued,'path':'request.json'}
         aliases = {('gpu',(self.case['subset'],self.case['sample_id']))}
@@ -84,12 +86,21 @@ class NativeTokenImport(unittest.TestCase):
         original = json.loads(path.read_bytes())
         edits = {'rank':0,'device':'4','forward_id':'other','trace_id':'another',
                  'internal_id':'other-engine','output_index':8,'input_ids':[0],
-                 'positions':[0], 'logits_indices':[8], 'evidence_kind':'runtime'}
+                 'positions':[0], 'logits_indices':[8]}
         for key,value in edits.items():
             with self.subTest(key=key):
                 ref['sha256'] = self.put(path,{**original,key:value})['sha256']
                 gap = self.assert_gap()[0]
                 self.assertEqual((gap['subset'],gap['sample_id']), (self.case['subset'],self.case['sample_id']))
+
+    def test_legacy_worker_annotation_does_not_change_import(self):
+        ref = self.record['native_forwards'][1]['ranks'][1]
+        path = self.folder/ref['path']
+        frame = json.loads(path.read_bytes())
+        ref['sha256'] = self.put(path, {**frame, 'evidence_kind':'synthetic'})['sha256']
+        rows, issues = self.load_record()
+        self.assertFalse(issues)
+        self.assertNotIn('capture_gaps', next(iter(rows.values())))
 
     def test_one_damaged_export_does_not_hide_another_case(self):
         from token_stage.bundles import index_bundles
@@ -98,7 +109,7 @@ class NativeTokenImport(unittest.TestCase):
         valid = {**self.record, 'sample_id':1}
         second = self.put(second_folder/'record.json',valid)
         corrupt = self.put(self.folder/'record.json',self.record)
-        (self.folder/self.record['native_forwards'][1]['ranks'][1]['path']).unlink()
+        (self.folder/self.record['raw_logits'][1]['path']).unlink()
         manifest = {'format':'token-prediction-bundle-v1','quality_report_sha256':self.sha,'evidence_kind':'synthetic',
                     'hardware':'gpu','cases':[{**self.case,'record':{**corrupt,'path':'case-0/record.json'}},
                                              {**self.case,'sample_id':1,'record':{**second,'path':'case-1/record.json'}}]}
@@ -108,12 +119,14 @@ class NativeTokenImport(unittest.TestCase):
         self.assertEqual(set(rows),{('gpu',active)})
         self.assertEqual((gaps[0]['subset'],gaps[0]['sample_id']),missing)
 
-    def test_source_bound_runtime_requires_frames_legacy_and_synthetic_still_load(self):
+    def test_numerical_record_without_frames_survives_import(self):
         del self.record['native_forwards']
         self.assertFalse(self.load_record()[1])
         self.record['evidence_kind'] = 'runtime'
         self.assertFalse(self.load_record(source=False)[1])
-        self.assert_gap()
+        rows, issues = self.load_record()
+        self.assertFalse(issues)
+        self.assertTrue(next(iter(rows.values()))['capture_gaps'])
 
     def test_rank_binding_accepted_order_and_prediction_file_identity(self):
         for kind in ('missing_rank','duplicate_rank','wrong_index','foreign_vector','path_escape','bad_vector_sha','tampered_bytes'):
@@ -134,7 +147,37 @@ class NativeTokenImport(unittest.TestCase):
                     data['processed_probs'][0]['sha256'] = '0'*64
                 else:
                     (self.folder/data['raw_logits'][0]['path']).write_bytes(bytes(6))
-                self.assert_gap(data)
+                if kind == 'missing_rank':
+                    rows, issues = self.load_record(data)
+                    self.assertFalse(issues)
+                    self.assertTrue(next(iter(rows.values()))['capture_gaps'])
+                else:
+                    self.assert_gap(data)
+
+    def test_missing_graph_or_peer_records_do_not_change_token_verdict(self):
+        from token_stage.comparison import process_case
+        key = self.case['subset'], self.case['sample_id']
+        limits = {k:{'atol':0} for k in ('raw_logits','processed_scores')}
+        request = {'quality_report':{'sha256':self.sha}, 'token_alignment':limits}
+        for index,(mode,size) in enumerate((('FULL',1), ('FULL',2), ('PIECEWISE',1), ('PIECEWISE',2))):
+            with self.subTest(mode=mode, tp=size):
+                gpu = copy.deepcopy(self.record)
+                gpu['graph_mode'] = mode
+                gpu['gpu_engine'] = {'vllm':'0.20.2','compilation_config':{'cudagraph_mode':mode,'cudagraph_capture_sizes':[1,2]}}
+                gpu['topology'] = {'tp_size':size, 'devices':gpu['topology']['devices'][:size]}
+                for step in gpu['native_forwards']:
+                    step['ranks'] = step['ranks'][:1]
+                indexed, issues = self.load_record(gpu)
+                self.assertFalse(issues)
+                npu = dict(self.record)
+                if size == 2:
+                    npu['output_token_ids'] = [(npu['output_token_ids'][0]+1) % 3, *npu['output_token_ids'][1:]]
+                indexed['npu',key] = {**self.case, 'record':self.put(self.folder/'npu.json', npu)}
+                row = process_case({**self.case, 'triggers':[]}, index, indexed, self.workspace, request)
+                self.assertEqual(row['result'], 'aligned' if size == 1 else 'mismatch', row)
+                self.assertTrue(row['capture_gaps'])
+                if size == 2:
+                    self.assertEqual(row['first_anomalous_token'], 1)
 
     def make_graph_export(self):
         record = self.record
@@ -167,7 +210,7 @@ class NativeTokenImport(unittest.TestCase):
     def test_original_graph_trace_required_including_non_output_prefill_and_all_ranks(self):
         self.make_graph_export()
         self.assertFalse(self.load_record()[1])
-        for variant in ('missing','reorder','mode','shape','rank','graph','prediction','descriptor','duplicate','non-output'):
+        for variant in ('missing','reorder','mode','shape','rank','graph','prediction','descriptor','duplicate','non-output','no-replay'):
             with self.subTest(variant=variant):
                 data = copy.deepcopy(self.record)
                 step = data['graph_forwards'][0]
@@ -185,7 +228,9 @@ class NativeTokenImport(unittest.TestCase):
                     data['graph_forwards'].pop(0)
                 else:
                     graph = frame['graph_execution']
-                    if variant == 'mode':
+                    if variant == 'no-replay':
+                        graph.pop('replays')
+                    elif variant == 'mode':
                         graph['mode'] = 'NONE'
                     elif variant == 'shape':
                         graph['descriptor']['num_tokens'] = 1
@@ -199,6 +244,11 @@ class NativeTokenImport(unittest.TestCase):
                         graph['replays'][1]['graph_id'] = graph['replays'][0]['graph_id']
                     rank['sha256'] = self.put(file,frame)['sha256']
                 try:
-                    self.assert_gap(data)
+                    if variant in ('missing', 'rank', 'non-output', 'no-replay'):
+                        rows, issues = self.load_record(data)
+                        self.assertFalse(issues)
+                        self.assertTrue(next(iter(rows.values()))['capture_gaps'])
+                    else:
+                        self.assert_gap(data)
                 finally:
                     file.write_bytes(original)

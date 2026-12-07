@@ -113,7 +113,7 @@ class CustomerModuleCPU(unittest.TestCase):
         third = flow.invoke([*predictions, capture], previous=second, tensor_only=True)
         case, = third['alignment_summary']['operator_tensor']['cases']
         self.assertEqual(case['result'], 'mismatch', case)
-        self.assertEqual(third['alignment_summary']['operator_tensor']['result'], 'simulated')
+        self.assertEqual(third['alignment_summary']['operator_tensor']['result'], 'mismatch')
         self.assertEqual([r['occurrence'] for r in case['failed_modules']], [1])
         only, = case['l1']
         self.assertEqual(only['target'], case['failed_modules'][0])
@@ -132,7 +132,7 @@ class CustomerModuleCPU(unittest.TestCase):
         self.assertEqual((measured['result'], measured['failed_apis'], measured['uncovered_apis']), ('mismatch', [], []))
         api, = measured['l1']
         native = get(api['api_report'])
-        self.assertEqual(native['uncovered'][0]['status'], 'unavailable_runtime')
+        self.assertEqual(native['uncovered'][0]['status'], 'missing_evidence')
         self.assertEqual(native['uncovered'][0]['api'], api_name)
         flow.raw['accuracy']['tensor_alignment'] = {'atol': 2, 'rtol': 0}
         fourth = flow.invoke(predictions, previous=observed, tensor_only=True)

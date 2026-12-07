@@ -5,7 +5,7 @@ from ..evidence import bound
 def verified(capture):
     worker = bound(capture['worker_capture']).value
     keys = ('level', 'diagnostic_request', 'targets', 'case', 'position', 'phase', 'forward_id', 'prefix_token_ids',
-            'model_identity', 'modules', 'uncovered', 'evidence_kind', 'topology', 'runtime_versions', 'trace_id')
+            'model_identity', 'modules', 'uncovered', 'topology', 'runtime_versions', 'trace_id')
     if worker['format'] != 'npu-cpu-worker-capture-v1' or any(worker[k] != capture[k] for k in keys):
         raise ValueError('采集包的调用或现场与原始 worker 不同')
     if worker.get('graph_trace') != capture.get('graph_trace'):

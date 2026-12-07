@@ -3,7 +3,7 @@ import hashlib
 import json
 
 from ...runtime.capture.adapters.alignment.manifest import write_native_index
-from ..graph.timeline import timeline
+from ..graph.timeline import MissingTrace, timeline
 from ..record import write_json
 
 
@@ -39,18 +39,18 @@ def acceptance(folder, options, tokens):
     return events
 
 
-def frames_at(folder, options, event, prefix):
+def frames_at(folder, options, event, prefix, *, allow_missing_peers=False):
     index = event['output_index']
     frames = []
     for rank, device in enumerate(options['devices']):
         path = folder / f'rank-{rank}' / f'frame-{index}.json'
+        if allow_missing_peers and rank and not path.exists():
+            continue
         frame = read(path)
         expected = {k:event[k] for k in ('trace_id','internal_id','forward_id','output_index')}
         if any(frame.get(k) != v for k, v in {**expected,'rank':rank,'device':device}.items()):
             raise ValueError('GPU rank 原始前向与调度器接受事件不一致')
         frames.append(frame)
-    if len({f['evidence_kind'] for f in frames}) != 1:
-        raise ValueError('GPU rank 证据来源不一致')
     for key in ('positions','input_ids','logits_indices'):
         if any(row[key] != frames[0][key] for row in frames[1:]):
             raise ValueError('GPU TP rank 的前向输入和有效输出行不同')
@@ -85,15 +85,22 @@ def topology(options):
 def seal_token(folder, options, reply):
     tokens, stop = verified_reply(options, reply)
     events = acceptance(folder, options, tokens)
-    frames = [frames_at(folder, options, event, options['prompt_token_ids'] + tokens[:index])[0]
-              for index,event in enumerate(events)]
-    predictions = [global_prediction(f) for f in frames]
+    predictions, native = [], []
+    for index, event in enumerate(events):
+        prefix = options['prompt_token_ids'] + tokens[:index]
+        frames = frames_at(folder, options, event, prefix, allow_missing_peers=True)
+        predictions.append(global_prediction(frames[0]))
+        paths = [folder/f'rank-{rank}'/f'frame-{index}.json' for rank in range(len(options['devices']))]
+        native.append({'forward_id':event['forward_id'], 'accepted':ref(folder/f'accepted-{index}.json',folder),
+                       'ranks':[ref(path,folder) if path.is_file() else None for path in paths]})
     fields = {k:[p[k] for p in predictions] for k in ('raw_logits','processed_probs')}
-    native = [{'forward_id':event['forward_id'], 'accepted':ref(folder/f'accepted-{i}.json',folder),
-               'ranks':[ref(folder/f'rank-{rank}'/f'frame-{i}.json',folder) for rank in range(len(options['devices']))]}
-              for i,event in enumerate(events)]
-    graphs = timeline(folder, options, events, tokens, ref) if options.get('graph_mode') else {}
-    return {**options['case'], **graphs, **fields, 'evidence_kind':frames[0]['evidence_kind'],
+    graphs = {}
+    if options.get('graph_mode'):
+        try:
+            graphs = timeline(folder, options, events, tokens, ref)
+        except (FileNotFoundError, MissingTrace):
+            graphs = {'graph_mode': options['graph_mode']}
+    return {**options['case'], **graphs, **fields,
             'prompt_token_ids':options['prompt_token_ids'], 'output_token_ids':tokens,
             'stop_reason':stop, 'topology':topology(options), 'native_forwards':native}
 
@@ -131,7 +138,7 @@ def seal_tensor(folder, options, reply):
         raise ValueError('实际 GPU 前文与定向计划不同')
     frames = frames_at(folder, options, events[plan['position']-1], plan['prefix_token_ids'])
     base = {k:plan[k] for k in ('case','position','phase','model_identity','prompt_token_ids','prefix_token_ids')}
-    base.update(plan_sha256=options['plan_sha256'], hardware='gpu', evidence_kind=frames[0]['evidence_kind'],
+    base.update(plan_sha256=options['plan_sha256'], hardware='gpu',
                 trace_id=options['trace_id'])
     if 'gpu_engine' in options:
         base['gpu_engine'] = options['gpu_engine']

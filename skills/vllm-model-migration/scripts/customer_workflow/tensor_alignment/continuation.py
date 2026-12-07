@@ -67,7 +67,8 @@ def can_resume(previous, task, supplied):
         return False
     if not handoff_only(previous, supplied):
         return False
-    if prediction_change(previous, task, supplied):
+    if prediction_change(previous, task, supplied) or any(
+            row.get('alignment_status') == 'simulated' for row in previous.get('token_alignment', [])):
         return any(row.get('report') for row in previous.get('task_quality', []))
     return (has_bound_token(previous) and (old.get('tensor_alignment') != task['accuracy'].get('tensor_alignment')
             or previous.get('diagnostic_capture_deployment')!=supplied.get('diagnostic_capture_deployment')

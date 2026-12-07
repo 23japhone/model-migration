@@ -179,7 +179,7 @@ def seal(request, authority, handoff, folder, intent, ready):
     audit_payload_files(folder, frame, prediction)
     status = 'incomplete' if missing or frame['tensor_errors'] else 'completed'
     bundle = {key: plan[key] for key in ('case', 'position', 'prefix_token_ids', 'prompt_token_ids', 'model_identity')}
-    bundle.update(format='tensor-bundle-v1', hardware='npu', evidence_kind='runtime', rank=0, status=status,
+    bundle.update(format='tensor-bundle-v1', hardware='npu', rank=0, status=status,
                   plan_sha256=digest, forward_id=frame['forward_id'], trace_id=intent['trace_id'],
                   phase='decode' if plan['position'] > 1 else 'prefill', prediction=prediction,
                   tensors=rows, missing=missing, errors=frame['tensor_errors'], capture_seconds=frame.get('capture_seconds'),

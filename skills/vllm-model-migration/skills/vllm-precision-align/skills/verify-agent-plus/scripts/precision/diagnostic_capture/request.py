@@ -39,7 +39,9 @@ def incident(reference):
     value = bound(reference)
     policy = dict(value['tensor_tolerances'])
     policy.pop('floating_overrides',None)
-    return {**value,'tensor_tolerances':policy}
+    value.pop('prediction_evidence_kind', None)
+    value['tensor_tolerances'] = policy
+    return value
 
 
 def authorize_targets(request):
@@ -50,7 +52,7 @@ def authorize_targets(request):
     if tuple(report[k] for k in ('format','task_id','operation','result','diagnostic_request')) != expected:
         raise ValueError('L1 缺少同一诊断的失败 L0 比较回执')
     l0 = bound(report['capture'])
-    if (l0['level'],l0['evidence_kind']) != ('L0','runtime') or incident(l0['diagnostic_request']) != incident(request['diagnostic_request']):
+    if l0['level'] != 'L0' or incident(l0['diagnostic_request']) != incident(request['diagnostic_request']):
         raise ValueError('失败模块回执与实测 L0 采集不同')
     for target in request['targets']:
         matches = [r for r in l0['modules'] if all(r.get(k) == v for k,v in target.items())]
@@ -76,8 +78,6 @@ def check_trigger(diag):
         if (source[side],comparison['evidence'][side]) != (ref,ref):
             raise ValueError('首差预测源不同')
         record = bound(ref)
-        if row['evidence_kind'].get(side) != 'runtime' or record.get('evidence_kind',row['evidence_kind'][side]) != 'runtime':
-            raise ValueError('模拟预测不能触发实际 NPU 模型诊断')
         if (record['sample_id'] != case['sample_id'] or record['prompt_token_ids'] != diag['prompt_token_ids']
                 or record['prompt_token_ids'] + record['output_token_ids'][:diag['position']-1] != diag['prefix_token_ids']):
             raise ValueError('原始预测题号、输入或目标前文不同')

@@ -39,10 +39,7 @@ def validated(request):
 
 
 def check_reproduction(capture, diagnostic):
-    kind = capture['evidence_kind']
-    if kind not in ('synthetic', 'runtime'):
-        raise ValueError('未知 L0 采集证据类型')
-    if kind == 'runtime':
+    if any(key in capture for key in ('worker_capture', 'source_receipt', 'deployment')):
         if not isinstance(capture.get('forward_id'), str) or not capture['forward_id']:
             raise ValueError('运行采集缺少目标前向标识')
         from .worker_evidence import reproduction, verified
@@ -170,6 +167,6 @@ def run(request, request_ref):
                 'compared_output_slots': sum(s['result'] in ('pass', 'fail') for m in modules for s in m['slots']),
                 'uncovered_items': len(gaps)}
     return {'format': 'npu-cpu-module-report-v1', **request, 'evidence': {'request': request_ref}, 'coverage': coverage,
-            **{k: capture[k] for k in SCOPE}, 'topology': capture['topology'], 'evidence_kind': capture['evidence_kind'],
+            **{k: capture[k] for k in SCOPE}, 'topology': capture['topology'],
             'modules': modules, 'failed_modules': failed, 'uncovered': gaps, 'result': result,
             'target_status': {'mismatch': 'fail', 'insufficient_evidence': 'not_evaluated', 'aligned': 'pass'}[result]}

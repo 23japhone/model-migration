@@ -1,6 +1,6 @@
 """把选题清单和单题 Token 比较关联到首轮质量报告。"""
 from coordination.runtime import sources
-from .evidence import (ERRORS, case_key, comparison, evidence_kind, fields, indexed, one_entry,
+from .evidence import (ERRORS, case_key, comparison, fields, indexed, one_entry,
                        records, require, stage_report)
 
 DIFFERENCES = {'mismatch', 'early_stop', 'stop_reason_mismatch'}
@@ -38,12 +38,25 @@ def checked_case(row, policy):
     require(policy is None or request['token_alignment'] == policy, '预测比较容差与本次约定不符')
     for side in ('gpu', 'npu'):
         require(request[side] == report['evidence'][side], '预测记录与比较请求不符')
-        kind = report['evidence_kind'].get(side, 'unspecified')
-        require(kind in ('unspecified', row['evidence_kind'].get(side)), '预测来源类型不一致')
     return {**fields(report, ('result', 'first_anomalous_token', 'first_missing_token', 'stop_after_tokens', 'stop_reasons',
                               'covered_tokens', 'differences', 'gpu_token_id', 'npu_token_id', 'cpu_check')),
-            'reason': describe(report), 'evidence_kind': evidence_kind(row['evidence_kind']),
+            'reason': describe(report),
             'tolerance': request['token_alignment'], 'comparison': row['comparison']}
+
+
+def refresh_legacy_status(entry, layer):
+    source = entry.get('quality_report')
+    results = {case['result'] for case in layer['cases'] if case['quality_report'] == source}
+    gaps = [g for g in layer['gaps'] if source in (g.get('report'), g.get('quality_report'))]
+    if not results or 'insufficient_evidence' in results:
+        status = 'insufficient_evidence'
+    elif gaps:
+        status = 'partially_evaluated'
+    elif 'input_mismatch' in results:
+        status = 'input_mismatch'
+    else:
+        status = 'mismatch' if results & DIFFERENCES else 'aligned'
+    entry['alignment_status'] = status
 
 
 def scope_cases(manifest, source, layer, policy):
@@ -83,7 +96,7 @@ def scope_cases(manifest, source, layer, policy):
             require(row and choice, '缺少唯一的已选题比较记录')
             require(row['triggers'] == choice['triggers'], '题目绑定的失败指标不一致')
             item.update(triggers=choice['triggers'], quality_reproduction=row.get('quality_reproduction', []))
-            item.update(checked_case(row, policy))
+            item.update(checked_case(row, policy), **fields(row, ('capture_gaps',)))
         except ERRORS as exc:
             item.update(result='insufficient_evidence', reason=str(exc))
         layer.cases.append(item)

@@ -73,7 +73,7 @@ def seal(folder, intent, ready, mapped, tokens, plan):
     keys = ('deployment','model_identity','phase','position','prompt_token_ids','prefix_token_ids','topology')
     result = {k:plan[k] for k in keys}
     path = folder/'attention-replay.json'
-    write_json(path, {**result,'format':'qwen3-attention-replay-capture-v1','evidence_kind':'runtime',
+    write_json(path, {**result,'format':'qwen3-attention-replay-capture-v1',
                       'plan_sha256':digest,'internal_id':mapped['internal_id'],'trace_id':intent['trace_id'],
                       'forward_id':frame['forward_id'],'positions':frame['positions'],'accepted_token_ids':tokens,
                       'modules':modules,'uncovered':gaps,'runtime_versions':{**versions,**frame.get('attention_platform',{})},

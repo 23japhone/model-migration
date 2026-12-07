@@ -100,13 +100,13 @@ run下可选GPU基线读取失败不阻止单端评测，具体比较限制由�
 
 GPU 缺数据时，阶段从已经核验的原生样本、模型模板和生成条件渲染 `gpu_request`。用户将此 JSON 复制到 GPU 服务器，通过完整 Skill 中的 `gpu_collect.py` 采集，命令和输出见[用户 GPU 采集说明](../../vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)。GPU 回传包中的 `source` 引用须匹配原始签发文件的 SHA256。可选的 `prior_token_stage` 用于续接同一份已完成阶段回执，客户入口会自动传递。包内的文件引用按包所在目录解析。旧版绝对引用仍可在原位置读取。
 
-一个预测包记录 `format=token-prediction-bundle-v1`、设备 `hardware=gpu|npu`、`quality_report_sha256`、`evidence_kind=synthetic|runtime` 和 `cases`。每题提供 `subset`、`sample_id`、指向预测记录的 `record={path,sha256}`，可附 `cpu` 和 `review` 引用。预测记录及 CPU 核验字段见[比较任务](../skills/vllm-precision-compare/SKILL.md)。第二遍逐题评分文件含相同题号、子集、设备、来源类型、质量报告摘要、`record_sha256` 和 `metrics` 原生指标分值。具有原始退化证据的题可据此判断是否复现；整科候选只报告第二遍实际观察到的分差。模拟结果均标明来源。
+一个预测包记录 `format=token-prediction-bundle-v1`、设备 `hardware=gpu|npu`、`quality_report_sha256` 和 `cases`。每题提供 `subset`、`sample_id`、指向预测记录的 `record={path,sha256}`，可附 `cpu` 和 `review` 引用。预测记录及 CPU 核验字段见[比较任务](../skills/vllm-precision-compare/SKILL.md)。第二遍逐题评分文件含相同题号、子集、设备、质量报告摘要、`record_sha256` 和 `metrics` 原生指标分值。具有原始退化证据的题可据此判断是否复现；整科候选只报告第二遍实际观察到的分差。
 
 已有双端预测的题直接比较。需要补齐 NPU 记录时，按各子集复用该子集首轮冻结的原生请求，并通过 `validator.py --action token-run` 定向评测。子任务按题记录成功和缺项。每题经 `compare.py --action token` 判断，从 1 计数。客户 Token 比较只依赖 GPU/NPU 预测，首差位置直接进入 NPU/CPU 诊断交接。
 
 每次运行在 `<work-root>/<run-id>/vllm-precision-align/token/<attempt>/` 写入阶段回执 `token-stage-manifest.json`、选题清单 `selection.json` 和一份汇总报告 `token-report.json`。阶段摘要公开 `status`、`alignment_status`、`selection`、`selected_count`、`token_report` 和 `manifest`。打开 `token_report` 引用，按 `cases[].subset` 和 `sample_id` 找到题目，读取 `result`、`first_anomalous_token`。有单题比较明细时，`cases[].comparison` 指向该题的 `case-<序号>/comparison.json`。
 
-首轮目标未失败时为 `not_triggered`，有模拟来源时查看逐题结果并区分 `simulated`，依赖缺失时报告 `insufficient_evidence` 或 `partially_evaluated`。`comparison_scope=provided_predictions` 表示所有数值结论只覆盖清单中实际成功比较的位置。外部预测包的 `runtime` 标签由提供方声明。通过本阶段执行的 NPU 采集另有 `npu_measurement` 原生测量回执可核验。历史质量回执保持只读。
+首轮目标未失败时为 `not_triggered`，依赖缺失时报告 `insufficient_evidence` 或 `partially_evaluated`。`comparison_scope=provided_predictions` 表示所有数值结论只覆盖清单中实际成功比较的位置。旧包按原文件摘要读取。只要题号、前文和双端有效预测满足比较条件，阶段即按同一容差判定。缺少补充图轨迹或非输出 rank 前向时，逐题的 `capture_gaps` 说明采集缺口。通过本阶段执行的 NPU 采集另有 `npu_measurement` 原生测量回执可核验。历史质量回执保持只读。
 
 同一任务按 run-id 续接时重新核对普通评测回执、客户基线和结论。质量证据一致时沿用冻结的质量报告及选题依据。原始证据或评测条件变化时须重新判定。
 

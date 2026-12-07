@@ -11,7 +11,7 @@ from ..quality.protocol import ref
 
 def target(folder, label, case, prefix, prediction, original=None):
     row = {**case,'prompt_token_ids':prefix,'output_token_ids':[prediction['token_id']],
-           'evidence_kind':'runtime','stop_reason':'length'}
+           'stop_reason':'length'}
     for field in ('raw_logits','processed_probs'):
         source = prediction[field]
         if isinstance(source,list):

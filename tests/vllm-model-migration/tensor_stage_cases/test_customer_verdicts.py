@@ -105,7 +105,7 @@ class CustomerVerdicts(CustomerEntryFixture):
         self.assertEqual(request['model']['deployment'], self.deployment)
         self.assertEqual(request['collection']['module']['npu'], 'msprobe_L0')
         self.assertEqual(request['collection']['operator']['reference'], 'acc_check_cpu')
-        self.assertEqual(request['prediction_evidence_kind'], {'gpu':'synthetic', 'npu':'synthetic'})
+        self.assertNotIn('prediction_evidence_kind', request)
         self.assertEqual(request['quality_evidence']['ordinary_sources'], {'main':self.original})
         self.assertEqual(request['tensor_tolerances']['basis'], 'per_tensor_dtype')
         self.assertEqual(get(bind(Path(second['evidence']['manifest'])))['tensor_alignment'][0], row)

@@ -185,6 +185,6 @@ def run(request, request_ref):
     with torch.inference_mode():
         results = report(capture,torch)
     return {'format':'qwen3-attention-replay-report-v1','request':request_ref, **request,
-            'capture':receipt['tensor_bundle'],'evidence_kind':capture['evidence_kind'],'forward_id':capture['forward_id'],
+            'capture':receipt['tensor_bundle'],'forward_id':capture['forward_id'],
             'runtime_versions':capture['runtime_versions'],'topology':capture['topology'],
             'phase':capture['phase'],'positions':capture['positions'], **results}

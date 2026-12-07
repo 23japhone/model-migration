@@ -34,8 +34,6 @@ def check_origin(origin, data, frame, native, parallel):
     if parallel:
         expected['rank'] = data['rank']
         expected.update({key:frame[key] for key in ('device','trace_id','versions','world_size') if key in origin})
-        if 'evidence_kind' in origin:
-            expected['evidence_kind'] = data['evidence_kind']
     if any(type(origin.get(k)) is not type(v) or origin[k] != v for k,v in expected.items()):
         raise ValueError('worker 原始前向文件与采集索引不符')
 

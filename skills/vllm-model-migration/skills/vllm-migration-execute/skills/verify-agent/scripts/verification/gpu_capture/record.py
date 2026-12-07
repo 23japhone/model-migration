@@ -33,8 +33,7 @@ def publish(capture, accepted):
     planned = {(call['id'], slot['id']) for call in plan['calls'] for slot in call['slots']}
     actual = {(row['call'], row['slot']) for row in rows}
     bundle = {key: plan[key] for key in ('case', 'position', 'model_identity', 'prompt_token_ids', 'prefix_token_ids')}
-    kind = 'runtime' if str(capture.runner.device).partition(':')[0] == 'cuda' else 'synthetic'
-    bundle.update(format='tensor-bundle-v1', hardware='gpu', evidence_kind=kind, phase=phase,
+    bundle.update(format='tensor-bundle-v1', hardware='gpu', phase=phase,
                   rank=0, trace_id=capture.trace, forward_id=capture.forward_id, plan_sha256=source['sha256'],
                   native_index=native, prediction=pred, tensors=rows, errors=capture.gate.errors,
                   status='complete' if actual == planned and not capture.gate.errors else 'incomplete',

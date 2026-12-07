@@ -113,9 +113,9 @@ class HandoffTests(unittest.TestCase):
         case['record'] = {**stage.put('portable/record.json', record), 'path':'record.json'}
         bundle['source'] = {**ref(folder/'request.json'), 'path':'request.json'}
         _, _, accepted = stage.run_stage([stage.put('portable/bundle.json', bundle)])
-        self.assertEqual(accepted['cases'][0]['evidence_kind'], {'gpu':'synthetic'})
+        self.assertEqual(accepted['cases'][0]['reason'], '缺少唯一预测记录：npu')
         issued['cases'][0]['generation_config']['max_tokens'] = 99
         bundle['source'] = {**stage.put('portable/request.json', issued), 'path':'request.json'}
         _, _, rejected = stage.run_stage([stage.put('portable/bundle.json', bundle)])
-        self.assertEqual(rejected['cases'][0]['evidence_kind'], {})
+        self.assertEqual(rejected['cases'][0]['reason'], '缺少唯一预测记录：gpu, npu')
         self.assertTrue(any('请求摘要' in gap['reason'] for gap in rejected['uncovered']))

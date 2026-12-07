@@ -134,7 +134,7 @@ def seal_bundle(folder, intent, ready, mapped, tokens, plan):
                                  'prefix_token_ids','model_identity')}
     result.update(replay_evidence(folder,ready,tokens,plan,prediction))
     path = folder/'module-capture.json'
-    write_json(path, {**result,**identity(plan),'evidence_kind':'runtime','modules':modules,
+    write_json(path, {**result,**identity(plan),'modules':modules,
                       'uncovered':uncovered,'topology':plan['topology']['npu'],'prediction':prediction,
                       'runtime_versions':versions,'frames':frames,'forward_id':fid,'trace_id':intent['trace_id']})
     return path
