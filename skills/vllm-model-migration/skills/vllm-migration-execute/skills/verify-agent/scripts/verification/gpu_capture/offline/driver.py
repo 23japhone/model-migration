@@ -95,11 +95,11 @@ def collect_case(llm, active, folder, options, row, generation):
     record = {**seal_token(folder,opt,reply), 'gpu_engine':actual['gpu_engine']}
     path = folder/'token-record.json'
     write_json(path, record)
-    review = {**case, 'hardware':'gpu','evidence_kind':record['evidence_kind'],
+    review = {**case, 'hardware':'gpu',
               'quality_report_sha256':opt['quality_report_sha256'],'record_sha256':reference(path,folder)['sha256'],
               'status':'unavailable','reason':'GPU 独立重放未运行原生数据集评分器'}
     write_json(folder/'review.json',review)
-    return opt, actual['versions'], record['evidence_kind']
+    return opt, actual['versions']
 
 
 def run(args):
@@ -153,16 +153,14 @@ def collect_tokens(llm, root, active, source, options, rows, generation):
     entries = []
     errors = []
     inventory = None
-    kinds = set()
     for index,row in enumerate(rows):
         folder = root/f'case-{index}'
         folder.mkdir()
         try:
-            opt,versions,kind = collect_case(llm,active,folder,{**options,'inventory':inventory is None and options.get('graph_mode') is None},row,generation)
+            opt,versions = collect_case(llm,active,folder,{**options,'inventory':inventory is None and options.get('graph_mode') is None},row,generation)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
             errors.append({**{k:row[k] for k in ('subset','sample_id')}, 'error':str(error)})
             continue
-        kinds.add(kind)
         if inventory is None:
             inventory = write_inventory(root,folder,opt,versions)
         entries.append({**opt['case'],'record':reference(folder/'token-record.json',root),
@@ -171,11 +169,9 @@ def collect_tokens(llm, root, active, source, options, rows, generation):
         write_json(root/'collection-errors.json',errors)
     if not entries:
         return root/'collection-errors.json',False
-    if len(kinds) != 1:
-        raise ValueError('GPU 各题证据来源不同')
     path = root/'token-bundle.json'
     bundle = {'format':'token-prediction-bundle-v1','hardware':'gpu','source':reference(source,root),
-              'quality_report_sha256':options['quality_report_sha256'],'evidence_kind':kinds.pop(),'cases':entries}
+              'quality_report_sha256':options['quality_report_sha256'],'cases':entries}
     if inventory:
         bundle['inventory'] = inventory
     write_json(path,bundle)

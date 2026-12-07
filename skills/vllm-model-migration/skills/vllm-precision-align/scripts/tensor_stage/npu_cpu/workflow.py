@@ -25,8 +25,6 @@ def acquire(folder, run_id, source, sources, level, targets, module_report=None)
 def fresh(folder, run_id, source, level, targets, module_report, diagnostic):
     if 'native_request' not in diagnostic['npu_replay']:
         raise ValueError('等待绑定已验收的 NPU 单题重放服务，或补交本题已封存的采集')
-    if bound(diagnostic['predictions']['npu']).get('evidence_kind') == 'synthetic':
-        raise ValueError('本题 NPU 预测来自模拟，只能使用同一现场的模拟采集')
     bundle, receipt = capture.collect(folder, run_id, source, level, targets, module_report)
     reuse.verified_bundle(bundle, receipt, diagnostic, level, targets)
     return bundle, receipt
@@ -57,26 +55,6 @@ def api_case(folder, run_id, diagnostic, sources, target, module_report):
     return row
 
 
-def incident_kind(source, capture):
-    diag = bound(source)
-    kinds = set(diag['prediction_evidence_kind'].values()) | {bound(capture)['evidence_kind']}
-    return 'synthetic' if 'synthetic' in kinds else 'runtime' if kinds == {'runtime'} else 'unspecified'
-
-
-def evidence_scope(rows, result):
-    measured = [row for row in rows if row.get('module_report')]
-    kinds = {row['evidence_kind'] for row in measured}
-    if len(kinds) == 1:
-        kind = next(iter(kinds))
-    else:
-        kind = 'mixed' if kinds else 'unmeasured'
-    if any(row['evidence_kind'] == 'runtime' and row['result'] == 'mismatch' for row in measured):
-        target = 'fail'
-    else:
-        target = 'pass' if kind == 'runtime' and result == 'aligned' else 'not_evaluated'
-    return {'evidence_kind': kind, 'target_status': target}
-
-
 def localization(report):
     if report['failed_apis']:
         if all(api.get('kind')=='backend_boundary' for api in report['failed_apis']):
@@ -96,7 +74,7 @@ def diagnose(folder, diagnostic, sources, run_id):
         row.update(capture=bundle, capture_receipt=receipt, result='insufficient_evidence')
         report, source = compare(folder, 'modules', 'module-cpu', {'diagnostic_request': diagnostic, 'capture': bundle})
         row.update(module_report=source, result=report['result'], uncovered=report['uncovered'],
-                   failed_modules=report['failed_modules'], evidence_kind=incident_kind(diagnostic, bundle))
+                   failed_modules=report['failed_modules'])
         for idx, target in enumerate(report['failed_modules']):
             attempt = folder / f'l1-{idx}'
             attempt.mkdir()

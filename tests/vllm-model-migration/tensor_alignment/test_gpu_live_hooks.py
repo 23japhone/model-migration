@@ -67,7 +67,7 @@ def replay():
                 runner.sample_tokens()
                 assert len(list(result.parent.rglob('*.pt'))) == (0 if step == 0 else 1)
         bundle = json.loads(result.read_text())
-        assert bundle['status'] == 'complete' and bundle['evidence_kind'] == 'synthetic'
+        assert bundle['status'] == 'complete' and 'evidence_kind' not in bundle
         assert bundle['prediction']['token_id'] == 1
         assert len(list(result.parent.rglob('*.bin'))) == 2
         torch.testing.assert_close(torch.load(result.parent/bundle['tensors'][0]['path'], weights_only=True),

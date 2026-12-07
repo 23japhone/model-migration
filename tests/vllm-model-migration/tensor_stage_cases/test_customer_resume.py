@@ -36,7 +36,7 @@ class CustomerResume(unittest.TestCase):
                 'tensor_context_identity':context_identity(context),'tensor_context_evidence':[],
                 'deliverables':files,'export_manifest':exported['path'],
                 'task_quality':[{'dataset':'fixture','status':'completed','report':stage['inputs']['quality_report']}],
-                'token_alignment':[{'status':'completed','stage':old_token,'token_report':stage['inputs']['token_report'],
+                'token_alignment':[{'status':'completed','alignment_status':'simulated','stage':old_token,'token_report':stage['inputs']['token_report'],
                                     'quality_report':stage['inputs']['quality_report']}],
                 'steps': {'delivery':{'status':'completed','receipt':exported},
                           'tensor-0':{'status':'completed','receipt':old_stage}}})
@@ -66,6 +66,7 @@ class CustomerResume(unittest.TestCase):
             self.assertEqual((tensor_case['result'], tensor_case['target_status']), ('awaiting_collection', 'not_evaluated'))
             self.assertNotIn('hardware_target_status', summary['operator_tensor'])
             self.assertEqual(tensor_case['tolerance']['floating_overrides'], {'atol': 4, 'rtol': 0})
+            self.assertEqual(receipt['token_alignment'][0]['alignment_status'], 'mismatch')
             self.assertEqual(summary['token_prediction']['cases'][0]['result'], 'mismatch')
             self.assertEqual(json.loads(Path(receipt['evidence']['manifest']).read_text())['alignment_summary'], summary)
             self.assertEqual(bind(Path(previous['path'])), previous)
@@ -74,3 +75,14 @@ class CustomerResume(unittest.TestCase):
             self.assertEqual(json.loads(Path(receipt['evidence']['manifest']).read_text())['task_quality_conclusion'], conclusion)
             self.assertNotIn('task_quality_conclusion', get(previous))
             self.assertEqual(set(receipt['steps']), {'delivery','tensor-0'})
+
+            old = get(previous)
+            old['token_alignment'][0].pop('token_report')
+            incomplete = put(folder/'missing-details.json', old)
+            command[command.index('--resume') + 1] = incomplete['path']
+            retry = subprocess.run(command, capture_output=True, text=True, timeout=90)
+            self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
+            revised = json.loads(retry.stdout)
+            self.assertEqual(revised['token_alignment'][0]['alignment_status'], 'insufficient_evidence')
+            self.assertEqual(revised['alignment_summary']['token_prediction']['result'], 'insufficient_evidence')
+            self.assertEqual(bind(Path(incomplete['path'])), incomplete)

@@ -85,7 +85,7 @@ def first_failed(failures, calls):
 
 
 def capture_context(bundle):
-    fields = ('evidence_kind', 'trace_id', 'forward_id', 'phase', 'rank', 'native_index', 'ranks', 'topology', 'world_size', 'output_rank', 'accepted')
+    fields = ('trace_id', 'forward_id', 'phase', 'rank', 'native_index', 'ranks', 'topology', 'world_size', 'output_rank', 'accepted')
     return {key: bundle.value[key] for key in fields if key in bundle.value}
 
 
@@ -137,7 +137,6 @@ def run(req, request_ref):
     missing_devices = sorted({'gpu', 'npu'} - sides.keys())
     summary = ({'result': 'insufficient_evidence', 'target_status': 'not_evaluated'} if missing_devices
                else summarize(calls, incomplete or uncovered))
-    kinds = {side: bundle.value.get('evidence_kind', 'unspecified') for side, (bundle, _, _) in sides.items()}
     return {'task_id': 'vllm-precision-compare', 'status': 'completed', 'operation': 'tensor', 'format': 'tensor-comparison-v1',
             'case': plan.value['case'], 'position': plan.value['position'], 'plan': plan.ref, 'request': request_ref,
             'capture_status': status, 'coverage': coverage, 'missing_devices': missing_devices, 'scope_uncovered': uncovered,
@@ -145,4 +144,4 @@ def run(req, request_ref):
             'evidence': {'request': request_ref, 'plan': plan.ref,
                          **{side: bundle.ref for side, (bundle, _, _) in sides.items()}},
             'side_context': {side: capture_context(bundle) for side, (bundle, _, _) in sides.items()},
-            'evidence_kind': kinds, **summary}
+            **summary}

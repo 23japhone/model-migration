@@ -54,7 +54,6 @@ def obtain_npu(context, case, plan, plan_ref, folder, row):
 
 def inspect_npu(folder, row, source, plan, policy):
     row['npu'] = source
-    row['evidence_kind']['npu'] = bound(source).get('evidence_kind')
     return inspected(folder, source, row, plan, policy, 'npu')
 
 
@@ -105,7 +104,6 @@ def evaluate(context, case, folder, row):
         row.update(result='awaiting_gpu', reason='等待与本题计划摘要一致的 GPU 张量包')
         return
     row.update(result='invalid_gpu', gpu=gpu)
-    row['evidence_kind']['gpu'] = bound(gpu).get('evidence_kind')
     npu, _ = sources.bundle(plan_ref, plan, 'npu')
     gpu_sample = inspected(folder, gpu, row, plan, policy, 'gpu', require_usable=not npu)
     if gpu_sample is None:
@@ -128,8 +126,7 @@ def evaluate(context, case, folder, row):
 
 def process(context, original, selected, folder):
     case = {k: selected[k] for k in ('subset','sample_id')}
-    row = {**case, 'source_result': original['result'], 'result': 'insufficient_evidence',
-           'prediction_evidence_kind': original.get('evidence_kind', {}), 'evidence_kind': {}}
+    row = {**case, 'source_result': original['result'], 'result': 'insufficient_evidence'}
     if original.get('result') != 'mismatch':
         row.update(result='not_triggered', reason='该题没有确认的双端同前文分数或选词异常')
         return row

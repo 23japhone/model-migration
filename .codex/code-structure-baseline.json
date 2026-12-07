@@ -561,19 +561,19 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/evidence.py": {
         "kind": "source",
-        "lines": 79
+        "lines": 72
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/npu_cpu.py": {
         "kind": "source",
-        "lines": 76
+        "lines": 74
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py": {
         "kind": "source",
-        "lines": 156
+        "lines": 125
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/tensor.py": {
         "kind": "source",
-        "lines": 147
+        "lines": 142
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/token.py": {
         "kind": "source",
@@ -1085,7 +1085,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/driver.py": {
         "kind": "source",
-        "lines": 179
+        "lines": 178
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/executor.py": {
         "kind": "source",
@@ -1113,7 +1113,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/record.py": {
         "kind": "source",
-        "lines": 44
+        "lines": 43
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/runtime.py": {
         "kind": "source",
@@ -2117,7 +2117,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/cases.py": {
         "kind": "source",
-        "lines": 156
+        "lines": 153
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/cpu_scope.py": {
         "kind": "source",
@@ -2149,15 +2149,15 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py": {
         "kind": "source",
-        "lines": 110
+        "lines": 90
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/reproduction.py": {
         "kind": "source",
-        "lines": 98
+        "lines": 97
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/runner.py": {
         "kind": "source",
-        "lines": 120
+        "lines": 119
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/scope.py": {
         "kind": "source",
@@ -2181,7 +2181,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/comparison.py": {
         "kind": "source",
-        "lines": 78
+        "lines": 73
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/cpu_model.py": {
         "kind": "source",
@@ -2609,7 +2609,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/l0.py": {
         "kind": "source",
-        "lines": 173
+        "lines": 172
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/l0_data.py": {
         "kind": "source",
@@ -2709,7 +2709,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/native.py": {
         "kind": "source",
-        "lines": 138
+        "lines": 136
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/oracle.py": {
         "kind": "source",
@@ -2721,7 +2721,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/parallel/index.py": {
         "kind": "source",
-        "lines": 126
+        "lines": 125
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/parallel/layout.py": {
         "kind": "source",
@@ -2733,7 +2733,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/report.py": {
         "kind": "source",
-        "lines": 148
+        "lines": 147
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/tolerance.py": {
         "kind": "source",
@@ -2745,7 +2745,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token.py": {
         "kind": "source",
-        "lines": 165
+        "lines": 164
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token_cpu.py": {
         "kind": "source",
@@ -2753,7 +2753,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token_reference.py": {
         "kind": "source",
-        "lines": 95
+        "lines": 93
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token_vectors.py": {
         "kind": "source",
@@ -4914,13 +4914,6 @@
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/evidence.py",
         "statements": 3
       },
-      "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/evidence.py::evidence_kind": {
-        "branches": 3,
-        "complexity": 4,
-        "line": 71,
-        "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/evidence.py",
-        "statements": 4
-      },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/evidence.py::fields": {
         "branches": 0,
         "complexity": 3,
@@ -4992,11 +4985,11 @@
         "statements": 6
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/npu_cpu.py::project": {
-        "branches": 2,
-        "complexity": 5,
+        "branches": 1,
+        "complexity": 4,
         "line": 60,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/npu_cpu.py",
-        "statements": 13
+        "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::Layer.__init__": {
         "branches": 0,
@@ -5006,11 +4999,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::Layer.finish": {
-        "branches": 7,
-        "complexity": 15,
+        "branches": 4,
+        "complexity": 8,
         "line": 137,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py",
-        "statements": 15
+        "statements": 12
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::Layer.gap": {
         "branches": 0,
@@ -5027,25 +5020,18 @@
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::case_gap": {
-        "branches": 5,
-        "complexity": 11,
+        "branches": 4,
+        "complexity": 9,
         "line": 49,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py",
-        "statements": 13
-      },
-      "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::counts": {
-        "branches": 1,
-        "complexity": 2,
-        "line": 19,
-        "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py",
-        "statements": 4
+        "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::coverage_text": {
-        "branches": 6,
-        "complexity": 7,
+        "branches": 0,
+        "complexity": 3,
         "line": 95,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py",
-        "statements": 11
+        "statements": 4
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::diagnostic_text": {
         "branches": 5,
@@ -5054,19 +5040,12 @@
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py",
         "statements": 14
       },
-      "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::direct_verdict": {
-        "branches": 5,
-        "complexity": 5,
-        "line": 39,
-        "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py",
-        "statements": 7
-      },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::finding": {
         "branches": 3,
         "complexity": 9,
         "line": 70,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py",
-        "statements": 12
+        "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::gap_text": {
         "branches": 2,
@@ -5083,11 +5062,11 @@
         "statements": 2
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py::verdict": {
-        "branches": 6,
-        "complexity": 7,
+        "branches": 5,
+        "complexity": 5,
         "line": 26,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/presentation.py",
-        "statements": 10
+        "statements": 7
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/tensor.py::call_coverage": {
         "branches": 2,
@@ -5118,11 +5097,11 @@
         "statements": 3
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/tensor.py::measured": {
-        "branches": 6,
-        "complexity": 8,
+        "branches": 4,
+        "complexity": 5,
         "line": 81,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/tensor.py",
-        "statements": 16
+        "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/tensor.py::project_case": {
         "branches": 7,
@@ -5150,7 +5129,7 @@
         "complexity": 9,
         "line": 25,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/token.py",
-        "statements": 17
+        "statements": 15
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/token.py::describe": {
         "branches": 3,
@@ -9829,11 +9808,11 @@
         "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/driver.py::collect_tokens": {
-        "branches": 7,
+        "branches": 6,
         "complexity": 9,
         "line": 149,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/driver.py",
-        "statements": 27
+        "statements": 23
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/driver.py::engine": {
         "branches": 1,
@@ -10172,8 +10151,8 @@
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/worker.py::Recording.save": {
-        "branches": 5,
-        "complexity": 6,
+        "branches": 3,
+        "complexity": 5,
         "line": 162,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/worker.py",
         "statements": 12
@@ -10200,11 +10179,11 @@
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/record.py::publish": {
-        "branches": 6,
-        "complexity": 11,
+        "branches": 4,
+        "complexity": 10,
         "line": 23,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/record.py",
-        "statements": 13
+        "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/record.py::vector": {
         "branches": 1,
@@ -14870,7 +14849,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/diagnostic/authority.py::failed_selection": {
         "branches": 4,
-        "complexity": 11,
+        "complexity": 10,
         "line": 25,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/diagnostic/authority.py",
         "statements": 10
@@ -20417,14 +20396,14 @@
         "complexity": 6,
         "line": 98,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/cases.py",
-        "statements": 28
+        "statements": 27
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/cases.py::inspect_npu": {
         "branches": 0,
         "complexity": 1,
         "line": 55,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/cases.py",
-        "statements": 3
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/cases.py::inspected": {
         "branches": 3,
@@ -20575,7 +20554,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/reuse.py::candidates": {
         "branches": 8,
-        "complexity": 12,
+        "complexity": 11,
         "line": 86,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/reuse.py",
         "statements": 11
@@ -20610,7 +20589,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/reuse.py::same_incident": {
         "branches": 0,
-        "complexity": 8,
+        "complexity": 1,
         "line": 13,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/reuse.py",
         "statements": 1
@@ -20637,11 +20616,11 @@
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/reuse.py::verify_receipt": {
-        "branches": 4,
-        "complexity": 7,
+        "branches": 3,
+        "complexity": 4,
         "line": 37,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/reuse.py",
-        "statements": 9
+        "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py::acquire": {
         "branches": 4,
@@ -20664,26 +20643,12 @@
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py",
         "statements": 15
       },
-      "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py::evidence_scope": {
-        "branches": 8,
-        "complexity": 11,
-        "line": 66,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py",
-        "statements": 9
-      },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py::fresh": {
-        "branches": 2,
-        "complexity": 3,
+        "branches": 1,
+        "complexity": 2,
         "line": 25,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py",
-        "statements": 7
-      },
-      "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py::incident_kind": {
-        "branches": 4,
-        "complexity": 3,
-        "line": 60,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py",
-        "statements": 3
+        "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/npu_cpu/workflow.py::localization": {
         "branches": 3,
@@ -20732,7 +20697,7 @@
         "complexity": 1,
         "line": 48,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/reproduction.py",
-        "statements": 2
+        "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/reproduction.py::target_record": {
         "branches": 4,
@@ -20763,11 +20728,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/runner.py::finish": {
-        "branches": 2,
-        "complexity": 12,
+        "branches": 1,
+        "complexity": 11,
         "line": 100,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/runner.py",
-        "statements": 15
+        "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/runner.py::prepare_cases": {
         "branches": 3,
@@ -21030,7 +20995,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py::package": {
         "branches": 3,
-        "complexity": 6,
+        "complexity": 5,
         "line": 11,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py",
         "statements": 9
@@ -21044,17 +21009,17 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py::review_scores": {
         "branches": 4,
-        "complexity": 9,
+        "complexity": 8,
         "line": 78,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py",
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/comparison.py::aggregate": {
-        "branches": 6,
-        "complexity": 11,
+        "branches": 5,
+        "complexity": 9,
         "line": 69,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/comparison.py",
-        "statements": 9
+        "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/comparison.py::compare_case": {
         "branches": 4,
@@ -21071,11 +21036,11 @@
         "statements": 18
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/comparison.py::verify_case_identity": {
-        "branches": 3,
-        "complexity": 6,
+        "branches": 1,
+        "complexity": 3,
         "line": 35,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/comparison.py",
-        "statements": 6
+        "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/cpu_model.py::model_binding": {
         "branches": 5,
@@ -21197,11 +21162,11 @@
         "statements": 20
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/gpu_forwards.py::verify_step": {
-        "branches": 6,
-        "complexity": 12,
+        "branches": 5,
+        "complexity": 10,
         "line": 86,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/gpu_forwards.py",
-        "statements": 19
+        "statements": 17
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/measurement.py::check_coverage": {
         "branches": 3,
@@ -21226,7 +21191,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/measurement.py::run_measurement": {
         "branches": 6,
-        "complexity": 9,
+        "complexity": 8,
         "line": 12,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/measurement.py",
         "statements": 31
@@ -22380,11 +22345,11 @@
         "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/diagnostic_capture/request.py::check_trigger": {
-        "branches": 7,
-        "complexity": 15,
+        "branches": 6,
+        "complexity": 13,
         "line": 61,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/diagnostic_capture/request.py",
-        "statements": 19
+        "statements": 17
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/diagnostic_capture/request.py::incident": {
         "branches": 0,
@@ -24697,11 +24662,11 @@
         "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/__init__.py::replay": {
-        "branches": 5,
-        "complexity": 8,
+        "branches": 4,
+        "complexity": 7,
         "line": 70,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/__init__.py",
-        "statements": 13
+        "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/__init__.py::require_targets": {
         "branches": 1,
@@ -24753,11 +24718,11 @@
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/__init__.py::validate_levels": {
-        "branches": 4,
-        "complexity": 9,
+        "branches": 3,
+        "complexity": 7,
         "line": 29,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/__init__.py",
-        "statements": 10
+        "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/api/inputs.py::checked_ref": {
         "branches": 1,
@@ -24970,11 +24935,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/l0.py::check_reproduction": {
-        "branches": 7,
+        "branches": 6,
         "complexity": 8,
         "line": 41,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/l0.py",
-        "statements": 16
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu/l0.py::compare": {
         "branches": 5,
@@ -26335,11 +26300,11 @@
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/native.py::check_origin": {
-        "branches": 3,
-        "complexity": 9,
+        "branches": 2,
+        "complexity": 8,
         "line": 30,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/native.py",
-        "statements": 8
+        "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/native.py::disk_inventory": {
         "branches": 2,
@@ -26549,7 +26514,7 @@
         "complexity": 3,
         "line": 75,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/parallel/index.py",
-        "statements": 5
+        "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/parallel/index.py::open_member": {
         "branches": 10,
@@ -26714,10 +26679,10 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/report.py::run": {
         "branches": 7,
-        "complexity": 13,
+        "complexity": 12,
         "line": 120,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/report.py",
-        "statements": 18
+        "statements": 17
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/report.py::summarize": {
         "branches": 0,
@@ -26882,10 +26847,10 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token.py::run": {
         "branches": 3,
-        "complexity": 8,
+        "complexity": 7,
         "line": 150,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token.py",
-        "statements": 12
+        "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token.py::sample_key": {
         "branches": 2,
@@ -27007,11 +26972,11 @@
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token_reference.py::verify_cpu": {
-        "branches": 4,
-        "complexity": 6,
+        "branches": 3,
+        "complexity": 5,
         "line": 81,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token_reference.py",
-        "statements": 13
+        "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token_reference.py::worker_result": {
         "branches": 3,
@@ -30254,13 +30219,6 @@
         "path": "tests/vllm-model-migration/gpu_collection/test_native_token_import.py",
         "statements": 9
       },
-      "tests/vllm-model-migration/gpu_collection/test_native_token_import.py::NativeTokenImport.test_source_bound_runtime_requires_frames_legacy_and_synthetic_still_load": {
-        "branches": 0,
-        "complexity": 1,
-        "line": 111,
-        "path": "tests/vllm-model-migration/gpu_collection/test_native_token_import.py",
-        "statements": 5
-      },
       "tests/vllm-model-migration/gpu_collection/test_native_tp.py::NativeTP.check_single_physical_origin": {
         "branches": 0,
         "complexity": 1,
@@ -32584,13 +32542,6 @@
         "line": 174,
         "path": "tests/vllm-model-migration/tensor_alignment/test_api_cpu.py",
         "statements": 21
-      },
-      "tests/vllm-model-migration/tensor_alignment/test_api_cpu.py::NativeAccuracy.test_synthetic_capture_cannot_start_npu_tool": {
-        "branches": 0,
-        "complexity": 2,
-        "line": 154,
-        "path": "tests/vllm-model-migration/tensor_alignment/test_api_cpu.py",
-        "statements": 8
       },
       "tests/vllm-model-migration/tensor_alignment/test_api_cpu.py::NativeAccuracy.test_worker_stages_the_checked_bytes": {
         "branches": 0,
@@ -36623,13 +36574,6 @@
         "line": 207,
         "path": "tests/vllm-model-migration/token_alignment/test_stage_token.py",
         "statements": 18
-      },
-      "tests/vllm-model-migration/token_alignment/test_stage_token.py::TokenStage.test_pair_runs_public_compare_and_keeps_synthetic_explicit": {
-        "branches": 0,
-        "complexity": 1,
-        "line": 101,
-        "path": "tests/vllm-model-migration/token_alignment/test_stage_token.py",
-        "statements": 7
       },
       "tests/vllm-model-migration/token_alignment/test_stage_token.py::TokenStage.test_plan_does_not_read_sources": {
         "branches": 0,

@@ -47,7 +47,7 @@ def quality_fixture(root, baseline=None):
     protocol = {**PROTOCOL, 'dataset': baseline['dataset'],
                 'generation_config': baseline.get('generation_config', PROTOCOL['generation_config'])}
     measurement = put(root / 'native-npu.json', {'hardware':'npu', 'format':'task-quality-native-v1',
-                      'protocol':protocol, 'evidence_kind':'synthetic', 'scores':[]})
+                      'protocol':protocol, 'scores':[]})
     native = put(root / 'quality-receipt.json', {'task_id':'verify-agent-plus', 'operation':'quality-run',
                  'status':'completed', 'conclusions':{'evaluation_validity':'pass'},
                  'detailed_report':{'hardware':'npu'},'evidence':{'quality_evidence':measurement}})
@@ -71,14 +71,14 @@ def token_bundle(root, quality, side):
     if side == 'npu':
         probs[-1].reverse()
     accepted = [max(range(len(row)), key=row.__getitem__) for row in logits]
-    prediction = {**case, 'evidence_kind':'synthetic', 'prompt_token_ids':[1,0], 'output_token_ids':accepted,
+    prediction = {**case, 'prompt_token_ids':[1,0], 'output_token_ids':accepted,
                   'raw_logits':logits, 'processed_probs':probs, 'stop_reason':'length'}
     record = put(root / ('token-'+side+'.json'), prediction)
-    review = put(root / ('review-'+side+'.json'), {**case, 'hardware':side, 'evidence_kind':'synthetic',
+    review = put(root / ('review-'+side+'.json'), {**case, 'hardware':side,
                  'quality_report_sha256':quality['sha256'], 'record_sha256':record['sha256'],
                  'metrics':{'accuracy':int(side == 'gpu')}})
     return put(root / ('token-'+side+'-bundle.json'), {'format':'token-prediction-bundle-v1','hardware':side,
-               'quality_report_sha256':quality['sha256'], 'evidence_kind':'synthetic',
+               'quality_report_sha256':quality['sha256'],
                'cases':[{**case, 'record':record, 'review':review}]})
 
 
@@ -112,7 +112,7 @@ def tensor_bundle(folder, plan_ref, side, perturb):
     prediction = {'raw_logits':record['raw_logits'][ix], 'processed_probs':record['processed_probs'][ix],
                   'token_id':record['output_token_ids'][ix]}
     return put(folder / 'bundle.json', {**metadata,'format':'tensor-bundle-v1','hardware':side,
-               'evidence_kind':'synthetic', 'forward_id':side+'-synthetic-2', 'plan_sha256':plan_ref['sha256'],
+               'forward_id':side+'-synthetic-2', 'plan_sha256':plan_ref['sha256'],
                'tensors':rows, 'prediction':prediction})
 
 

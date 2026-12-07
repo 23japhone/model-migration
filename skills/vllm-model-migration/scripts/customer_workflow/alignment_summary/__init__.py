@@ -97,7 +97,7 @@ def summarize(manifest, accuracy, *, intent_known):
         if state == 'insufficient_evidence':
             layer.gap({}, '尚未确认本次诊断意图')
     token_result = predictions.finish(token_state)
-    tensor_result = tensors.finish(tensor_state, direct=True)
+    tensor_result = tensors.finish(tensor_state)
     tensor_target(tensor_result, accuracy.get('tensor_alignment'))
     quality = manifest['task_quality_conclusion']
     headline = quality['summary'].partition('。')[0] + '。'

@@ -99,4 +99,4 @@ NPU 端核对 GPU 材料后，通过 `validator.py --action tensor-run` 重用�
 python3 -B tests/vllm-model-migration/tensor_stage_cases/build_tensor_stage_fixture.py --output "$NEW_FIXTURE_DIR"
 ```
 
-查看输出的 `fixture-result.json` 和关联报告。来源保存在 `evidence_kind`。阶段汇总按双端比较给出 `comparison_result`、`alignment_status` 和 `target_status`。任一题已证实差异即汇总为 `mismatch/fail`，缺项见各题回执。所有触发题均对齐时汇总为 `aligned/pass`，其余证据不足的题使汇总为 `insufficient_evidence/not_evaluated`。
+查看输出的 `fixture-result.json` 和关联报告。阶段汇总按双端比较给出 `comparison_result`、`alignment_status` 和 `target_status`。任一题已证实差异即汇总为 `mismatch/fail`，缺项见各题回执。所有触发题均对齐时汇总为 `aligned/pass`，其余证据不足的题使汇总为 `insufficient_evidence/not_evaluated`。

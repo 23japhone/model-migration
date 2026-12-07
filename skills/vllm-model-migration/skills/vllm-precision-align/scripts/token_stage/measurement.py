@@ -33,8 +33,8 @@ def run_measurement(request, destination, run_id):
     source = manifest['evidence']['token_bundle']
     reference(source)
     info = package(source, request['quality_report']['sha256'])
-    if info['hardware'] != 'npu' or info['evidence_kind'] != 'runtime':
-        raise ValueError('NPU 测量未返回真实本端预测包')
+    if info['hardware'] != 'npu':
+        raise ValueError('NPU 测量返回的预测包设备不符')
     expected = bound(request['selection'])['cases']
     errors = manifest.get('detailed_report', {}).get('case_errors', [])
     check_coverage(expected, info['cases'], errors)

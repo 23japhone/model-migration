@@ -15,7 +15,7 @@ def identity(plan):
 def context(receipt_ref, deployment, position):
     receipt = read_bound(receipt_ref)
     sample = read_bound(receipt['token_sample'])
-    if receipt['profile'] != 'token_prediction' or receipt['source'] != deployment or sample['evidence_kind'] != 'runtime':
+    if receipt['profile'] != 'token_prediction' or receipt['source'] != deployment:
         raise ValueError('组件计划需要同部署的真实 Token 采集回执')
     tokens = sample['output_token_ids']
     if (receipt['sample_key'] != sample['sample_id'] or receipt['graph_trace'] != sample['graph_trace']
@@ -43,7 +43,7 @@ def check_trigger(ref, receipt, position):
         raise ValueError('独立组件未使用实际双端比较签发的首差')
     evidence = report['evidence']
     inputs = read_bound(evidence['request'])
-    if (report['evidence_kind']!={'npu':'runtime','gpu':'runtime'} or evidence['npu']!=receipt['token_sample']
+    if (evidence['npu']!=receipt['token_sample']
             or any(inputs[k]!=evidence[k] for k in ('gpu','npu')) or inputs['case']['sample_id']!=receipt['sample_key']):
         raise ValueError('首差证据没有绑定原请求的预测实物')
 

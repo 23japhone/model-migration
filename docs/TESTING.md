@@ -4,6 +4,10 @@
 
 ## 当前验证基准
 
+### 三层精度比较的离线回归
+
+用 `python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q` 运行本地回归。质量输入覆盖历史基线、指标和逐题分数。Token 用相同与超差的预测核对容差边界、首差位置、质量复现和客户摘要。FULL、PIECEWISE 各覆盖 TP1 和 TP2 的图轨迹缺失场景，非输出 rank 缺项单列，预测原件摘要损坏则记录受影响的题目。张量回归覆盖历史计划 SHA256、L0 模块 CPU 重算，以及 L1 缺少部署和具有复测条件时的行为。L1 的设备调用由测试替身提供。
+
 ### 整图和分段图的精度流程
 
 | 阶段 | 整图 FULL · Llama-3-8B-Instruct | 分段图 PIECEWISE · Qwen3.5-27B | 判定依据 |

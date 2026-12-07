@@ -4,6 +4,10 @@ import re
 from alignment.request import fields
 
 
+class MissingTrace(ValueError):
+    """预测仍可用，但图重放的覆盖记录不完整。"""
+
+
 def configuration(record):
     engine = record.get('gpu_engine',{})
     if not isinstance(engine,dict):
@@ -11,11 +15,18 @@ def configuration(record):
     config = engine.get('compilation_config')
     if config is None and 'graph_mode' not in record and 'graph_forwards' not in record:
         return None
+    if config is None or 'graph_mode' not in record:
+        raise MissingTrace('缺少图模式或编译配置')
+    return checked_configuration(config, record['graph_mode'], engine.get('vllm'))
+
+
+def checked_configuration(config, mode, version):
+    if version is None:
+        raise MissingTrace('缺少引擎版本')
     fields(config, ('cudagraph_mode','cudagraph_capture_sizes'))
-    mode = config['cudagraph_mode']
-    if mode not in ('FULL','PIECEWISE') or mode != record.get('graph_mode'):
+    if mode not in ('FULL','PIECEWISE') or mode != config['cudagraph_mode']:
         raise ValueError('GPU 图索引和实际引擎的图模式不符')
-    if record['evidence_kind'] != 'runtime' or engine.get('vllm') != '0.20.2':
+    if version != '0.20.2':
         raise ValueError('GPU 图证据缺少已核验的实际 vLLM 版本')
     sizes = config['cudagraph_capture_sizes']
     if not isinstance(sizes,list) or not sizes or not all(type(n) is int and n > 0 for n in sizes):
@@ -37,14 +48,24 @@ def descriptor(data, count, sizes):
     return tuple(sorted(data.items()))
 
 
-def verify(graph, count, config, graph_keys):
+def require_trace(graph):
+    if graph is None:
+        raise MissingTrace('缺少图回放记录')
+    if not isinstance(graph, dict):
+        raise ValueError('GPU 图回放记录格式无效')
+    if graph.get('descriptor') is None or graph.get('replays') in (None, []):
+        raise MissingTrace('缺少图回放描述符或 replay 记录')
     fields(graph, ('mode','descriptor','replays'))
+
+
+def verify(graph, count, config, graph_keys):
+    require_trace(graph)
     mode = config['cudagraph_mode']
     if graph['mode'] != mode:
         raise ValueError('GPU 实际前向回退或使用不同图模式')
     batch = descriptor(graph['descriptor'], count, config['cudagraph_capture_sizes'])
     events = graph['replays']
-    if not isinstance(events,list) or not events or (mode == 'FULL' and len(events) != 1):
+    if not isinstance(events,list) or (mode == 'FULL' and len(events) != 1):
         raise ValueError('GPU 前向缺少实际 CUDA replay 或整图次数不符')
     seen = set()
     for n,event in enumerate(events):

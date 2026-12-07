@@ -6,7 +6,7 @@
 
 - `token_alignment.raw_logits.atol` 和 `token_alignment.processed_scores.atol` 都是必填的有限非负绝对容差，0 表示逐候选相等。
 - 阶段用 `case={subset,sample_id}` 传入经过两端预测包核验的选题身份。单题文件可省略 `subset`，已填写的子集和题号须与清单一致。独立比较省略 `case` 时，两端记录自行提供一致的样本身份，遇到跨子集重号须填写 `subset` 区分题目。
-- `gpu` 和 `npu` 各为样本记录的 `{path,sha256}`。两端各保存 `sample_id`、`prompt_token_ids`、`raw_logits`、`processed_probs`、`output_token_ids` 和 `stop_reason`。合成数据应将 `evidence_kind` 标为 `synthetic`。报告逐来源保留此标识，未提供时标为 `unspecified`。
+- `gpu` 和 `npu` 各为样本记录的 `{path,sha256}`。两端各保存 `sample_id`、`prompt_token_ids`、`raw_logits`、`processed_probs`、`output_token_ids` 和 `stop_reason`。同一前文上的预测按请求中的绝对容差比较，旧记录附带的来源标签可省略。
 - 每生成一个 Token，`raw_logits` 和 `processed_probs` 各保存一行全词表向量，列索引就是有效词表的 Token ID。每行可以是数值数组，或 `{path,sha256,dtype,size}`。向量引用为相对样本文件目录的路径、二进制文件 SHA256、数据类型和候选数。二进制使用小端连续 `float16/bfloat16/float32/float64`，不含文件头。`processed_probs` 保存选词规则处理后、选出 Token 前的完整归一化分布，取值范围为 [0,1]。贪心时对实际选词前分数应用 softmax。数组行 `null` 表示该位置缺失。写入方须导出完整词表。
 - `cpu_model` 指向首轮部署冻结的本地模型。提供模型 `root`、相对文件名到 SHA256 的 `files`、实际 `weight_files` 和 `model_identity`（规范文件清单的 SHA256）。`dtype=float32|float64` 可指定起始计算精度。该字段供独立比较显式请求 CPU 复算。客户 Token 阶段提交两端预测、题目身份和容差，报告直接给出双端比较结果。
 - 只有首轮实际选词参数能证明使用无额外处理的贪心时才设置 `plain_greedy=true`。其他情况下仍可复算 logits，处理后概率单列缺项。

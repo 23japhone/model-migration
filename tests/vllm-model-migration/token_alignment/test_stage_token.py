@@ -98,14 +98,33 @@ class TokenStage(unittest.TestCase):
         self.assertEqual(summary['selected_count'], 0)
         self.assertEqual(selected['pending_scopes'][0]['subset'], 'math')
 
-    def test_pair_runs_public_compare_and_keeps_synthetic_explicit(self):
-        summary, _, output = self.run_stage([self.bundle('gpu', synthetic=True), self.bundle('npu')])
-        case = output['cases'][0]
-        self.assertEqual(case['result'], 'aligned')
-        self.assertEqual(case['first_anomalous_token'], None)
-        self.assertEqual(case['evidence_kind'], {'gpu': 'synthetic', 'npu': 'runtime'})
-        self.assertEqual(case['quality_reproduction'][0]['status'], 'reproduced')
-        self.assertEqual(summary['alignment_status'], 'simulated')
+    def prediction_package(self, side, kind, offset):
+        bundle = json.loads(Path(self.bundle(side)['path']).read_bytes())
+        entry, = bundle['cases']
+        record = json.loads(Path(entry['record']['path']).read_bytes())
+        review = json.loads(Path(entry['review']['path']).read_bytes())
+        record['raw_logits'][0][1] = offset
+        for obj in (bundle, record, review):
+            if kind is None:
+                obj.pop('evidence_kind')
+            else:
+                obj['evidence_kind'] = kind
+        entry['record'] = self.put(side + '.json', record)
+        review['record_sha256'] = entry['record']['sha256']
+        entry['review'] = self.put(side + '-review.json', review)
+        return self.put(side + '-bundle.json', bundle)
+
+    def test_precision_depends_on_predictions_and_tolerance(self):
+        for gpu, npu in ((None, None), ('runtime', 'runtime'), ('synthetic', 'synthetic'), ('synthetic', 'runtime')):
+            for delta, expected in ((0, 'aligned'), (0.01, 'aligned'), (0.02, 'mismatch')):
+                with self.subTest(gpu=gpu, npu=npu, delta=delta):
+                    inputs = [self.prediction_package('gpu', gpu, 0), self.prediction_package('npu', npu, delta)]
+                    summary, _, report = self.run_stage(inputs)
+                    case, = report['cases']
+                    self.assertEqual((case['result'], summary['alignment_status']), (expected, expected))
+                    self.assertEqual(case['first_anomalous_token'], 1 if expected == 'mismatch' else None)
+                    self.assertEqual(case['quality_reproduction'][0]['status'], 'reproduced')
+                    self.assertNotIn('evidence_kind', case)
 
     def test_external_runtime_labels_only_describe_supplied_predictions(self):
         summary, _, output = self.run_stage([self.bundle('gpu'), self.bundle('npu')])

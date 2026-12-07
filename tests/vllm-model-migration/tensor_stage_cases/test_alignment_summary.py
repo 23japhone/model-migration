@@ -167,8 +167,9 @@ class AlignmentSummaryTests(unittest.TestCase):
         self.kinds = {'gpu': 'synthetic', 'npu': 'runtime'}
         self.tokens(['mismatch', 'insufficient_evidence'])
         layer = self.summary()['token_prediction']
-        self.assertEqual(layer['result'], 'simulated')
-        self.assertIn('模拟差异 1 题', layer['summary'])
+        self.assertEqual(layer['result'], 'mismatch')
+        self.assertIn('差异 1 题', layer['summary'])
+        self.assertNotIn('by_evidence_kind', layer['coverage'])
         self.assertIn('缺 GPU 预测记录', layer['summary'])
 
     def test_changed_token_tolerance_does_not_reuse_old_verdict(self):
@@ -183,9 +184,9 @@ class AlignmentSummaryTests(unittest.TestCase):
         self.source['scores'] = [{'metric': 'recall', 'target': {'max_drop': 1}, 'precision_target': 'not_evaluated'}]
         layer = self.summary()['token_prediction']
         self.assertEqual(layer['result'], 'insufficient_evidence')
-        self.assertEqual(layer['coverage']['cases_with_gaps'], 2)
+        self.assertEqual(layer['coverage']['cases_with_gaps'], 0)
         self.assertIsNone(layer['coverage']['expected'])
-        self.assertIn('来源', layer['summary'])
+        self.assertNotIn('来源未确认', layer['summary'])
         self.assertIn('recall', layer['summary'])
 
     def test_input_mismatch_is_incomparable(self):

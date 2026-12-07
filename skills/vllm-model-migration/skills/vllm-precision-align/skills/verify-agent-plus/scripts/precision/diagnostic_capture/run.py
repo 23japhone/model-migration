@@ -78,7 +78,10 @@ def terminal_capture(attempt, manifest, sources, worker, evidence):
         manifest['diagnostic'] = {'type':'PredictionNotReproduced','message':'目标步 NPU 预测未复现'}
         return finish(manifest,'failed')
     path = attempt/'npu-cpu-capture.json'
-    write(path, {**worker, **evidence,'format':'npu-cpu-capture-v1', 'deployment':diag.get('npu_replay',{}).get('diagnostic_capture_deployment') or diag['model']['deployment'],
+    worker = dict(worker)
+    worker.pop('evidence_kind', None)
+    deployment = diag.get('npu_replay',{}).get('diagnostic_capture_deployment') or diag['model']['deployment']
+    write(path, {**worker, **evidence, 'format':'npu-cpu-capture-v1', 'deployment':deployment,
                  'reproduction':manifest['reproduction']})
     manifest['evidence']['capture'] = ref(path)
     manifest['conclusions']['evaluation_validity'] = 'pass'

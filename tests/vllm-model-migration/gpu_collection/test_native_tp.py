@@ -111,7 +111,7 @@ class NativeTP(unittest.TestCase):
                 moved=Path(tmp).resolve()/'transferred'
                 shutil.move(root,moved)
                 data=json.loads((moved/relative).read_bytes())
-                self.assertEqual(data['evidence_kind'],'synthetic')
+                self.assertNotIn('evidence_kind', data)
                 self.assertEqual(len(list(moved.rglob('*.bin'))),2)
                 self.assertEqual(len(list(moved.rglob('*.pt'))),count)
                 if count == 1:

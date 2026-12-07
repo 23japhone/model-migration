@@ -4,7 +4,10 @@ from ..evidence import bound
 
 def capture_identity(diagnostic):
     policy = diagnostic['tensor_tolerances']
-    return {**diagnostic, 'tensor_tolerances': {k: v for k, v in policy.items() if k != 'floating_overrides'}}
+    identity = dict(diagnostic)
+    identity.pop('prediction_evidence_kind', None)
+    identity['tensor_tolerances'] = {k: v for k, v in policy.items() if k != 'floating_overrides'}
+    return identity
 
 
 def check_capture(diagnostic_ref, capture_dict, level):

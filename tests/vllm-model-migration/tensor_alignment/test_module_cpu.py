@@ -74,7 +74,7 @@ class ModuleCPU(unittest.TestCase):
         self.rows.append(row)
         return row
 
-    def compare(self):
+    def compare(self, **annotations):
         topology = {'tp_size': self.size, 'devices': [str(i) for i in range(self.size)]}
         scope = {'position': 2, 'case': {'subset': 'main', 'sample_id': '42'}, 'phase': 'decode',
                  'model_identity': 'd' * 64, 'prefix_token_ids': [7, 2]}
@@ -85,7 +85,7 @@ class ModuleCPU(unittest.TestCase):
                      'prompt_token_ids': [7], 'npu_replay': {'topology': topology}, 'tensor_tolerances': tolerances})
         cap = write(self.root / 'l0.json', {**scope, 'format': 'npu-cpu-capture-v1', 'level': 'L0',
                     'diagnostic_request': diag, 'topology': topology, 'modules': self.rows, 'uncovered': self.gaps,
-                    'evidence_kind': 'synthetic'})
+                    **annotations})
         request = {'diagnostic_request': diag, 'capture': cap}
         return self.run_stage(request, write(self.root / 'request.json', request))
 
@@ -93,6 +93,16 @@ class ModuleCPU(unittest.TestCase):
         return self.row(path, [], {'input': self.tensor([[2., 1.]])}, {'weight': self.tensor([[2., 3.]])},
                         self.tensor(output), {'kind': 'torch.nn.Linear', 'has_bias': False},
                         'torch.nn.modules.linear.Linear')
+
+    def test_l0_tolerance_is_independent_of_legacy_labels(self):
+        self.linear('linear', [[7.5]])
+        for tolerance, expected in ((0.5, 'aligned'), (0.25, 'mismatch')):
+            self.overrides = {'atol':tolerance, 'rtol':0}
+            for annotations in ({}, {'evidence_kind':'runtime'}, {'evidence_kind':'synthetic'}):
+                with self.subTest(atol=tolerance, label=annotations):
+                    report = self.compare(**annotations)
+                    self.assertEqual(report['result'], expected)
+                    self.assertNotIn('evidence_kind', report)
 
     def test_corrupt_call_and_unknown_do_not_hide_verified_failure(self):
         a = self.linear('a', [[7.]])

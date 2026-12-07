@@ -12,8 +12,8 @@ FORMAT = 'npu-cpu-diagnostic-request-v1'
 def stage_request(diagnostic, source):
     fields(diagnostic, ('format', 'case', 'position', 'phase', 'prompt_token_ids', 'prefix_token_ids',
                         'model_identity', 'quality_report', 'comparison', 'predictions', 'triggers', 'protocol',
-                        'prediction_evidence_kind', 'token_alignment', 'static_conditions', 'hardware', 'collection',
-                        'model', 'token_report', 'selection', 'quality_evidence', 'npu_replay', 'tensor_tolerances'))
+                        'token_alignment', 'static_conditions', 'hardware', 'collection',
+                        'model', 'token_report', 'selection', 'quality_evidence', 'npu_replay', 'tensor_tolerances'), ('prediction_evidence_kind',))
     case_key(diagnostic['case'])
     fields(diagnostic['predictions'], ('gpu', 'npu'))
     for item in (source, diagnostic['selection'], diagnostic['comparison'], *diagnostic['predictions'].values()):
@@ -45,6 +45,6 @@ def check_issued(request):
     if 'diagnostic_capture_deployment' in value['npu_replay']:
         request = {**request,'diagnostic_capture_deployment':value['npu_replay']['diagnostic_capture_deployment']}
     expected = collection_request({'quality': quality, 'request': request}, original, value['case'])
-    if value != expected:
+    if {k: v for k, v in value.items() if k != 'prediction_evidence_kind'} != expected:
         raise ValueError('诊断请求与上游签发的模型、前文、首差或容差不符')
     return quality, {**token, 'cases': [original]}, selected

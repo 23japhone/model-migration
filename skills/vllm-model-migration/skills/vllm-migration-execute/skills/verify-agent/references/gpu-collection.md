@@ -27,7 +27,7 @@ GPU_CLI="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent
 {"compilation_config":{"cudagraph_mode":"PIECEWISE","cudagraph_capture_sizes":[1,9]}}
 ```
 
-`token-record.json` 的 `graph_mode` 和 `graph_forwards` 覆盖包括分块 prefill 在内的全部物理前向。每个前向引用每个 rank 的原件，记录实际输入行、位置、输出序号、物理设备和 `graph_execution`。其中 `descriptor` 保存 vLLM 当次调度选中的原始批描述符。已生效的图模式、捕获尺寸和注意力后端保存在 `gpu_engine`。只有实际的 PyTorch CUDA 图对象调用 `replay()` 返回后才写入 `replays`。每项包含进程内图对象身份、零起始回放序号、编译图段编号和总段数。FULL 每个前向核验一次整图回放，PIECEWISE 逐个核验完整编译顺序。缺 replay、模式回退、缺 rank、有效行或接受事件不符时，该题保留报错。全词表向量和实际接受 Token 的位置索引继续使用 `native_forwards`。图模式不采集 Eager 的模块调用清单。[vLLM 0.20.2 CUDA 图包装器](https://github.com/vllm-project/vllm/blob/v0.20.2/vllm/compilation/cuda_graph.py)
+`token-record.json` 的 `graph_mode` 和 `graph_forwards` 覆盖包括分块 prefill 在内的全部物理前向。每个前向引用每个 rank 的原件，记录实际输入行、位置、输出序号、物理设备和 `graph_execution`。其中 `descriptor` 保存 vLLM 当次调度选中的原始批描述符。已生效的图模式、捕获尺寸和注意力后端保存在 `gpu_engine`。只有实际的 PyTorch CUDA 图对象调用 `replay()` 返回后才写入 `replays`。每项包含进程内图对象身份、零起始回放序号、编译图段编号和总段数。FULL 每个前向核验一次整图回放，PIECEWISE 逐个核验完整编译顺序。缺少图轨迹或非输出 rank 记录时，已绑定且完整的双端预测仍参与 Token 比较，报告逐题列出采集缺口。已提供的前向、物理设备、输入行和接受事件必须与该题匹配。全词表向量和实际接受 Token 的位置索引继续使用 `native_forwards`。图模式不采集 Eager 的模块调用清单。[vLLM 0.20.2 CUDA 图包装器](https://github.com/vllm-project/vllm/blob/v0.20.2/vllm/compilation/cuda_graph.py)
 
 在 A100 80 GB、vLLM 0.20.2、Qwen3-14B BF16 上，九个固定输入 Token 生成三个 Token 的四种组合已经完成 GPU 包采集与导入。FULL 使用 TRITON_ATTN，TP=1 和 TP=2 的各 rank 均实测每个前向一次整图 replay。PIECEWISE 使用 FLASH_ATTN，两个拓扑的各 rank 均实测每次前向 41 段 replay。四次实测均取得 151936 维原始 logits 和处理后概率，实际接受序列为 `[11,220,16]`。该验收使用独立冻结请求。分块 prefill 另以两层随机权重 Llama 在真实 A100 上核验：九个输入分为 4、4、1，前两块只写图前向，两次解码后共封存五次物理前向、三个输出。
 

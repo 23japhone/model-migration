@@ -34,9 +34,6 @@ def validate_levels(diagnostic, capture, module, l0):
         raise ValueError('L1 的实际 rank/物理卡拓扑与 L0 不同')
     if diagnostic['npu_replay'].get('topology') not in (None, topology):
         raise ValueError('L1 拓扑与冻结部署不同')
-    kinds = {item['evidence_kind'] for item in (capture, module, l0)}
-    if kinds not in ({'runtime'}, {'synthetic'}):
-        raise ValueError('L1 与 L0 的实测或合成来源不一致')
 
 
 def sources(request):
@@ -75,7 +72,7 @@ def replay(row, capture, get_context, folder):
     selected = dump['data']
     answers = {name: {'status': 'missing_evidence', 'reason': why} for name, why in missing.items()}
     native = {}
-    if selected and capture['evidence_kind'] == 'runtime':
+    if selected:
         try:
             context = get_context()
             native = runtime.execute(context, row, selected, files, folder)
@@ -84,8 +81,6 @@ def replay(row, capture, get_context, folder):
         except ERRORS as error:
             answers.update(blocked(selected, 'runtime_error' if isinstance(error, (RuntimeError, subprocess.SubprocessError)) else 'missing_evidence',
                                    str(error)))
-    else:
-        answers.update(blocked(selected, 'unavailable_runtime', '合成采集没有可执行的 NPU 部署现场'))
     return [{'api': name, 'kind': api_kind(name), **answers[name]} for name in row['api_names']], native
 
 
@@ -186,7 +181,7 @@ def run(request, request_ref, folder):
     incomplete = gaps or unsupported or warnings or not modules
     result = 'mismatch' if failed else 'insufficient_evidence' if incomplete else 'aligned'
     return {'format': 'npu-cpu-api-report-v1', **request, 'evidence': {'request': request_ref},
-            **{k: capture[k] for k in SCOPE}, 'topology': capture['topology'], 'evidence_kind': capture['evidence_kind'],
+            **{k: capture[k] for k in SCOPE}, 'topology': capture['topology'],
             'modules': modules, 'failed_apis': failed, 'uncovered_apis': unsupported, 'warnings': warnings,
             'uncovered': gaps, 'result': result, 'target_status': {'mismatch': 'fail', 'aligned': 'pass',
                                                                   'insufficient_evidence': 'not_evaluated'}[result]}

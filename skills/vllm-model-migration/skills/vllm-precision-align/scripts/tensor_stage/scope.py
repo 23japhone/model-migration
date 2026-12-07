@@ -212,7 +212,7 @@ def prepare(sources, target, directory):
     plan = {**target, 'calls': [derive(call) for call in calls], 'scope_uncovered': issues}
     if frozen:
         plan['runtime_versions'] = frozen
-    if prior == plan:
+    if prior is not None and {k:v for k,v in prior.items() if k != 'prediction_evidence_kind'} == plan:
         return prior_ref, issues
     path = directory / 'tensor-plan.json'
     write(path, plan)

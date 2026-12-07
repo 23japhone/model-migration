@@ -90,6 +90,4 @@ def verify_cpu(req, devices, report, tolerances):
         check = run_worker(req["cpu_model"], devices, prefix, position, tolerances)
     except Exception as exc:
         check = unavailable(exc, [])
-    if check["status"] == "completed":
-        report["evidence_kind"]["cpu"] = "local_cpu_forward"
     return {"position": position, **check}

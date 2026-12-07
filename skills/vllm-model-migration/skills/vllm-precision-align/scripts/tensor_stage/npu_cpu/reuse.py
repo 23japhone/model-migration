@@ -11,9 +11,12 @@ def target_key(target):
 
 
 def same_incident(left, right):
-    return all(left.get(k) == right.get(k) for k in left.keys() | right.keys() if k != 'tensor_tolerances') and (
-        {k: v for k, v in left['tensor_tolerances'].items() if k != 'floating_overrides'} ==
-        {k: v for k, v in right['tensor_tolerances'].items() if k != 'floating_overrides'})
+    def identity(document):
+        value = dict(document)
+        value.pop('prediction_evidence_kind', None)
+        value['tensor_tolerances'] = {k:v for k,v in value['tensor_tolerances'].items() if k != 'floating_overrides'}
+        return value
+    return identity(left) == identity(right)
 
 
 def verified_bundle(source, receipt, diagnostic, level, targets):
@@ -35,10 +38,8 @@ def verified_bundle(source, receipt, diagnostic, level, targets):
 
 
 def verify_receipt(capture, receipt, source, level):
-    if capture['evidence_kind'] == 'synthetic' and receipt is None:
-        return capture
-    if capture['evidence_kind'] != 'runtime' or not receipt:
-        raise ValueError('实测采集缺少 verify-agent-plus 封存回执')
+    if receipt is None:
+        return
     measured = bound(receipt)
     if (measured.get('task_id'), measured.get('operation'), measured.get('status'), measured.get('success'),
             measured['evidence']['capture']) != ('verify-agent-plus', 'npu-cpu-capture', 'completed', True, source):
@@ -76,7 +77,7 @@ def issued_request(sources, diagnostic):
         for case in rows(stage, 'cases'):
             source = case.get('diagnostic_request')
             try:
-                if source and bound(source) == diagnostic:
+                if source and {k: v for k, v in bound(source).items() if k != 'prediction_evidence_kind'} == diagnostic:
                     return source
             except DATA_ERRORS as exc:
                 sources.issues.append({'source': source, 'reason': safe(exc)})
@@ -88,7 +89,7 @@ def candidates(sources):
         if data.get('task_id') == 'verify-agent-plus' and data.get('operation') == 'npu-cpu-capture':
             if data.get('evidence', {}).get('capture'):
                 yield data['evidence']['capture'], source
-        elif data.get('format') == FORMAT and data.get('evidence_kind') == 'synthetic':
+        elif data.get('format') == FORMAT:
             yield source, None
         elif data.get('task_id') == 'vllm-precision-align' and data.get('operation') == 'tensor':
             for row in rows(data, 'cases'):
