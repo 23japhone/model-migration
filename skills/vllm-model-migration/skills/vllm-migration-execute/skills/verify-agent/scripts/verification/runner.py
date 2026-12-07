@@ -4,10 +4,11 @@ from .evidence import begin, safe_text, sha256, write_json
 from .inputs import collect
 from .protocol.cases import conclusions, execute
 from .runtime import carrier
+from .debug_tools import deployment as debug_tools
 from .runtime.capture.prepare import prepare as prepare_capture
 from .lifecycle import complete, finalize
 
-PHASES = ('inputs', 'carrier', 'devices', 'runtime', 'registration', 'service', 'cases', 'final_handoff')
+PHASES = ('inputs', 'carrier', 'devices', 'runtime', 'debug_tools', 'registration', 'service', 'cases', 'final_handoff')
 
 UNCOVERED = ['未做正式数据集精度评分或性能验收', '音频、视频、量化、MTP与多机未验收',
              '本次结果只覆盖显式版本、模型、硬件、配方及用例，不外推其他组合']
@@ -66,6 +67,9 @@ def run(request, target, run_id):
         record(manifest, attempt, 'runtime')
         manifest['detailed_report']['runtime_checks'] = carrier.inspect_runtime(request, resource, attempt)
         manifest['conclusions']['runtime'] = 'pass'
+        completed(manifest)
+        record(manifest, attempt, 'debug_tools')
+        debug_tools.prepare(request, resource, attempt, manifest)
         completed(manifest)
         record(manifest, attempt, 'registration')
         manifest['detailed_report']['registration'] = carrier.check_registration(request, resource, attempt)

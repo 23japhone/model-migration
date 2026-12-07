@@ -27,6 +27,7 @@ class CaptureTests(unittest.TestCase):
         self.resource = {'ownership': 'owned', 'nonce': 'owner',
                          'identity': {'container_id': 'c' * 64}}
         self.calls = []
+        self.debug_plans = []
         self.launches = []
         self.input_errors = []
         self.case_error = None
@@ -87,11 +88,18 @@ class CaptureTests(unittest.TestCase):
             handoff = {'model': req['model'], 'resource': resource, 'workers': {'fixture': True}}
             write_json(attempt / 'deployment-handoff.json', handoff)
             return handoff
+        def debug_target(req, resource, spec, folder):
+            self.debug_plans.append(spec)
+            receipt = {'packages': {'mindstudio-probe': {'status': 'reused'},
+                                    'mindie-debugger': {'status': 'failed', 'reason': 'fixture'}}}
+            write_json(folder / 'debug-tool-preparation.json', receipt)
+            return receipt
         inputs = {'errors': self.input_errors, 'model': {'architectures': ['Model']}}
         with ExitStack() as stack:
             def fake(owner, name, **opts):
                 return stack.enter_context(patch.object(owner, name, **opts))
             fake(runner, 'collect', return_value=inputs)
+            fake(runner.debug_tools.transport, 'service_run', side_effect=debug_target)
             fake(runner.carrier, 'prepare', return_value=self.resource)
             fake(runner.carrier, 'resolve_devices', side_effect=lambda r, *_: r)
             fake(runner.carrier, 'inspect_runtime', return_value={'executable_realpath': str(Path(sys.executable).resolve())})
@@ -120,7 +128,13 @@ class CaptureTests(unittest.TestCase):
 
     def test_plan_accepts_optional_request_and_rejects_invalid_shapes_without_output(self):
         request = self.request('process')
-        self.assertEqual(self.public(request, plan=True)[0], 0)
+        with patch.object(runner.debug_tools.transport, 'service_run', side_effect=AssertionError('plan 安装')):
+            code, plan = self.public(request, plan=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(plan['debug_tools']['operation'], 'install_missing')
+        self.assertEqual(plan['debug_tools']['missing_versions']['mindstudio-probe'], '1.3')
+        request['debug_tool_install'] = {'wheelhouse': '/offline/wheels'}
+        self.assertEqual(self.public(request, plan=True)[1]['debug_tools']['source'], 'wheelhouse')
         for key, bad in [('adapter', 'typo'), ('output_root', '../out'),
                          ('expected_msprobe_version', False), ('extra', 1)]:
             with self.subTest(key=key):
@@ -178,6 +192,13 @@ class CaptureTests(unittest.TestCase):
         code, report = self.run_service(legacy)
         self.assertEqual(code, 0)
         self.assertNotIn('worker_capture', report['detailed_report'])
+        steps = [row['step'] for row in report['detailed_report']['ledger']]
+        self.assertLess(steps.index('runtime'), steps.index('debug_tools'))
+        self.assertLess(steps.index('debug_tools'), steps.index('registration'))
+        debug = report['detailed_report']['debug_tools']
+        self.assertEqual(debug['packages'], {'mindstudio-probe':'reused', 'mindie-debugger':'failed'})
+        self.assertEqual(json.loads(Path(report['evidence']['handoff']).read_text())['debug_tools'], debug)
+        self.assertEqual(len(self.debug_plans), 1)
         self.assertNotIn('worker_capture', json.loads(Path(report['evidence']['handoff']).read_text()))
         self.input_errors.append('fixture')
         code, report = self.run_service(request)

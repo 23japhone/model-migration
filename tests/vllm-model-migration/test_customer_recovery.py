@@ -126,8 +126,11 @@ class RecoveryTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, '删除失败'):
                             migrate(session, task, {'deployment': recipe}, [], self.root, {})
                     else:
-                        self.assertEqual(migrate(session, task, {'deployment': recipe}, [], self.root, {})['status'],
-                                         'completed')
+                        options = {'wheelhouse': str(self.root / 'offline-wheels')}
+                        result = migrate(session, task, {'deployment': recipe}, [], self.root,
+                                         {'debug_tool_install': options})
+                        self.assertEqual(result['status'], 'completed')
+                        self.assertEqual(session.artifact.call_args_list[0].args[1]['debug_tool_install'], options)
                 self.assertEqual(events, ['replace'] if fail else ['replace', 'deploy'])
 
     def test_aisbench_resume_preserves_task_environment_versions(self):

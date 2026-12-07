@@ -129,6 +129,9 @@ def run(args):
                       VLLM_GPU_COLLECTION_ACTIVE=str(active))
     config = json.loads(args.engine_config.read_bytes()) if args.engine_config else {}
     mode = graph_mode(config, tensor)
+    if tensor:
+        from ...debug_tools.deployment import gpu_prepare
+        gpu_prepare(req, getattr(args, 'debug_wheelhouse', None), root)
     llm = engine(args.model.resolve(strict=True),args.devices,config)
     try:
         binding = json.loads((root/'executor.json').read_bytes())

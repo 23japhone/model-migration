@@ -4,6 +4,17 @@
 
 ## 当前验证基准
 
+### 调试包缺失时自动安装
+
+在临时 venv 中运行真实的 pip，用带摘要的测试 wheel 覆盖两包均缺、只缺其一、已安装复用、依赖冲突和并发安装。Docker 执行边界、上游下载和原生图扩展构建使用替身。专项用例可从仓库根目录运行。
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/debug_tools -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/worker_capture -p test_preparation.py -v
+```
+
+现场可按部署报告里的 `detailed_report.debug_tools.receipt.path` 核对目标解释器、两个包的状态和安装摘要。设备上的原生 ACLGraph 扩展加载和实际采集留待真机验收。[NPU 部署验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md#调试依赖自动准备) · [GPU 定点采集步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md#gpu-调试依赖)
+
 ### 整图和分段图的精度流程
 
 | 阶段 | 整图 FULL · Llama-3-8B-Instruct | 分段图 PIECEWISE · Qwen3.5-27B | 判定依据 |

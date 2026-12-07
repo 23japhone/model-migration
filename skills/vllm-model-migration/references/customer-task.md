@@ -117,6 +117,10 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 
 同一任务续接沿用已选标签，已取得目标平台 digest 后也固定该 digest。目标 Docker 中匹配的镜像可直接复用，确认缺失才按 digest 拉取。标签列表不完整、平台无法唯一匹配或已有同名镜像身份冲突时，该步报告阻塞或失败，保留现场，不自动降级。
 
+### 调试工具准备
+
+新建自有 NPU 服务时，部署步骤使用最终服务 Python 自动补装缺失的 msProbe 和 MindIE Debugger。默认在线；现场离线时在 Agent context 提供 `debug_tool_install.wheelhouse`。可在部署报告的 `detailed_report.debug_tools` 查看每个包的结果及回执。[离线目录和现场验收步骤](../skills/vllm-migration-execute/skills/verify-agent/references/contract.md#调试依赖自动准备)
+
 ### EvalScope 环境准备
 
 客户 JSON 不增加安装配置。新任务首次正式准备或显式升级时，由公开准备操作调用随包原版 install_evalscope.py，默认安装到主机共享 /data/evalscope-venv。Agent 可在可选 context.evalscope_install 中传 python、venv、version、upgrade、dry_run、help；完整参数、来源摘要和依赖见[共用环境安装契约](evalscope-installation.md)。AISBench 与该对象同时提供时拒绝，不切换后端。
