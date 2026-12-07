@@ -33,7 +33,7 @@
 | 实际迁移部署 | 本次获准使用的目标 Linux/昇腾环境、已有驱动/CANN/Docker、明确的模型与镜像和资源约束 |
 | 精度测量 | 已核验服务、原生数据集和兼容评测环境；客户模式首次准备调用随包安装脚本，普通续接核验已有环境，精度与性能交接使用同一 EvalScope 环境 |
 
-系统条件缺失时报告阻塞；必要 SDK 与评测依赖按本次任务在隔离环境准备。完整使用条件见[安全边界](docs/SAFETY_POLICY.md)。
+新建自有 NPU 服务时，部署程序在服务使用的 Python 中检查并补装 msProbe 和 MindIE Debugger。复用已有服务时只读检查这两个包。独立 GPU 定点张量采集只准备 msProbe，纯 Token 采集跳过这一步。离线包目录和安装回执见[调试依赖契约](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md#调试依赖自动准备)，系统前置条件见[安全边界](docs/SAFETY_POLICY.md)。
 
 ### 2. 让 Agent 读取总入口
 

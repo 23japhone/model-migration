@@ -4,7 +4,7 @@
 
 ## verify 输入
 
-顶层 schema_version=1.0，必需 model、runtime、service、registration、npu、required_features、cases；可选 build、handoffs、api_key_env、worker_capture。未知字段拒绝。路径均为目标环境绝对路径；模型清单及构建清单使用根内相对路径。
+顶层 `schema_version` 为 `1.0`，必需字段包括 `model`、`runtime`、`service`、`registration`、`npu`、`required_features` 和 `cases`。可选字段包括 `build`、`handoffs`、`api_key_env`、`worker_capture` 和 `debug_tool_install`。未知字段拒绝。模型与构建清单使用各自根目录内的相对路径，其余路径按字段约定提供绝对路径。[调试依赖自动准备](#调试依赖自动准备)
 
 | 对象 | 必需内容与边界 |
 |---|---|

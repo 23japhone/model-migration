@@ -12,7 +12,7 @@
 
 context 为 UTF-8 JSON 对象，必需 `schema_version: "1.0"`、`task_source: {path,sha256}`、`intent`、`observations`、`evidence`。intent 为 `deployment/accuracy/performance` 三个布尔值和 `conflicts` 字符串列表；deployment=true 且后两项至少一个 true 才走客户完整流程。evidence 是实际已读资料文件的 `{path,sha256}` 列表，可为文本或 JSON，不能用 URL 代替已读取内容。URL、获取时间与版本应记录在对应资料文件内。
 
-可选顶层项：prompt_fields（Agent 提取的显式字段映射）、decisions、migration_result、evaluation_results、runtime_environment、evalscope_install（可选安装参数对象）。所有引用绑定原始字节；不可把另一 task 的完整结果直接认作本次结果。context 允许按新发现生成新文件；原 task、已解析版本和已执行配方不可变。
+可选顶层项包括 `prompt_fields`（Agent 提取的显式字段映射）、`decisions`、`migration_result`、`evaluation_results`、`runtime_environment`、`diagnostic_capture_deployment`（诊断部署回执引用）、`evalscope_install`（EvalScope 安装参数）和 `debug_tool_install`（调试工具离线包目录）。所有引用均绑定本任务的原始字节。Agent 可按新发现生成新的 context 文件，沿用原 task、已解析版本和已执行配方。[调试工具配置](customer-task.md#调试工具准备)
 
 首次可只生成意图、空 observations 和证据列表，运行后读 customer-manifest 的每一步诊断。遇到 owner=agent 继续发现；不以“请用户补齐 context”收尾。下一次调用相同 task/run-id，加 `--context 新观察文件 --resume 原customer-manifest.json`。无新的证据或决策时不要循环重复调用。
 
