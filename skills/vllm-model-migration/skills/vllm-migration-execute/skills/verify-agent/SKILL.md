@@ -11,6 +11,8 @@ description: 在授权目标环境部署或核验 vLLM-Ascend 模型服务，复
 
 客户 allocate 自动指定 idle_first_shared，优先空闲卡，必要时按逐卡预算共享占用卡；独立未指定策略的请求保持独占。verify 通过可选 npu.allocation 绑定分配回执，两次启动前复核固定预算；运行后的复核允许同卡外部进程，但保持自有 worker 的完整归属检查。详见[共享部署契约](../../../../references/customer-observations.md#空闲优先与共享部署)。
 
+已声明量化权重的部署按验收请求和每个 TP rank 记录实际实现。配置示例和结果判读见[量化模型部署验收](../../references/quantized-deployment.md)。
+
 ## 执行步骤
 
 1. 读取[请求与交接契约](references/contract.md)。消费准备清单、支持度及必要适配/注册证据，核对实际 config、完整权重和运行环境。将目标解释器实测的完整 vLLM 版本填入 `runtime.versions.vllm`。Docker 部署使用实际部署镜像的观察结果，最终载体按该值复核。独立调用可以提供等价显式身份，不冒充已有交接。

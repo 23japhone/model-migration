@@ -46,7 +46,9 @@ def argv(value):
 
 
 def model_fields(model):
-    fields(model, ['name', 'root', 'runtime_root', 'files', 'weight_files', 'config'])
+    fields(model, ['name', 'root', 'runtime_root', 'files', 'weight_files', 'config'], ['quantization'])
+    if 'quantization' in model and not isinstance(model['quantization'], dict):
+        raise ValueError('model.quantization 须为固定资产导出的声明对象')
     if not isinstance(model['name'], str) or not model['name'].strip():
         raise ValueError('模型服务名称不能为空')
     absolute(model['root']);absolute(model['runtime_root']);hashes(model['files'], relative=True)
@@ -231,6 +233,11 @@ def load(path):
     if (not isinstance(devices, list) or not devices or len(devices) != len(set(devices))
             or any(type(v) is not int or v < 0 for v in devices)):
         raise ValueError('必须显式选择唯一的物理 NPU 编号')
+    from migration_contracts.quantization import check_command, compute_dtype
+    command = request['service'].get('command', [])
+    check_command(request['model'].get('quantization'), command)
+    if request['model'].get('quantization'):
+        compute_dtype(command)
     execution_identity(request)
     optional_fields(request)
     capture_contract.validate(request)

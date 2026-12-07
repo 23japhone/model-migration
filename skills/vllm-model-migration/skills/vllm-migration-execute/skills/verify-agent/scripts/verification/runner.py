@@ -47,6 +47,9 @@ def run(request, target, run_id):
                               ['inputs', 'runtime', 'registration', 'workers', 'functional_protocol', 'semantic', 'lifecycle']}
     if request.get('worker_capture', {}).get('adapter') == 'msprobe_pytorch_aclgraph':
         manifest['conclusions']['graph_execution'] = 'not_evaluated'
+    if request['model'].get('quantization'):
+        manifest['conclusions']['quantization'] = 'not_evaluated'
+        manifest['uncovered'][1] = '音频、视频、MTP与多机未验收'
     resource = None
     fatal = False
     status = 'failed'
@@ -80,19 +83,28 @@ def run(request, target, run_id):
         manifest['conclusions']['workers'] = 'pass'
         completed(manifest)
         record(manifest, attempt, 'cases')
-        results = execute(request, attempt)
+        from .runtime.capture.quantized import acceptance_window
+        with acceptance_window(request):
+            results = execute(request, attempt)
         manifest['detailed_report']['cases'] = results
         manifest['evidence']['cases'] = str(attempt / 'cases.json')
         manifest['conclusions'].update(conclusions(results))
         from .runtime.capture.aclgraph.functional import record as graph_cases
         graph_cases(request, handoff, results, attempt, manifest)
+        if request['model'].get('quantization'):
+            from .runtime.capture.quantized import record as quantized_cases
+            quantized_cases(request, handoff, results, attempt, manifest)
         completed(manifest)
         record(manifest, attempt, 'final_handoff')
         manifest['conclusions']['workers'] = 'not_evaluated'
         carrier.final_handoff(request, resource, attempt, handoff)
         manifest['conclusions']['workers'] = 'pass'
         completed(manifest)
-        status = 'completed'
+        verdict = manifest['conclusions'].get('quantization')
+        status = {'not_evaluated':'blocked', 'fail':'failed'}.get(verdict, 'completed')
+        if 'fail' in manifest['conclusions'].values() and verdict is not None:
+            status = 'failed'
+        fatal = status != 'completed'
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, KeyboardInterrupt) as error:
         fatal = True
         manifest['diagnostic'] = {'type': type(error).__name__, 'message': safe_text(error) or '本次执行被取消'}

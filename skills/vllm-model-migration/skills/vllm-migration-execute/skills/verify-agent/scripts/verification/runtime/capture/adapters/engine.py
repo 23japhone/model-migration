@@ -10,7 +10,7 @@ from .batch import members, scheduler as batch
 
 
 def input_processor(cls):
-    graph = 'VERIFY_EAGER_ROOT' in os.environ and (state.root() / 'graph.json').is_file()
+    graph = state.tracing_requests()
     descriptor = getattr_static(cls, 'assign_request_id')
     original = descriptor.__func__ if isinstance(descriptor, (staticmethod, classmethod)) else descriptor
     request_of = request_after(original, 'request_id', 'external_req_id', 'prompt_token_ids')

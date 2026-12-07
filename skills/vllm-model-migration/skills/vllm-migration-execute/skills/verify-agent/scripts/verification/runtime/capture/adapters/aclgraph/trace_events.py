@@ -29,6 +29,8 @@ def publish_index(kind, key, record):
 def frontend(method):
     @wraps(method)
     async def traced(*args, **kwargs):
+        if not state.trace_active():
+            return await method(*args, **kwargs)
         calls = []
         token = http_calls.set(calls)
         try:
@@ -64,7 +66,7 @@ def engine_output(result, calls, tokens, delta):
 
 
 def map_request(request):
-    if not request.external_req_id:
+    if not request.external_req_id or not state.trace_active():
         return
     folder = location(state.root(), 'requests', request.request_id)
     folder.mkdir(parents=True, exist_ok=True)

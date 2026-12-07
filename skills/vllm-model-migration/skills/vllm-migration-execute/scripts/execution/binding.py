@@ -44,6 +44,8 @@ def selected(precheck,verify):
     elif materials != 'pass':
         raise ValueError('预检版本证据未通过')
     expected = verify['model']['files'][verify['model']['config']]
+    if details['model'].get('quantization_declaration') != verify['model'].get('quantization'):
+        raise ValueError('预检量化声明与部署目标不一致')
     if details['model']['config_sha256']!=expected:raise ValueError('预检与运行config身份不一致')
     return route
 
@@ -123,11 +125,27 @@ def capabilities(precheck,verify):
         raise ValueError('运行必需用例未覆盖请求task/modalities')
     from migration_contracts import graph_mode
     features = precheck.get('features', ['eager'])
-    if len(features) == 1 and features[0] in graph_mode.MODES and model.get('quantization') is None:
+    quantized_capabilities(model, features, verify)
+    if len(features) == 1 and features[0] in graph_mode.MODES:
         command = verify['service']['command']
         if (graph_mode.declared(command) != features[0] or '--enforce-eager' in command
                 or verify.get('worker_capture', {}).get('adapter') != 'msprobe_pytorch_aclgraph'):
             raise ValueError('图模式预检与部署命令或采集器不一致')
         return
-    if set(features)-{'eager'} or model.get('quantization') is not None:
-        raise ValueError('请求能力超出本阶段eager非量化验收范围，不能静默降级')
+    if set(features)-{'eager'}:
+        raise ValueError('请求能力超出本阶段功能验收范围，不能静默降级')
+
+
+def quantized_capabilities(model, features, verify):
+    from migration_contracts import graph_mode
+    from migration_contracts.quantization import check_command, compute_dtype
+    info = verify.get('model', {}).get('quantization')
+    if model.get('quantization') != (info or {}).get('method'):
+        raise ValueError('预检与部署的量化声明不一致')
+    command = verify.get('service', {}).get('command', [])
+    check_command(info, command)
+    if info:
+        if compute_dtype(command) != model['dtype']:
+            raise ValueError('预检与部署的量化计算 dtype 不一致')
+        if features == ['eager'] and ('--enforce-eager' not in command or graph_mode.declared(command)):
+            raise ValueError('量化 Eager 预检与实际启动模式不同')

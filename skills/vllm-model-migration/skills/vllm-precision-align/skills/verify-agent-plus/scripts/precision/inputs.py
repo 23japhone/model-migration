@@ -30,6 +30,8 @@ def deployment(reference,baseline_mode=False):
     if (report.get('task_id')!='verify-agent' or report.get('status')!='completed' or report.get('success') is not True
             or any(report.get('conclusions',{}).get(k)!='pass' for k in VERIFY_REQUIRED)):
         raise ValueError('缺少已完成且全部必需功能通过的部署交接')
+    from migration_contracts.quantized_receipt import check
+    check(report)
     raw=report
     if report.get('operation')=='review':
         raw=bound(report['inputs']['source'])

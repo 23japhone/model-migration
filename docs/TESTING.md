@@ -4,6 +4,10 @@
 
 ## 当前验证基准
 
+### 已声明量化模型的部署验收
+
+离线用例通过合成配置、权重头、HTTP、worker 和图重放记录，覆盖 Eager、FULL、PIECEWISE 的 TP1/TP2 证据判断，以及阶段 CLI 到量化回执的交接。运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_quantized*.py' -v`。本次 Python 3.12 离线回归共 1291 项，1286 项通过，其中量化专项 21 项全部通过；5 项因缺少可选的 msProbe 或 MindIE Debugger 跳过。目标机各组合的真实量化结果仍需独立验收。[目标机验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)
+
 ### 整图和分段图的精度流程
 
 | 阶段 | 整图 FULL · Llama-3-8B-Instruct | 分段图 PIECEWISE · Qwen3.5-27B | 判定依据 |

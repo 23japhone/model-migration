@@ -54,6 +54,16 @@ def inspect_graph(payload, config):
 def inspect(payload):
     result = {'executable': sys.executable, 'executable_realpath': str(Path(sys.executable).resolve())}
     try:
+        if payload.get('metadata_only'):
+            data = Path(payload['config']).read_bytes()
+            result['config_sha256'] = hashlib.sha256(data).hexdigest()
+            if payload.get('graph'):
+                from importlib.util import find_spec
+                name = 'vllm_ascend.compilation.acl_graph'
+                result['graph'] = {name: hashlib.sha256(Path(find_spec(name).origin).read_bytes()).hexdigest()}
+            with (Path(payload['dump_path']) / payload['marker']).open('x', encoding='ascii') as stream:
+                stream.write(payload['challenge'])
+            return result
         result['msprobe_version'] = metadata.version('mindstudio-probe')
         expected = payload.get('expected_msprobe_version')
         if expected is not None and result['msprobe_version'] != expected:

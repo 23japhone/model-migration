@@ -100,15 +100,15 @@ def valid_template(value):
 
 
 def check_quantization(model, config, result):
-    value = config.get('quantization_config')
-    if value is not None:
-        if not isinstance(value, dict) or not isinstance(value.get('quant_method'), str):
-            result['errors'].append('量化 quantization_config 无法识别，不能假定无量化')
-        elif model['quantization'] != value['quant_method']:
-            result['errors'].append('请求量化方式与原始 config 不一致')
-    for item in config.values():
-        if isinstance(item, dict):
-            check_quantization(model, item, result)
+    from migration_contracts.quantization import from_files
+    try:
+        info = from_files(config, model['path'])
+        if (info or {}).get('method') != model['quantization']:
+            raise ValueError('请求量化方式与原始 config 不一致')
+        if info:
+            result['quantization_declaration'] = info
+    except (OSError, ValueError) as error:
+        result['errors'].append(str(error))
 
 
 def check_processors(root, modalities, result):

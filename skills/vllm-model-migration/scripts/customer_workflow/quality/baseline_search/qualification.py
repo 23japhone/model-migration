@@ -74,10 +74,13 @@ def deployed_model(ref):
     report = sources.bound(ref)
     if report.get("task_id") != "verify-agent" or report.get("status") != "completed" or report.get("success") is not True:
         raise ValueError("模型部署验证未通过")
+    from migration_contracts.quantized_receipt import check
+    check(report)
     if any(report["conclusions"].get(key) != "pass" for key in VERIFY_KEYS):
         raise ValueError("模型部署验证存在未通过的结论")
     original = sources.bound(report["inputs"]["source"]) if report.get("operation") == "review" else report
-    if (original.get("task_id"), original.get("operation"), original.get("status")) != ("verify-agent", "run", "completed"):
+    if (original.get("operation") not in ("verify", "run")
+            or (original.get("task_id"), original.get("status")) != ("verify-agent", "completed")):
         raise ValueError("缺少原始部署验证回执")
     if report["evidence"]["handoff"] != original["evidence"]["handoff"]:
         raise ValueError("原始部署验证与复核的交接冲突")

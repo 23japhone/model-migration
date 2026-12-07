@@ -8,6 +8,8 @@
 
 > Llama-3-8B-Instruct 整图与 Qwen3.5-27B 分段图已在单机 TP=1、2 上完成客户部署和三个配置文件交付。四组均取得 GPU/NPU 同题评分和逐步预测。实机评分未触发自动选题，首差诊断使用显式冻结的样本。版本和证据以[项目当前状态](docs/PROJECT_BRIEF.md#当前状态)及[验证基准](docs/TESTING.md#当前验证基准)为准。
 
+已声明量化权重的部署按验收请求和每个 TP rank 记录实际实现。配置示例和结果判读见[量化模型部署验收](skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)。
+
 ## 为什么使用本项目
 
 - **按任务选择范围**：支持完整部署与精度流程、仅准备、仅部署、已有服务精度测试、独立任务及历史分析。

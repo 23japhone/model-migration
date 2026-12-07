@@ -25,7 +25,7 @@ class GraphRecorder(Recorder):
         if (runner.use_async_scheduling or runner.speculative_config or not runner.use_aclgraph
                 or self.mode != self.options['requested_mode']):
             raise ValueError('ACLGraph runner 实际模式或同步调度与申请不符')
-        self.native = runner.debugger
+        self.native = getattr(runner, 'debugger', None)
         self.dump_armed = False
         if self.options['native'] != (self.native is not None):
             raise ValueError('实际原生图 debugger 与配置不匹配')
