@@ -20,8 +20,10 @@ def validate(request):
         allowed.update(('native_dump', 'graph_diagnostic', 'graph_diagnostic_bytes'))
     if not isinstance(value, dict) or set(value) - allowed:
         raise ValueError('worker_capture 须为已知字段的对象')
-    if value.get('adapter') not in (ADAPTER, graph.ADAPTER):
-        raise ValueError(f'worker_capture.adapter 仅支持 {ADAPTER} 或 {graph.ADAPTER}')
+    if value.get('adapter') not in (ADAPTER, graph.ADAPTER, 'quantization_eager'):
+        raise ValueError(f'worker_capture.adapter 仅支持 {ADAPTER}、{graph.ADAPTER} 或 quantization_eager')
+    if value['adapter'] == 'quantization_eager' and (not request['model'].get('quantization') or set(value) - {'adapter', 'output_root', 'probe_sync_scheduling'}):
+        raise ValueError('轻量量化观察需要显式量化模型和独立输出根')
     if 'probe_sync_scheduling' in value:
         validate_sync_probe(value, request['service']['command'])
     validate_root(value.get('output_root'))
@@ -34,7 +36,7 @@ def validate(request):
 
 
 def validate_sync_probe(capture, command):
-    if capture['adapter'] != ADAPTER or capture['probe_sync_scheduling'] is not True:
+    if capture['adapter'] not in (ADAPTER, 'quantization_eager') or capture['probe_sync_scheduling'] is not True:
         raise ValueError('probe_sync_scheduling 仅接受 Eager 适配器的 true')
     if any(arg.replace('_', '-').partition('=')[0] == '--async-scheduling' for arg in command):
         raise ValueError('显式异步调度与同步调度探测冲突')

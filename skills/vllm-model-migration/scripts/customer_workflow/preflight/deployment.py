@@ -86,7 +86,7 @@ def inspect(task, observed, report):
     mode = graph_mode.requested(task)
     if mode in graph_mode.MODES:
         try:
-            graph_mode.options(mode, recipe, dict(recipe.get('server_options', {})), 1)
+            graph_mode.options(mode, recipe, dict(recipe.get('server_options', {})), 1, quantized=True)  # 资产绑定后复核 dtype
         except (TypeError, ValueError, KeyError) as error:
             report.issue('deployment.server_options', mode, recipe.get('server_options'), str(error))
     inspect_communication(recipe, task, report)

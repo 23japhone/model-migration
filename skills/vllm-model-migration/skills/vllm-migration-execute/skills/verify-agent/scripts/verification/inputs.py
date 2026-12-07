@@ -55,6 +55,10 @@ def assets(model):
         config = json.loads((root / model['config']).read_text(encoding='utf-8'))
         if not config.get('architectures'):raise ValueError('原始配置缺少 architectures')
         result['architectures'] = config['architectures']
+        from migration_contracts.quantization import from_files
+        actual_info = from_files(config, root, model['files'])
+        if actual_info != model.get('quantization'):
+            raise ValueError('verify.model.quantization 与已固定的原始资产声明不一致')
         for index in root.glob('*.index.json'):
             relative = str(index.relative_to(root))
             if relative not in model['files']:raise ValueError('权重 index 未固定身份')
@@ -95,6 +99,9 @@ def precheck_identity(receipt, request):
     details = receipt.get('details', {})
     if details.get('route') not in ('supported_candidate', 'registration_required', 'adaptation_required', 'runtime_trial'):
         raise ValueError('预检路线不允许进入部署')
+    declared = request['model'].get('quantization')
+    if (declared or {}).get('method') != receipt['inputs'].get('model', {}).get('quantization') or details.get('model', {}).get('quantization_declaration') != declared:
+        raise ValueError('预检与实际模型的量化声明不同')
     expected = request['model']['files'][request['model']['config']]
     if details.get('model', {}).get('config_sha256') != expected:
         raise ValueError('预检与实际原始模型配置身份不一致')

@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
 
 from coordination.runtime import sources
 from service_address import base_url
-from migration_contracts import graph_mode
+from migration_contracts import graph_mode, quantization
 from .generation import cases, output_budget
 from allocation_contract import MEMORY_OVERRIDES, POLICY
 
@@ -42,7 +42,10 @@ def prepared_model(preparation):
 
 def precheck(asset, observations, execution_mode='eager'):
     recipe = observations['deployment']
-    config = asset['metadata']['config']
+    info = quantization.from_asset(asset)
+    quantization.launch_options(info, recipe.get('server_options', {}))
+    if execution_mode in graph_mode.MODES:
+        graph_mode.options(execution_mode, recipe, dict(recipe.get('server_options', {})), 1, bool(info))
     optional = recipe.get('precheck_optional', {})
     if optional.keys() - {'implementation', 'adaptation'}:
         raise ValueError('预检扩展不得覆盖模型、版本或来源身份')
@@ -50,7 +53,7 @@ def precheck(asset, observations, execution_mode='eager'):
     image = pinned(observations.get('image_request', {}))
     trial = {'local_trial_image_id': image} if image and installed_sources(recipe['sources'], image) else {}
     return {**trial, 'model': {'path': asset['path'], 'task': 'chat', 'modalities': ['text'],
-                      'dtype': recipe['dtype'], 'quantization': (config.get('quantization_config') or {}).get('quant_method')},
+                      'dtype': recipe['dtype'], 'quantization': info['method'] if info else None},
             'target': observations['target'], 'sources': source_projection(recipe['sources'])['precheck'], 'reviews': recipe.get('reviews', []),
             'features': [execution_mode], **optional}
 
@@ -98,7 +101,9 @@ def command(task, asset, recipe, allocation, port, context):
     options = copy.deepcopy(recipe.get('server_options', {}))
     if RESERVED_OPTIONS.intersection(key.replace('-', '_') for key in options):
         raise ValueError('版本配方不得覆盖客户字段或资源规划参数')
-    options = graph_mode.options(graph_mode.requested(task), recipe, options, allocation['tensor_parallel_size'])
+    info = quantization.from_asset(asset)
+    options = quantization.launch_options(info, options)
+    options = graph_mode.options(graph_mode.requested(task), recipe, options, allocation['tensor_parallel_size'], bool(info))
     options.update(model=recipe['runtime_model_path'], served_model_name=task['model']['model_name'],
                    host=HOST, port=port, dtype=recipe['dtype'],
                    tensor_parallel_size=allocation['tensor_parallel_size'], max_model_len=context,
@@ -139,6 +144,9 @@ def verify(task, asset, preparation, observations, allocation, port, context, fu
              'runtime_root': recipe['runtime_model_path'],
              'files': {row['path']: row['sha256'] for row in asset['files']},
              'weight_files': asset['weights']['files'], 'config': 'config.json'}
+    info = quantization.from_asset(asset)
+    if info:
+        model['quantization'] = info
     value = {'schema_version': '1.0', 'model': model, 'runtime': runtime,
             'service': {'ownership': 'owned', 'endpoint': base_url(HOST, port),
                         'retention': 'keep', 'timeout_seconds': 3600, 'weight_markers': recipe['weight_markers'],

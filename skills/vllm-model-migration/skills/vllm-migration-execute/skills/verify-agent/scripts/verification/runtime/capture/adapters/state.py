@@ -10,6 +10,16 @@ def root():
     return Path(os.environ['VERIFY_EAGER_ROOT'])
 
 
+def tracing_requests():
+    return 'VERIFY_EAGER_ROOT' in os.environ and any((root() / name).is_file() for name in ('graph.json', 'quantization.json'))
+
+
+def trace_active():
+    if 'VERIFY_EAGER_ROOT' not in os.environ:
+        return False
+    return not (root() / 'quantization.json').exists() or (root() / 'graph.json').exists() or (root() / 'quantization-active').exists()
+
+
 def read(path):
     return json.loads(path.read_text())
 

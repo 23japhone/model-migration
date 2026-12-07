@@ -27,7 +27,7 @@ def read_object(root, name):
     return value
 
 
-def safetensor_keys(root, name):
+def safetensor_header(root, name):
     path = required_file(root, name)
     size = path.stat().st_size
     with path.open("rb") as stream:
@@ -56,7 +56,8 @@ def safetensor_keys(root, name):
         position = end
     if not keys or position != size - 8 - length:
         raise ValueError(f"Safetensors 数据区大小不一致：{name}")
-    return keys
+    header.pop("__metadata__", None)
+    return header
 
 
 def validate_tensor(tensor, payload_size, name):
@@ -109,12 +110,15 @@ def validate_weights(root, names):
     weights, tensors = index_tensors(root, indexes)
     if not indexes:
         weights = {name for name in ("model.safetensors", "pytorch_model.bin") if name in names}
+    if not indexes and "quant_model_description.json" in names:
+        from .quantized_weights import modelslim_files
+        weights.update(modelslim_files(names))
     if not weights:
         raise ValueError("模型必须包含权重索引，或 model.safetensors/pytorch_model.bin")
     for name in sorted(weights):
         required_file(root, name)
         if name.endswith(".safetensors"):
-            keys = safetensor_keys(root, name)
+            keys = safetensor_header(root, name).keys()
             missing = tensors.get(name, set()) - keys
             if missing:
                 raise ValueError(f"权重索引中的张量在分片中缺失，文件 {name}: {sorted(missing)[:5]}")

@@ -6,6 +6,8 @@ from task_assets import sha256
 
 
 def snapshot(raw, judgments):
+    from .quantized_receipt import check
+    check(raw)
     cases = raw['detailed_report']['cases']
     paths = raw['evidence']
     case_file = Path(paths['cases'])

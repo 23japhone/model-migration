@@ -49,4 +49,4 @@
 
 静态/受控检查不能替代真实模型验收；来源与回执的SHA256不是签名或可信执行证明。完整资源安装/发现/触发的实际调用环境需独立验收。
 
-本阶段当前实现chat/generate、文本/图像、eager、非量化的功能门槛。所请求task/modalities必须出现在verify.required_features；其他模态、graph/其他features或量化请求显式阻塞，不自动降级。阶段保存子任务原有uncovered时，其说明属于该子任务边界；整体是否完成以阶段结论和真实verify/review证据为准。
+本阶段按 chat/generate 和请求模态核对 verify.required_features。量化模型还须通过逐请求、逐 rank 的量化运行验收。同步文本的 Eager、FULL 和 PIECEWISE 分别取证。声明量化方式与目标配方、交接和结果示例见[已声明量化模型的部署验收](quantized-deployment.md)。

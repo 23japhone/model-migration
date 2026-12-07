@@ -44,7 +44,7 @@ context、发现报告与回执是 Agent 工作文件，不是第三份客户输
 
 ## 确定范围
 
-先阅读[总入口契约](references/contract.md)。框架固定为 vLLM / vLLM-Ascend；不提供框架选择、性能调优、自动异常修复、量化、训练或多机调度。不把两个精度诊断任务作为前置依赖。性能目标可以原样记录为 not_evaluated，GPU L1 norm 不属于当前输入。
+先阅读[总入口契约](references/contract.md)。框架固定为 vLLM / vLLM-Ascend；不提供框架选择、性能调优、自动异常修复、重新量化、训练或多机调度。不把两个精度诊断任务作为前置依赖。性能目标可以原样记录为 not_evaluated，GPU L1 norm 不属于当前输入。
 
 | 需求 | scope / action | 选择与输入 |
 | --- | --- | --- |

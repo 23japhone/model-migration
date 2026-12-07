@@ -81,6 +81,8 @@ def seal_handoff(attempt, manifest, final):
     value['final_service'] = final
     if 'debug_tools' in details:
         value['debug_tools'] = details['debug_tools']
+    if 'quantization' in manifest['evidence']:
+        value['quantization'] = {'path':manifest['evidence']['quantization'], 'sha256':details['quantization_sha256']}
     if 'worker_capture' in details and any(row['step'] == 'final_handoff' and row['status'] == 'succeeded'
                                            for row in details.get('ledger', [])):
         value['worker_capture'] = details['worker_capture']

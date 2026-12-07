@@ -4,6 +4,10 @@
 
 ## 当前验证基准
 
+### 已声明量化模型的部署验收
+
+离线用例通过合成配置、权重头、HTTP、worker 和图重放记录，覆盖 Eager、FULL、PIECEWISE 的 TP1/TP2 证据判断，以及阶段 CLI 到量化回执的交接。运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_quantized*.py' -v`。合入本地 dev 时，Python 3.12 离线回归共 1308 项，1303 项通过，其中量化专项 21 项全部通过。其余 5 项因缺少可选的 msProbe 或 MindIE Debugger 跳过。目标机各组合的真实量化结果仍需独立验收。[目标机验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)
+
 ### 调试包缺失时自动安装
 
 在临时 venv 中运行真实的 pip，用带摘要的测试 wheel 覆盖两包均缺、只缺其一、已安装复用、依赖冲突和并发安装。Docker 执行边界、上游下载和原生图扩展构建使用替身。专项用例可从仓库根目录运行。

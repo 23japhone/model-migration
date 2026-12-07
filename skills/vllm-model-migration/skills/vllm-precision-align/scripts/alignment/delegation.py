@@ -44,9 +44,17 @@ def exit_code(value,group):
     if group=='deployments':
         from migration_contracts.graph_mode import verification_keys
         if set(conclusions)!=verification_keys(value, VERIFY_KEYS) or type(value.get('success'))!=bool:raise ValueError('部署必需结论不完整')
-        return 0 if value['success'] else 1
+        return deployment_exit(value)
     if conclusions.get('assets')!='pass':raise ValueError('数据完成回执缺少assets=pass')
     return 0
+
+
+def deployment_exit(value):
+    from migration_contracts.quantized_receipt import check
+    if value['success']:
+        check(value)
+        return 0
+    return 1
 
 
 def identity(value,group,request,run_id,action):

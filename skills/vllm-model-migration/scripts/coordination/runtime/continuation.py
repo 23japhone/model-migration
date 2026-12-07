@@ -19,6 +19,8 @@ def reviewed(source, raw_source, handoff, run_id=None):
         raise ValueError('语义 review 必需结论未全部通过')
     if run_id is not None and value.get('run_id') != run_id:
         raise ValueError('finalize 复验 run 身份不符')
+    from migration_contracts.quantized_receipt import check
+    check(value)
     actual = review_handoff(value, raw_source)
     if actual != handoff:
         raise ValueError('语义 review 部署交接与原始 verify 不一致')

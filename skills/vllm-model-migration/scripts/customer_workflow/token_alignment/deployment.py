@@ -42,7 +42,7 @@ def normalize_sync_flag(command):
             del command[index]
 
 
-def prepare_capture(verification, directory, lookup):
+def prepare_capture(verification, directory, lookup, adapter='msprobe_pytorch_eager'):
     service = verification['service']
     devices = verification['npu']['devices']
     if service['ownership'] != 'owned' or not devices:
@@ -54,7 +54,7 @@ def prepare_capture(verification, directory, lookup):
     if flags & {'--speculative-config', '--no-enforce-eager'} or not pure_tp_command(command, len(devices)):
         return '需要单机纯 TP 的同步 Eager 配置'
     mount_capture(service, directory)
-    capture = {'adapter': 'msprobe_pytorch_eager', 'output_root': str(directory)}
+    capture = {'adapter': adapter, 'output_root': str(directory)}
     verification['worker_capture'] = capture
     if SYNC_FLAG in flags:
         normalize_sync_flag(command)
@@ -76,11 +76,19 @@ def attach(session, task, verification, image_observation=None):
     if graph_mode.requested(task) in graph_mode.MODES:
         directory = session.parent / 'graph-worker-capture'
         mount_capture(verification['service'], directory)
+        if verification.get('model', {}).get('quantization') and not baselines:
+            verification['worker_capture'] = {'adapter':'msprobe_pytorch_aclgraph', 'output_root':str(directory), 'native_dump':False}
+            return
         verification['worker_capture'] = {'adapter': 'msprobe_pytorch_aclgraph', 'output_root': str(directory),
                                           'native_dump': False, 'graph_diagnostic': True,
                                           'graph_diagnostic_bytes': task['environment'].get('graph_diagnostic_bytes', 2 * 1024**3)}
         return
-    if any(row['evaluator'] == 'evalscope' and row['name'] in baselines for row in accuracy.get('datasets', [])):
+    needs_tokens = any(row['evaluator'] == 'evalscope' and row['name'] in baselines for row in accuracy.get('datasets', []))
+    if needs_tokens:
         session.value['token_capture_scheduling'] = prepare_capture(
             verification, session.parent / 'token-worker-capture',
             lambda: observed_options(verification, image_observation))
+    if verification.get('model', {}).get('quantization') and 'worker_capture' not in verification:
+        session.value['quantization_scheduling'] = prepare_capture(
+            verification, session.parent / 'quantization-worker',
+            lambda: observed_options(verification, image_observation), adapter='quantization_eager')

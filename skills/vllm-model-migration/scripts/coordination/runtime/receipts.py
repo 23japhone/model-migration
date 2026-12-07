@@ -135,6 +135,12 @@ def migration(value):
         migration_complete(value, raw)
 
 
+def migration_quantization(value):
+    row = value['tasks'].get('precheck', {})
+    if row.get('receipt'):
+        return bound(row['receipt'])['inputs'].get('model', {}).get('quantization')
+
+
 def migration_complete(value, raw):
     if any(value['tasks'].get(key, {}).get('status') != 'completed' for key in ('precheck', 'verify')):
         raise ValueError('迁移缺少完成的预检或功能验证台账')
@@ -142,6 +148,8 @@ def migration_complete(value, raw):
         raise ValueError('迁移缺少全部通过的原始功能回执')
     if any(value['conclusions'].get(k) != 'pass' for k in ('preparation','migration','functional_validation')):
         raise ValueError('迁移必需结论不完整')
+    from migration_contracts.quantized_receipt import check
+    check(raw, migration_quantization(value))
     bound(value['deployment'])
     from .continuation import deployment_reference
     source = deployment_reference(raw)

@@ -59,6 +59,13 @@ def install(module, wrapper=None):
         graph = owner.concrete_aclgraph_entries[desc].aclgraph
         item = rec.log.capture(graph, wrappers.setdefault(owner, uuid4().hex), repr(desc),
                                owner.runtime_mode.name, binding=binding, **compiled_segment(owner))
+        if hasattr(getattr(rec, 'runner', None), '_quant_paths'):
+            from ..quantization.graph import compiled_calls
+            compiled = rec.observe(compiled_calls, owner, rec.runner._quant_paths)
+            observed = binding.pop('quant_graph_calls', {}).get(graph, set())
+            paths = observed | (compiled or set())
+            item['quantized_calls'] = sorted(paths)
+            item['quant_rank'] = rec.rank
         rec.captured(item, perf_counter() - start)
         return result
     wrapper.__call__ = invoked

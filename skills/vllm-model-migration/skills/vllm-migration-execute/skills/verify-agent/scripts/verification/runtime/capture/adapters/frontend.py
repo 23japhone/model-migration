@@ -17,7 +17,7 @@ CURRENT = ContextVar('verify_precision_request', default=None)
 def wrap_client(client):
     if getattr(client, '_verify_precision_wrapped', False): return
     original = client.generate
-    graph = 'VERIFY_EAGER_ROOT' in os.environ and (state.root() / 'graph.json').is_file()
+    graph = state.tracing_requests()
     signature = inspect.signature(original)
     @wraps(original)
     async def generate(*args, **kwargs):
@@ -106,7 +106,7 @@ def install(cls, method):
                 state.write(folder/'frontend-end.json', {'trace_id': trace, 'request_wall_seconds': monotonic() - started})
             CURRENT.reset(token)
     cls.__init__ = init
-    if 'VERIFY_EAGER_ROOT' in os.environ and (state.root() / 'graph.json').is_file():
+    if state.tracing_requests():
         from .aclgraph.trace_events import frontend
         invoked = frontend(invoked)
     setattr(cls, method, invoked)

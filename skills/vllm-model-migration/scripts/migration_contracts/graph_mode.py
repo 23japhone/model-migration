@@ -8,11 +8,12 @@ def requested(task):
     return task.get('environment', {}).get('execution_mode', 'eager')
 
 
-def options(mode, recipe, configured, world_size):
+def options(mode, recipe, configured, world_size, quantized=False):
+    from .quantization import graph_dtype
     if mode == 'eager':
         return {**configured, 'enforce_eager': True, 'max_num_seqs': recipe['max_num_seqs']}
-    if mode not in MODES or recipe['dtype'] not in ('bf16', 'bfloat16'):
-        raise ValueError('客户图采集需要 FULL 或 PIECEWISE 和 BF16')
+    if mode not in MODES or not graph_dtype(recipe['dtype'], quantized):
+        raise ValueError('客户图采集需要 FULL 或 PIECEWISE 及受支持的计算 dtype')
     normalized = {key.replace('-', '_'): value for key, value in configured.items()}
     if len(normalized) != len(configured):
         raise ValueError('版本配方含重复的启动参数')
@@ -62,6 +63,9 @@ def declared(argv):
 
 
 def verification_keys(report, standard):
+    from .quantized_receipt import original, required
+    if required(original(report)):
+        standard = standard | {'quantization'}
     graph_requested = report['inputs'].get('worker_capture', {}).get('adapter') == 'msprobe_pytorch_aclgraph'
     if graph_requested or report.get('operation') == 'review' and 'graph_execution' in report['conclusions']:
         return standard | {'graph_execution'}
