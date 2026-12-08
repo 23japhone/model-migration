@@ -697,7 +697,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py": {
         "kind": "source",
-        "lines": 131
+        "lines": 138
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/deployment.py": {
         "kind": "source",
@@ -757,7 +757,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py": {
         "kind": "source",
-        "lines": 62
+        "lines": 81
       },
       "skills/vllm-model-migration/scripts/customer_workflow/evaluation/handoff.py": {
         "kind": "source",
@@ -909,7 +909,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py": {
         "kind": "source",
-        "lines": 316
+        "lines": 317
       },
       "skills/vllm-model-migration/scripts/customer_workflow/state.py": {
         "kind": "source",
@@ -3025,7 +3025,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py": {
         "kind": "source",
-        "lines": 176
+        "lines": 185
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/completion.py": {
         "kind": "source",
@@ -3561,7 +3561,7 @@
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py": {
         "kind": "test",
-        "lines": 315
+        "lines": 486
       },
       "tests/vllm-model-migration/evaluation/test_evalscope_container_customer.py": {
         "kind": "test",
@@ -6148,63 +6148,63 @@
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::catalog_files": {
         "branches": 8,
         "complexity": 9,
-        "line": 120,
+        "line": 127,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
         "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::check_evaluator": {
         "branches": 2,
         "complexity": 5,
-        "line": 85,
+        "line": 92,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
         "statements": 4
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::dataset_jobs": {
         "branches": 7,
         "complexity": 7,
-        "line": 53,
+        "line": 60,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
         "statements": 18
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::dataset_request": {
-        "branches": 5,
-        "complexity": 5,
-        "line": 40,
+        "branches": 7,
+        "complexity": 7,
+        "line": 42,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
-        "statements": 10
+        "statements": 12
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::discovery_splits": {
         "branches": 2,
         "complexity": 4,
-        "line": 112,
+        "line": 119,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::evalscope_selection": {
         "branches": 1,
         "complexity": 3,
-        "line": 77,
+        "line": 84,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
         "statements": 4
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::native_catalog": {
         "branches": 4,
         "complexity": 8,
-        "line": 92,
+        "line": 99,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
         "statements": 16
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::preparation": {
         "branches": 3,
         "complexity": 5,
-        "line": 10,
+        "line": 12,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
         "statements": 12
       },
       "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py::subsets": {
         "branches": 3,
         "complexity": 8,
-        "line": 26,
+        "line": 28,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/compile/assets.py",
         "statements": 11
       },
@@ -6771,28 +6771,35 @@
       "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py::bind_prepared": {
         "branches": 4,
         "complexity": 4,
-        "line": 48,
+        "line": 67,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py",
         "statements": 13
       },
       "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py::bound_subset": {
         "branches": 5,
         "complexity": 11,
-        "line": 29,
+        "line": 48,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py",
         "statements": 16
       },
       "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py::catalog_request": {
         "branches": 0,
         "complexity": 2,
-        "line": 18,
+        "line": 37,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py",
         "statements": 6
+      },
+      "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py::check_recipe_destination": {
+        "branches": 4,
+        "complexity": 5,
+        "line": 20,
+        "path": "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py",
+        "statements": 13
       },
       "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py::reusable_request": {
         "branches": 2,
         "complexity": 4,
-        "line": 9,
+        "line": 11,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/evaluation/datasets.py",
         "statements": 6
       },
@@ -8423,7 +8430,7 @@
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::complete": {
         "branches": 3,
         "complexity": 11,
-        "line": 178,
+        "line": 179,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 11
       },
@@ -8437,21 +8444,21 @@
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::discover": {
         "branches": 5,
         "complexity": 5,
-        "line": 228,
+        "line": 229,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::evaluation_request": {
         "branches": 1,
         "complexity": 2,
-        "line": 169,
+        "line": 170,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::evaluation_row": {
         "branches": 4,
         "complexity": 6,
-        "line": 155,
+        "line": 156,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 11
       },
@@ -8465,14 +8472,14 @@
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::migrate": {
         "branches": 8,
         "complexity": 9,
-        "line": 84,
+        "line": 85,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 37
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::precision": {
         "branches": 2,
         "complexity": 8,
-        "line": 132,
+        "line": 133,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 14
       },
@@ -8488,40 +8495,40 @@
         "complexity": 5,
         "line": 70,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
-        "statements": 11
+        "statements": 12
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::prepare_evaluators": {
         "branches": 6,
         "complexity": 7,
-        "line": 196,
+        "line": 197,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 20
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::prepare_evaluators.prepare": {
         "branches": 5,
         "complexity": 4,
-        "line": 203,
+        "line": 204,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 6
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::previous_observations": {
         "branches": 2,
         "complexity": 4,
-        "line": 242,
+        "line": 243,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 7
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::run": {
         "branches": 9,
         "complexity": 11,
-        "line": 284,
+        "line": 285,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 27
       },
       "skills/vllm-model-migration/scripts/customer_workflow/runner.py::workflow": {
         "branches": 8,
         "complexity": 15,
-        "line": 252,
+        "line": 253,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/runner.py",
         "statements": 25
       },
@@ -28835,7 +28842,7 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py::archive": {
         "branches": 1,
         "complexity": 2,
-        "line": 167,
+        "line": 176,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py",
         "statements": 9
       },
@@ -28856,23 +28863,30 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py::inspect": {
         "branches": 4,
         "complexity": 5,
-        "line": 88,
+        "line": 101,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py",
-        "statements": 22
+        "statements": 20
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py::load_subsets": {
         "branches": 7,
         "complexity": 13,
-        "line": 118,
+        "line": 127,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py",
         "statements": 22
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py::measure": {
         "branches": 2,
         "complexity": 4,
-        "line": 146,
+        "line": 155,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py",
         "statements": 17
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py::missing_data_action": {
+        "branches": 1,
+        "complexity": 4,
+        "line": 88,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py",
+        "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/runtime/evalscope/catalog.py::subset_samples": {
         "branches": 4,
@@ -35748,185 +35762,248 @@
         "path": "tests/vllm-model-migration/evaluation/test_dataset_routing.py",
         "statements": 16
       },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.customer_inputs": {
+        "branches": 0,
+        "complexity": 3,
+        "line": 71,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 12
+      },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.execute": {
         "branches": 0,
         "complexity": 2,
-        "line": 56,
+        "line": 57,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 5
+      },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.prepare_call": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 93,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 5
+      },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.prepared_catalog": {
+        "branches": 0,
+        "complexity": 2,
+        "line": 100,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 4
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.response": {
         "branches": 1,
         "complexity": 2,
-        "line": 63,
+        "line": 64,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 5
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.setUp": {
         "branches": 0,
         "complexity": 1,
-        "line": 42,
+        "line": 43,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 10
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_ceval_default_is_read_before_building_native_metadata": {
         "branches": 0,
         "complexity": 1,
-        "line": 118,
+        "line": 282,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 10
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_changed_official_evidence_prevents_reuse_and_download": {
         "branches": 0,
         "complexity": 1,
-        "line": 195,
+        "line": 359,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 7
+      },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_customer_downloads_builtin_recipe_and_reuses_preparation_on_resume": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 109,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 25
+      },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_customer_existing_path_without_preparation_blocks_the_data_job": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 163,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 12
+      },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_customer_implicit_recipe_preserves_path_permission_error": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 179,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 11
+      },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_customer_implicit_recipe_requires_default_path_and_valid_evalscope_observation": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 196,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 11
+      },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_customer_keeps_explicit_preparation_and_reuses_default_local": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 143,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 14
+      },
+      "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_customer_resumes_failed_download_with_same_request_after_directory_created": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 210,
+        "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
+        "statements": 18
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_default_content_changed_between_lookup_and_prepare_is_not_published": {
         "branches": 0,
         "complexity": 1,
-        "line": 216,
+        "line": 380,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 9
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_default_content_changed_between_lookup_and_prepare_is_not_published.changing_prepare": {
         "branches": 0,
         "complexity": 1,
-        "line": 219,
+        "line": 383,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 2
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_default_declaration_requires_absolute_paths_and_bound_evidence": {
         "branches": 1,
         "complexity": 2,
-        "line": 241,
+        "line": 405,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 6
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_download_failure_and_cancellation_preserve_resolution_without_retry": {
         "branches": 1,
         "complexity": 2,
-        "line": 230,
+        "line": 394,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 9
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_evidence_changed_during_download_prevents_success_and_preserves_payload": {
         "branches": 0,
         "complexity": 1,
-        "line": 204,
+        "line": 368,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 8
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_evidence_changed_during_download_prevents_success_and_preserves_payload.transfer": {
         "branches": 0,
         "complexity": 1,
-        "line": 205,
+        "line": 369,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 2
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_evidence_output_cannot_overlap_default_or_source_evidence": {
         "branches": 3,
         "complexity": 3,
-        "line": 269,
+        "line": 433,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 8
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_existing_requested_download_keeps_priority_over_default": {
         "branches": 0,
         "complexity": 1,
-        "line": 152,
+        "line": 316,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 9
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_generic_default_file_does_not_read_unrelated_files_in_its_parent": {
         "branches": 0,
         "complexity": 2,
-        "line": 130,
+        "line": 294,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 10
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_invalid_existing_default_is_not_treated_as_missing": {
         "branches": 6,
         "complexity": 5,
-        "line": 163,
+        "line": 327,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 20
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_local_reuse_cannot_claim_expected_archive_sha256": {
         "branches": 0,
         "complexity": 1,
-        "line": 261,
+        "line": 425,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 6
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_missing_default_downloads_and_extracts_only_under_requested_path": {
         "branches": 0,
         "complexity": 1,
-        "line": 108,
+        "line": 272,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 8
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_no_default_preserves_existing_download_behavior": {
         "branches": 0,
         "complexity": 3,
-        "line": 144,
+        "line": 308,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 6
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_permission_failure_does_not_download": {
         "branches": 0,
         "complexity": 1,
-        "line": 186,
+        "line": 350,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 6
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_public_plan_accepts_default_without_reading_evidence_or_creating_directories": {
         "branches": 0,
         "complexity": 1,
-        "line": 280,
+        "line": 444,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 7
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_redirected_default_is_rejected_without_download": {
         "branches": 0,
         "complexity": 1,
-        "line": 252,
+        "line": 416,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 8
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_reused_default_flows_into_evalscope_layout_and_customer_path_binding": {
         "branches": 0,
         "complexity": 2,
-        "line": 86,
+        "line": 250,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 19
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::DatasetSourceResolutionTests.test_reuses_readable_default_without_creating_requested_directory_or_downloading": {
         "branches": 0,
         "complexity": 3,
-        "line": 70,
+        "line": 234,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 14
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::MissingCatalogTests.test_missing_path_including_metadata_mode_guides_default_lookup_before_download": {
-        "branches": 1,
-        "complexity": 2,
-        "line": 291,
+        "branches": 2,
+        "complexity": 3,
+        "line": 455,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
-        "statements": 14
+        "statements": 17
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::Response.__init__": {
         "branches": 0,
         "complexity": 1,
-        "line": 35,
+        "line": 36,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 3
       },
       "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py::gsm8k": {
         "branches": 1,
         "complexity": 2,
-        "line": 28,
+        "line": 29,
         "path": "tests/vllm-model-migration/evaluation/test_dataset_source_resolution.py",
         "statements": 3
       },

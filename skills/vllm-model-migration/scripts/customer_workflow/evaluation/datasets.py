@@ -1,6 +1,8 @@
 """准备回执绑定正式原生 catalog，预算不消费准备前的观察值。"""
 import copy
+from pathlib import Path
 
+from coordination.runtime import sources
 from .. import effects, recovery
 from ..compile import accuracy, assets
 from .routing import environment
@@ -13,6 +15,23 @@ def reusable_request(previous, requested):
     if previous.get('layout', 'raw') == 'raw' and upgraded == requested:
         return False
     raise ValueError('数据准备请求或子集顺序已变化，不能复用另一项的旧回执')
+
+
+def check_recipe_destination(session, job):
+    if 'preparation' in job['catalog']:
+        return
+    request = job['request']
+    previous = session.value['steps'].get(job['id'], {}).get('request')
+    if previous:
+        if sources.bound(previous) != request:
+            raise ValueError('续接的数据准备请求已变化，请使用原请求或创建新任务')
+        return
+    path = Path(request['path'])
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return
+    raise ValueError(f'GSM8K 数据路径已存在，请提供显式 preparation：{path}')
 
 
 def catalog_request(task, job, reference, observations):

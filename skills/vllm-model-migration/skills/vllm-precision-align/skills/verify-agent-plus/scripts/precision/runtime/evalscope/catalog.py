@@ -85,6 +85,19 @@ def subset_samples(samples, name):
     return samples[name]
 
 
+def missing_data_action(dataset, *, prepared):
+    path = dataset['path']
+    builtin = not prepared and dataset['name'] == 'gsm8k' and path == '/data/gsm8k'
+    resolution = {'requested_path': path, 'download_path': path, 'check_default_local_first': not builtin}
+    if builtin:
+        return {'next_action': 'prepare_dataset_then_bind_catalog', 'source_resolution': resolution,
+                'next_action_detail': ('客户总入口可直接使用 GSM8K 内置配方。'
+                                       '已提供的 preparation（包括 default_local）优先。')}
+    return {'next_action': 'agent_resolve_official_dataset_source', 'source_resolution': resolution,
+            'next_action_detail': ('查官方来源；如有默认本地目录，用 default_local 传入该目录及官方资料引用，'
+                                   '先核验复用。默认目录不存在才下载到 requested_path；已有坏数据不得覆盖。')}
+
+
 def inspect(request, attempt, *, missing_data=False):
     from evalscope.api.registry import get_benchmark
     os.environ.update(HF_HUB_OFFLINE='1', HF_DATASETS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
@@ -102,11 +115,7 @@ def inspect(request, attempt, *, missing_data=False):
               'subset_names': list(adapter.subset_list), 'subsets': [], 'eval_split': adapter.eval_split,
               'inputs': request, 'evaluator_version': importlib.metadata.version('evalscope')}
     if missing_data or not Path(output['local_path']).exists():
-        output['next_action'] = 'agent_resolve_official_dataset_source'
-        output['source_resolution'] = {'requested_path': dataset['path'], 'download_path': dataset['path'],
-                                       'check_default_local_first': True}
-        output['next_action_detail'] = ('查官方来源；如有默认本地目录，用 default_local 传入该目录及官方资料引用，'
-                                        '先核验复用。默认目录不存在才下载到 requested_path；已有坏数据不得覆盖。')
+        output.update(missing_data_action(dataset, prepared=asset is not None))
         return output
     if request.get('metadata_only') is True:
         output['next_action'] = 'prepare_dataset_then_bind_catalog'

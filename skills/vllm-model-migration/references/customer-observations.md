@@ -98,7 +98,7 @@ AISBench 可为各子集提供 `aisbench_config`，省略时沿用该工具 cata
 | 内部字段 | 来源与约束 |
 | --- | --- |
 | source | EvalScope 必需，准备前 catalog.json 的 path/sha256；核对客户选择、模型、版本及实际子集顺序。可用 metadata_only=true 只发现科目；准备前 token 长度不进入正式预算 |
-| preparation | 原 dataset-prepare 请求，path 必须为客户路径。优先预置原始配方；否则用官方 HTTP 来源或已准备的 local 数据。缺路径时可用 default_local 传官方默认数据位置和资料引用，不能用候选位置覆盖 path。完整原文件清单、格式、split 与摘要来自实际数据 |
+| preparation | 原 dataset-prepare 请求，path 必须为客户路径。EvalScope GSM8K 的缺省路径明确不存在时，可省略此字段以使用内置配方。显式请求优先，可用 default_local 传已核实的默认数据位置和资料引用，path 仍为客户路径。完整原文件清单、格式、split 与摘要来自实际数据 |
 | local_path | 兼容旧观察，可省略；正式配置统一使用准备回执 asset.path，不再将该观察字段作为路径来源 |
 | dataset_args | 固定版本原生 adapter 需要的其他参数；不替换 loader 或评分器 |
 | subsets | 原生实际子集对象列表，每项 name、split、source_file（数据根相对原文件）、metrics（原精度契约的指标 selector/单位/方向）、max_prompt_tokens（旧观察可保留；正式值由准备后的公开 catalog 自动计算） |
@@ -106,7 +106,11 @@ AISBench 可为各子集提供 `aisbench_config`，省略时沿用该工具 cata
 
 每个 AISBench 子集还需其原契约 source_columns。AISBench 配置也按客户统一精度方案生成，不能因不导出三文件而省略原生执行与样本核验。
 
-catalog 返回原生 metadata、subset、count 与 token 长度。Agent 根据该镜像的 metadata.metric_list、adapter 和原始数据文件绑定指标与 source_file。例如 EvalScope 1.15.1 的 GSM8K 使用 accuracy，aggregation 为 mean；更换版本后重新核对名称。缺本地路径时，包括 metadata_only 模式，返回 agent_resolve_official_dataset_source，并在 source_resolution 指明 check_default_local_first=true 和原请求 download_path。Agent 不能在该提示处停止：先查官方来源；如官方提供默认本地位置，在 preparation.default_local 填 `{path, evidence:{path,sha256}}`，并把官方资料纳入 context.evidence。prepare 先核验并尝试读取该位置，有效则复用；明确不存在才下载到客户 task.path。没有官方默认位置则省略 default_local，按已核实来源下载到客户路径。已有坏数据、权限错误或资料摘要不符均保留失败，不静默覆盖、换来源或重试。成功后用准备回执再次 catalog，评测路径与预算绑定实际结果；客户输入不变。现有支持配方不覆盖某数据集时，先查官方来源和原生配置；真实歧义再询问。
+catalog 返回原生 metadata、subset、count 与 token 长度。Agent 根据该镜像的 metadata.metric_list、adapter 和原始数据文件绑定指标与 source_file。例如 EvalScope 1.15.1 的 GSM8K 使用 accuracy，aggregation 为 mean。更换版本后重新核对名称。
+
+EvalScope GSM8K 缺少 `/data/gsm8k` 时，准备前的 catalog 返回 `prepare_dataset_then_bind_catalog`。Agent 提供有效原生评测观察即可。客户总入口在缺少 preparation 时合成 `source=recipe`、`recipe=gsm8k`，由公开准备入口选择内置 URL 并下载。已提交的 preparation（包括 default_local）优先。首次自动下载要求目标明确不存在，续接核对同一准备请求并复用已完成回执。
+
+其他缺路径情形（包括 metadata_only）返回 `agent_resolve_official_dataset_source`，source_resolution 给出 `check_default_local_first=true` 和原请求 download_path。Agent 核实来源和原生配置。有官方默认本地位置时，在 preparation.default_local 填 `{path, evidence:{path,sha256}}`，并把资料纳入 context.evidence。prepare 核验候选并优先复用，候选明确缺失或未指定时按已核实来源下载到客户路径。已有坏数据、权限错误或资料摘要不符保留为失败。成功后用准备回执再次运行 catalog，绑定实际评测路径和预算。
 
 原生 loader 返回容器须公开提供 `keys()` 和 `[子集名]` 接口；普通字典与 EvalScope `DatasetDict` 均可使用，不要求直接迭代容器或访问内部属性。每次只接受唯一的非空所选子集；缺少接口时诊断包含实际类型和缺失能力。原生样本顺序、最多前 N 条/全量语义、tokenizer 长度计算及评分方式不因容器兼容而改变。
 

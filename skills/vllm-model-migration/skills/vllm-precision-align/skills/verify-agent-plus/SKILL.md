@@ -11,7 +11,7 @@ description: 在已有 vLLM/vLLM-Ascend 服务上执行数据集精度测试（�
 
 客户流程首次准备或显式升级时调用原版安装脚本，普通续接只读核验环境，精度消费其实际 Python 与 EvalScope 版本，不另查 latest。安装 perf 帮助检查不证明精度兼容。用 scripts/catalog.py 的 metadata_only=true 先发现原生子集；准备后携带 dataset_manifest 引用重新取得真实样本数及 tokenizer 长度，绑定最终数据目录；不推理或评分。调用与映射见[客户观察契约](../../../../references/customer-observations.md)，不能省略子集或替代原生评分器。
 
-catalog 发现指定路径不存在时仍由 Agent 查官方来源；source_resolution 要求先核对官方默认本地位置。Agent 将有依据的候选及资料引用交给 dataset-prepare 的 default_local，先尝试读取，明确缺失后下载到客户原路径；catalog 自身不联网下载。metadata_only 也返回此缺路径指引，不把原生科目 metadata 当作本地数据已就绪。
+catalog 发现 GSM8K 的 `/data/gsm8k` 缺失时返回 `prepare_dataset_then_bind_catalog`。客户总入口取得原生评测观察后可直接选用内置下载配方，显式 preparation 及其中的 default_local 优先。其他缺路径情况仍由 Agent 核实来源和默认本地位置。catalog 仅提供原生观察和下一步指引，metadata_only 同样适用。数据准备和正式原生加载通过各自的公开入口验证。
 
 EvalScope 配置中的 `limit` 可选，由用户输入正整数作为每个 subset 的题数上限；省略或 null 表示所选 split/subset 全量。超过实际题数时只测现有题目，拒绝 0、负数、布尔值、字符串和小数。数据选择与 sample_ids 必须按实际行数生成，并与原生 loader 逐题核对；不能把未填写视为待确认、默认小样本或改动已冻结基线。这里的 limit 不控制回答长度，max_tokens 仍按原规则显式配置。
 
