@@ -23,7 +23,7 @@
 
 已验收的四组图模式配置均完成三文件交付，GPU/NPU 在 GSM8K 同题上均为 0 分。尚待实机验证的是由首轮质量退化自动触发的三层流程。验收需从实际未达标分项中定位一道题，在同一前文对照 GPU/NPU 预测，并在 NPU 重放首差位置。核对 L0 的模块输入、权重、逐输出槽位的 CPU 比较结果和覆盖缺口。遇到超限模块调用时，再核对 L1 中已证实的 API 超限与缺少 CPU 对照的调用。独立 GPU/NPU 张量包的 TP=2 比较仍需按计划核对两个 rank 的原件。[图模式实机覆盖与缺口](TESTING.md#整图和分段图的精度流程)
 
-Qwen3-14B 单卡 BF16 同步 Eager 已在固定输入上完成预填充和解码的 L0 采集与 CPU 重算。剩余工作是定位超过容差的模块调用，并在实际质量退化题上验证首差交接。[逐阶段覆盖与超差数](TESTING.md#qwen3-14b-的-l0-模块重算)
+2026-12-04，版本 `98b1bcc` 在 Qwen3-14B 单卡 BF16 同步 Eager 的固定输入上完成了预填充和解码的 L0 采集与 CPU 重算。历史超差调用仍待定位。容器内 CPU 复算的真机验收需用同一诊断请求执行两次，核对两轮各自的采集回执、前向及实际容器身份。由真实质量退化题触发的首差交接仍待验收。[历史覆盖与超差数](TESTING.md#qwen3-14b-的-l0-模块重算) · [容器路径验收步骤](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#在目标机器验收-l0)
 
 固定 prompt 的 `attention-replay` 已在实机完成 prefill 与跨页 decode 的逐层比较。历史和当步 K/V 已逐字节对齐，专项待定位的是内外 attention 输出超出 BF16 容差的原因。[实机结果与复核依据](TESTING.md#qwen3-14b-的定点-attention-重放)
 
