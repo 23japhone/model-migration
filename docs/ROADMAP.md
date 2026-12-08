@@ -29,4 +29,6 @@
 
 已声明量化模型的部署验收流程已有[离线回归记录](TESTING.md#已声明量化模型的部署验收)。目标机仍需按实际模型、镜像、TP 和执行模式分别验收，保留各 rank 的量化调用与请求回执。[目标机验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)
 
+W8A8 Dense 的 TP2 图诊断在目标机上按静态、动态和 `FULL`、`PIECEWISE` 的四种组合验收，每组覆盖 prefill 和 decode。验收需核实两个 rank 的实际图重放、L0 的量化、GEMM 和通信对照，以及 L1 对本地超差和通信超差的复测。原生 msProbe `acc_check` 单独记录。[TP2 图模式验收步骤](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#w8a8-tp2-图模式验收)
+
 本路线图的范围排除 SGLang 迁移、性能优化执行、重新量化、训练、多机调度和宿主插件发布。
