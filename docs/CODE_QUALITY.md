@@ -58,6 +58,8 @@
 
 - [策略](../.codex/code-structure-policy.toml)使用 version 1，覆盖 `skills/` 和 `.agents/skills/` 内 `.py`、`.sh`、`.template`；JSON/Markdown 不作为源码复杂度指标，仍接受语法、链接及契约检查。缓存、Git、构建目录仅按审计工具默认排除规则处理，无业务或开发技能目录例外。
 - [基线](../.codex/code-structure-baseline.json)必须用 [TESTING 中的命令](TESTING.md#结构审计与基线)生成，不能手工编辑。普通验证不得带 `--write-baseline`；不能通过覆盖基线让增长违规消失。
+- Atlas A3 沿用 verify-agent 的容量与设备映射模块。容量表负责逐 Chip 显存及进程关联，映射表负责板卡号、Chip、物理和逻辑编号。inventory.mapping_identity 的软提示来自旧整卡与双 Chip 两个已观测格式的字段检查，以及 MCU 行排除。两个格式的回归共用既有设备测试组。
+- 独立评测的 Docker 构建、挂载和作业执行由 evalscope_container 共用。性能交接和原生 EvalScope 作业分别留在各自的调用方，因此客户 evaluation 目录有 11 个源码文件，原生 evalscope 目录有 14 个。历史测量复用在 coordination 中同时校验旧报告与本轮 analyze，保留两组身份核对。对应回归按编排、运行和精度分组。[实机验证](TESTING.md#独立-evalscope-容器)
 - 任务质量的软提示集中在公开归档核验、原生报告解析、跨子集逐题配对和相应测试。归档查找归客户入口，原生评测归验证任务，分差与目标归比较任务。各自保留模型或题库身份、样本覆盖和缺项处理分支，以便单独回归；跨 Skill 通过公开 CLI 交换证据。[任务质量验收](TESTING.md#2026-11-25-任务质量对齐单题验收)
 - 当前基线体量、测试集合及审计结果统一见[验证基准](TESTING.md#当前验证基准)，本页不重复维护数量快照。EvalScope 环境复用改动纳入新增模块并缩小编排和准备 CLI 热点，未调整阈值或上调硬热点；软提示的保留理由见[实现记录](CUSTOMER_WORKFLOW_IMPLEMENTATION.md#2026-10-29-evalscope-环境复用)，基础改造的历史理由保留在该记录的结构审查节。
 - 本次共用安装改造的 Change Shape Map、前后指标与软阈值理由见[实现记录](CUSTOMER_WORKFLOW_IMPLEMENTATION.md#2026-11-01-evalscope-共用环境安装)。原版脚本字节保持一致；未新增阈值豁免。

@@ -7,10 +7,11 @@ import sys
 import importlib.metadata
 import os
 
+from ...inputs import dataset as prepared_dataset
+from ...evidence import load as read_json, write
 from task_assets import sha256
 from task_assets.store import directory, load, save
 from task_assets.environment import native, tokenizer_files
-from ...inputs import dataset as prepared_dataset
 from .configuration import native_config
 from .samples import capability, text_only, verify, check_directory
 from .data import bind_config, metadata_ready
@@ -84,7 +85,7 @@ def subset_samples(samples, name):
     return samples[name]
 
 
-def inspect(request, attempt):
+def inspect(request, attempt, *, missing_data=False):
     from evalscope.api.registry import get_benchmark
     os.environ.update(HF_HUB_OFFLINE='1', HF_DATASETS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
     dataset = request['dataset']
@@ -100,7 +101,7 @@ def inspect(request, attempt):
               'local_path': raw['dataset_args'][dataset['name']]['local_path'],
               'subset_names': list(adapter.subset_list), 'subsets': [], 'eval_split': adapter.eval_split,
               'inputs': request, 'evaluator_version': importlib.metadata.version('evalscope')}
-    if not Path(output['local_path']).exists():
+    if missing_data or not Path(output['local_path']).exists():
         output['next_action'] = 'agent_resolve_official_dataset_source'
         output['source_resolution'] = {'requested_path': dataset['path'], 'download_path': dataset['path'],
                                        'check_default_local_first': True}
@@ -161,3 +162,15 @@ def measure(request, raw, adapter, asset, output):
         lengths = [tokens(sample, tokenizer, thinking) for sample in samples]
         output['subsets'].append({'name': name, 'split': selected.eval_split,
                                   'count': len(lengths), 'max_prompt_tokens': max(lengths)})
+
+
+def archive(request_path, output, *, missing_data=False):
+    attempt = Path(output).parent
+    result = inspect(read_json(request_path), attempt, missing_data=missing_data)
+    adapter = result['adapter_source']
+    target = attempt / 'evalscope-adapter.py'
+    target.write_bytes(Path(adapter['path']).read_bytes())
+    if sha256(target) != adapter['sha256']:
+        raise ValueError('原生 adapter 源码在目录发现期间变化')
+    result['adapter_source'] = {**adapter, 'path': str(target)}
+    write(output, result)

@@ -122,6 +122,40 @@ class NativeScope(unittest.TestCase):
             code, refused = history.analyze({'source':reference}, self.base/'next', 'again')
             self.assertEqual(code,3,refused)
 
+    def test_history_binds_graph_proxy_and_command_to_original_quality_configuration(self):
+        from precision.evidence import load
+        endpoint = 'http://127.0.0.1:8000'
+        proxy = 'http://127.0.0.1:38721'
+        for task in self.tasks:
+            task.update(graph_scope={'requested_mode': 'FULL'}, endpoint=endpoint)
+        source = self.original()
+        original = load(source['path'])
+        details = original['detailed_report']
+        files = details['files']
+        proxy_path = self.run / 'graph-proxy-config.json'
+        captured = self.root / 'http-capture/index.json'
+        effective = {'collect_perf': False, 'debug': False, 'api_url': endpoint + '/v1'}
+        command = ['docker', 'run', 'sha256:' + 'a'*64, 'entry.py', 'run', str(proxy_path), 'graph']
+        for path, value in ((self.run / 'effective-config.json', effective),
+                            (self.run / 'process-scope/process.json', {'returncode': 0, 'argv': command}),
+                            (proxy_path, {**effective, 'api_url': proxy + '/v1'}),
+                            (captured, {'proxy_url': proxy, 'upstream_url': endpoint, 'requests': [], 'errors': []})):
+            files[str(path)] = self.save(path, value)['sha256']
+        source = self.save(Path(source['path']), original)
+        code, checked = history.analyze({'source': source}, self.base / 'analysis', 'analysis')
+        self.assertEqual(code, 0, checked)
+        self.assertEqual(checked['detailed_report']['formal_requests'], 0)
+        for path, changed in ((proxy_path, {**effective, 'api_url': 'http://127.0.0.1:9999/v1'}),
+                              (proxy_path, {**effective, 'api_url': proxy + '/v1', 'debug': True}),
+                              (captured, {'proxy_url': proxy, 'upstream_url': 'http://other', 'requests': []}),
+                              (self.run/'process-scope/process.json', {'returncode': 0, 'argv': command[:-1]})):
+            before = load(path)
+            with self.subTest(path=path, changed=changed):
+                files[str(path)] = self.save(path, changed)['sha256']
+                with self.assertRaises(ValueError):
+                    history.source_integrity(self.run, files)
+            files[str(path)] = self.save(path, before)['sha256']
+
     def test_duplicate_explicit_source_id_fails_before_inference(self):
         file = self.base/'questions.jsonl'
         file.write_text('{"id":1}\n{"id":1}\n')

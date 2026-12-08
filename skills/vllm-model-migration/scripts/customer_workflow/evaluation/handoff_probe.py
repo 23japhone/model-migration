@@ -80,6 +80,9 @@ def python_identity(text, expected):
 
 
 def check(expected, folder):
+    if 'runtime' in expected:
+        from .handoff_container import check as container_check
+        return container_check(expected, folder)
     directory = str(Path(expected['evalscope_executable']).parent)
     path = os.pathsep.join(filter(None, (directory, os.environ.get('PATH', ''))))
     env = {**os.environ, 'PATH': path, 'PYTHONDONTWRITEBYTECODE': '1'}

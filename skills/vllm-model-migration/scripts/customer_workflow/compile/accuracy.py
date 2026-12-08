@@ -28,6 +28,13 @@ def task_config(task, job, endpoint, thinking_supported):
             'generation_config': generation, 'model_args': {'max_retries': 0}, 'judge': {'strategy': 'rule'}}
 
 
+def evaluator_spec(evaluator, backend, config):
+    tool = {'python': evaluator['python'], 'version': evaluator['version'], 'backend': backend, 'config': config}
+    if 'runtime' in evaluator:
+        tool['runtime'] = evaluator['runtime']
+    return tool
+
+
 def request(task, job, prepared, evaluator, endpoint, session, thinking_supported):
     asset = prepared['asset']
     selected = asset['selection']
@@ -44,8 +51,7 @@ def request(task, job, prepared, evaluator, endpoint, session, thinking_supporte
         source = job['subset']['aisbench_config']
     else:
         source = job['catalog']['aisbench_config']
-    tool = {'python': evaluator['python'], 'backend': backend, 'version': evaluator['version'],
-            'config': source, 'timeout_seconds': 14400}
+    tool = {**evaluator_spec(evaluator, backend, source), 'timeout_seconds': 14400}
     item = {'dataset': job['id'], 'model_abbr': model_id(task['model']['model_name']),
             'sample_ids': list(range(count)), 'metrics': job['subset']['metrics']}
     if backend == 'evalscope':

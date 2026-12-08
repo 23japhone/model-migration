@@ -21,7 +21,8 @@ SHARED_REQUIRED = ('scripts/skill_paths.py', 'scripts/device_contract.py', 'refe
                    'references/task-result.schema.json')
 EXTRA_REQUIRED = {
     'vllm-model-migration': ('scripts/export_handoff.py', 'scripts/check_evalscope_handoff.py', 'scripts/install_evalscope.py',
-                             'scripts/evalscope_installation.py', 'references/evalscope-installation.md'),
+                             'scripts/evalscope_installation.py', 'assets/evalscope.Dockerfile.template',
+                             'references/evalscope-installation.md'),
     'vllm-dataset-prepare': ('references/recipes.json',),
     'vllm-model-register': ('scripts/check.py', 'assets/plugin_callback.py.template'),
 }

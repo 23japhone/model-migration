@@ -79,6 +79,36 @@ class OrdinaryReceiptComparison(unittest.TestCase):
         self.refs = {'a':self.make_source('a',[1]),'b':self.make_source('b',[1,0,0])}
         self.ledger()
 
+    def test_public_entry_reuses_old_native_scores_via_current_analyze_child(self):
+        import subprocess
+        handoff = put(self.root/'service-handoff.json', {'endpoint': 'http://127.0.0.1:1234',
+                                                        'final_service': {'state': 'retained'}})
+        deployment = put(self.root/'service.json', {'inputs': {'service': {'ownership': 'borrowed'}},
+                         'evidence': {'handoff': handoff['path']}, 'detailed_report': {'handoff_sha256': handoff['sha256']}})
+        original = sources.bound(self.refs['a'])
+        original['inputs']['deployment'] = deployment
+        original.update(success=True, uncovered=[], evidence={}, conclusions={
+            'evaluation_validity': 'pass', 'comparability': 'not_evaluated', 'precision_target': 'not_evaluated'})
+        source = put(Path(original['report_path']), original)
+        measurement = put(self.root/'measurement.json', original['inputs'])
+        stage = put(self.root/'precision.json', {'schema_version': '1.0', 'auto_diagnose': False, 'evaluations': [
+            {'id': 'old', 'request': measurement, 'result': source}]})
+        entry = put(self.root/'entry.json', {'schema_version': '1.0', 'scope': 'precision',
+                                             'stages': {'precision': {'request': stage}}})
+        cli = ROOT/'scripts/migrate.py'
+        with TemporaryDirectory() as work:
+            run = subprocess.run([sys.executable, '-B', str(cli), '--request', entry['path'], '--work-root',
+                                  str(Path(work).resolve()), '--run-id', 'resume'], text=True, capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            full = sources.read(json.loads(run.stdout)['manifest'])
+            result = sources.bound(full['stages']['precision']['receipt'])
+            row = result['tasks']['evaluations']['old']
+            self.assertEqual((row['mode'], row['receipt']), ('reuse', source))
+            checked = sources.bound(row['revalidation'])
+            self.assertNotEqual(checked['run_id'], original['run_id'])
+            self.assertEqual((checked['run_id'], checked['operation'], checked['inputs']),
+                             (result['run_id'], 'analyze', {'source': source}))
+
     def asset(self, subset, grades):
         file = self.root/'dataset'/subset/'questions.jsonl'
         source = lines(file,[{'id':subset+str(0 if subset in self.duplicate else i),'question':i} for i in range(len(grades))])

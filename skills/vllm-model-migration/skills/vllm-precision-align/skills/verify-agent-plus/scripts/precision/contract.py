@@ -101,14 +101,24 @@ def target(value):
         raise ValueError('相对下降率单位必须为 percent')
 
 
+def evaluator_backend(ev):
+    object_fields(ev, ('python','config'), ('timeout_seconds','backend','version','runtime'))
+    absolute(ev['python']);reference(ev['config'])
+    backend, _ = resolve(ev)
+    if 'runtime' in ev:
+        from evalscope_container import validate as validate_runtime
+        if backend != 'evalscope':
+            raise ValueError('容器评测环境仅适用于 EvalScope')
+        validate_runtime(ev['runtime'])
+    return backend
+
+
 def measurement(request):
     object_fields(request, ('schema_version','deployment','dataset','evaluator','tasks'), ('baseline','targets'))
     if request['schema_version']!='1.0':raise ValueError('不支持的请求版本')
     reference(request['deployment']);reference(request['dataset'])
     ev = request['evaluator']
-    object_fields(ev, ('python','config'), ('timeout_seconds','backend','version'))
-    absolute(ev['python']);reference(ev['config'])
-    backend,_=resolve(ev)
+    backend = evaluator_backend(ev)
     timeout = ev.get('timeout_seconds',14400)
     if type(timeout)!=int or not 1<=timeout<=86400:raise ValueError('评测超时须为1至86400秒')
     if not isinstance(request['tasks'],list) or not request['tasks']:raise ValueError('缺少评测任务')

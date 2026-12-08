@@ -1,0 +1,9 @@
+ARG BASE_IMAGE=python:3.12-slim-bookworm
+FROM ${BASE_IMAGE}
+USER root
+WORKDIR /opt/evalscope-build
+COPY install_evalscope.py image_setup.py options.json ./
+ENV PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1
+RUN ["python3", "-I", "/opt/evalscope-build/image_setup.py"]
+ENTRYPOINT []
+CMD ["python3"]

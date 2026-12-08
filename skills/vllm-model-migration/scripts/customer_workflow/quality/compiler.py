@@ -2,7 +2,7 @@
 import copy
 
 from coordination.runtime import sources
-from ..compile.accuracy import model_id
+from ..compile.accuracy import model_id, evaluator_spec
 from ..state import identity
 from .resolution import publish
 
@@ -147,8 +147,7 @@ def compile_run(base, source, catalog, selected, model, evaluated, data, root):
               'model_abbr': config['model_id'], 'metrics': native_metrics,
               'sample_ids': list(range(selection[subset]['count']))} for i, subset in enumerate(subsets)]
     measurement = {'schema_version': '1.0', 'dataset': receipts[subsets[0]], 'tasks': tasks,
-                   'evaluator': {'python': evaluated['python'], 'backend': 'evalscope',
-                                 'version': selected['evaluator_version'], 'config': config_ref}}
+                   'evaluator': evaluator_spec(evaluated, 'evalscope', config_ref)}
     scores = [{**metrics[row['metric']], 'metric': row['metric'], 'subset': row.get('subset')}
               for row in base['scores'] if row['metric'] in metrics and row.get('subset') in (None, *subsets)]
     if not scores:

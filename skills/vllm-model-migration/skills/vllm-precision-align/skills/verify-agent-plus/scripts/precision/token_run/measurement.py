@@ -11,6 +11,7 @@ from ..runtime.evalscope.binding import messages_identity, target_values
 from ..runtime.evalscope.completion import http_record, validate_response
 from ..runtime.evalscope.results import native_prediction
 from ..runtime.process import execute
+from ..runtime.evalscope.jobs import native_job
 from .capture import invoke, post_pair
 
 
@@ -55,9 +56,10 @@ def grade(root, task, index, reply, expected, specs):
     return {spec['metric']: sample_score(values, spec) for spec in specs if spec['subset'] in (None, task['subset'])}
 
 
-def run_evaluator(argv, folder, timeout):
+def run_evaluator(job, folder, timeout):
     try:
-        result = execute(argv, folder / 'process', timeout, check=False)
+        with job as command:
+            result = execute(command, folder / 'process', timeout, check=False)
     except TimeoutError as error:
         return str(error)
     if result['returncode']:
@@ -93,7 +95,8 @@ def measure_case(folder, request, source, selected, task, index):
         write(path, payload)
         entry = Path(__file__).with_name('native.py')
         argv = [request['measurement']['evaluator']['python'], '-I', '-B', str(entry), str(path)]
-        process_error = run_evaluator(argv, folder, timeout)
+        evaluator_job = native_job(request['measurement'], argv, path, folder/'native', folder.parent/'dataset-cache')
+        process_error = run_evaluator(evaluator_job, folder, timeout)
     pair = post_pair(load(http / 'index.json'), http)
     reply = checked_reply(pair, task, expected)
     review = review_for_case(folder, task, index, reply, expected, request, process_error)

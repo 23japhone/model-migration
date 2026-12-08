@@ -4,6 +4,7 @@ from pathlib import Path
 from alignment.evidence import EvidenceError, bound, ref, safe, write
 from alignment.process import call
 from alignment.request import release_skill
+from evalscope_container import job
 from .bundles import DATA_ERRORS
 from .selection import case_key
 
@@ -44,11 +45,16 @@ def replay_inputs(original, native, cases, model, protocol):
 def render(attempt, request, original, native, cases, model, protocol):
     inputs = replay_inputs(original, native, cases, model, protocol)
     spec = original['inputs']
-    python = spec.get('measurement', spec)['evaluator']['python']
+    evaluator = spec.get('measurement', spec)['evaluator']
     helper = release_skill('verify-agent-plus') / 'scripts/freeze_gpu_inputs.py'
     src, dest = attempt / 'render-gpu-inputs.json', attempt / 'gpu-request.json'
     write(src, {**inputs, 'quality_report_sha256': request['quality_report']['sha256']})
-    code, _ = call([python, '-I', '-B', str(helper), '--request', str(src), '--output', str(dest)], 600, attempt, 'render-gpu')
+    argv = [evaluator['python'], '-I', '-B', str(helper), '--request', str(src), '--output', str(dest)]
+    reads = [group['snapshot']['path'] for group in inputs['groups']]
+    if 'runtime' in evaluator:
+        reads.extend([model['root'], *attempt.iterdir()])
+    with job(evaluator.get('runtime'), argv, read=reads, write=[attempt], cwd=attempt) as command:
+        code, _ = call(command, 600, attempt, 'render-gpu')
     if code:
         reason = (attempt / 'render-gpu.stderr.log').read_text().strip().splitlines()
         raise ValueError(reason[-1] if reason else '实际模板未能渲染 GPU 请求')

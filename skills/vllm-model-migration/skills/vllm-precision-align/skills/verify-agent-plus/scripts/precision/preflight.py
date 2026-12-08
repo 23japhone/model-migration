@@ -7,6 +7,7 @@ from .contract import check_output
 from .evidence import begin, load, now, record, write
 from .inputs import dataset, deployment
 from .runtime.process import execute
+from .runtime.evalscope.jobs import probe_job
 
 
 def inputs(request):
@@ -22,8 +23,9 @@ def check(request, values, attempt):
     payload = root / 'request.json'; output = root / 'result.json'
     write(payload, {'request': request, 'handoff': values['handoff'], 'attempt': str(root)})
     entry = Path(__file__).parent / 'runtime/evalscope/entry.py'
-    process = execute([request['evaluator']['python'], '-I', '-B', str(entry), 'preflight', str(payload), str(output)],
-                      root / 'process', 60, check=False)
+    argv = [request['evaluator']['python'], '-I', '-B', str(entry), 'preflight', str(payload), str(output)]
+    with probe_job(request, argv, values, root) as command:
+        process = execute(command, root / 'process', 60, check=False)
     if process['returncode'] or not output.is_file():
         raise backends.PreparationBlocked('数据预检子进程失败，详见 ' + str(root / 'process/stderr.log'))
     return load(output)

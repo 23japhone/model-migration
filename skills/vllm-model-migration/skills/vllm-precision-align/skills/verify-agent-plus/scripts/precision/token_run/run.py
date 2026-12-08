@@ -1,5 +1,6 @@
 """从首轮原生协议和选题结果运行二遍测评，分别保留每题的证据。"""
 from .. import contract
+from ..runtime.evalscope.jobs import verify_sources
 from ..evidence import begin, bound, finish, record, verify_files, write
 from ..inputs import collect
 from ..quality import runtime
@@ -104,7 +105,8 @@ def prepare(native, inputs, assets, attempt, first):
     for field, observed in original.items():
         if observed is not None and current.get(field) != observed:
             raise ValueError('二遍测评与首轮的实际运行条件不同：' + field)
-    verify_files({**snapshot['files'], **snapshot['validation_files']})
+    verify_sources(native['measurement']['evaluator'], snapshot['validation_files'], attempt)
+    verify_files(snapshot['files'])
     ids = {name: {v: i for i, v in enumerate(stable_ids(asset))} for name, asset in assets.items()}
     tasks = {t['subset']: t for t in snapshot['tasks']}
     source = native['measurement']['deployment']
