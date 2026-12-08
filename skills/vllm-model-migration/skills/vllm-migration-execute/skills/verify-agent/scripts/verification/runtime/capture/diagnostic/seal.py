@@ -13,6 +13,7 @@ from .native import package
 from .component import identity
 from .graph import replay_evidence
 from .collectives import attach
+from . import w8a8
 
 
 def locate(node, folder, *, output=False):
@@ -59,20 +60,16 @@ def rank_rows(directory, frame, native, plan):
                 values = {k:locate(v,directory,output=(k == 'output')) for k,v in row.items()}
                 rows.append({**values,'forward_id':frame['forward_id']})
                 continue
+            if row.get('w8a8_peer'):
+                rows.append(w8a8.seal_peer(row, identity, directory, plan, frame['forward_id'], locate, check_input))
+                continue
             if identity not in allowed:
                 raise ValueError('L1 API 未绑定所选失败模块的输入')
             if 'original_graph_trace' in plan:
-                from .graph_dump import package as isolated_dump
-                actual = locate(row,directory)
-                if 'physical_input_sha256' in actual:
-                    operator = actual['reference_hint']['operator']
-                    state_api, = [api for api in actual['graph_apis'] if api['operator']==operator]
-                    check_input({**actual,'args':state_api['args'],'kwargs':state_api['kwargs']})
-                try:
-                    actual.update(isolated_dump(actual,directory/f"module-{row['ordinal']}"))
-                except (ValueError,OSError,TypeError,KeyError) as error:
-                    actual['isolated_unavailable'] = str(error)
-                rows.append({**actual,'forward_id':frame['forward_id']})
+                rows.append(seal_graph_row(row, directory, frame['forward_id']))
+                continue
+            if 'w8a8' in row:
+                rows.append(seal_w8a8(row, directory, native, frame['forward_id']))
                 continue
             bundle, issues = package(row,native,directory/f"module-{row['ordinal']}")
             rows.append({**row,**bundle,'forward_id':frame['forward_id']})
@@ -80,6 +77,33 @@ def rank_rows(directory, frame, native, plan):
         except (OSError, ValueError, KeyError, TypeError) as error:
             gaps.append({**identity,'reason':str(error)})
     return rows,gaps
+
+
+def seal_graph_row(row, directory, forward):
+    from .graph_dump import package as isolated_dump
+    if 'w8a8' in row:
+        check_input(row)
+    actual = locate(row,directory)
+    if 'physical_input_sha256' in actual:
+        operator = actual['reference_hint']['operator']
+        state_api, = [api for api in actual['graph_apis'] if api['operator']==operator]
+        check_input({**actual,'args':state_api['args'],'kwargs':state_api['kwargs']})
+    try:
+        actual.update(isolated_dump(actual,directory/f"module-{row['ordinal']}"))
+    except (ValueError,OSError,TypeError,KeyError) as error:
+        actual['isolated_unavailable'] = str(error)
+    return {**actual,'forward_id':forward}
+
+
+def seal_w8a8(row, directory, native, forward):
+    check_input(row)
+    actual = locate(row, directory, output=True)
+    try:
+        bundle, issues = package(row, native, directory/f"module-{row['ordinal']}")
+        actual.update(bundle, native_gaps=issues)
+    except (ValueError, OSError, TypeError, KeyError) as error:
+        actual.update(api_names=[], isolated_unavailable=str(error))
+    return {**actual, 'forward_id':forward}
 
 
 def rank_directories(folder, intent, ready, mapped, tokens, plan):
@@ -130,8 +154,11 @@ def seal_bundle(folder, intent, ready, mapped, tokens, plan):
         modules.extend(rows)
         uncovered.extend(gaps)
     attach(plan,modules,frames,fid,len(dirs))
+    modules = w8a8.attach(plan, modules)
     result = {k:plan[k] for k in ('level','targets','case','position','phase','prompt_token_ids',
                                  'prefix_token_ids','model_identity')}
+    if 'w8a8_mode' in plan:
+        result['w8a8_mode'] = plan['w8a8_mode']
     result.update(replay_evidence(folder,ready,tokens,plan,prediction))
     path = folder/'module-capture.json'
     write_json(path, {**result,**identity(plan),'modules':modules,

@@ -36,6 +36,18 @@ Python 3.12.12 全量离线回归执行 1348 项，1343 项通过，5 项因可�
 
 离线用例通过合成配置、权重头、HTTP、worker 和图重放记录，覆盖 Eager、FULL、PIECEWISE 的 TP1/TP2 证据判断，以及阶段 CLI 到量化回执的交接。运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_quantized*.py' -v`。合入本地 dev 时，Python 3.12 离线回归共 1308 项，1303 项通过，其中量化专项 21 项全部通过。其余 5 项因缺少可选的 msProbe 或 MindIE Debugger 跳过。目标机各组合的真实量化结果仍需独立验收。[目标机验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)
 
+### W8A8 Dense 三层精度诊断
+
+运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_w8a8*.py' -v`。专项使用真实 PyTorch dispatcher、CPU 张量文件和容器 CPU 子进程，设备算子、进程组通信和 Docker CLI 使用替身。客户入口覆盖 GPU TP1／NPU TP2 静态与动态各自的 prefill、decode，以及 GPU TP2／NPU TP2。TP1 回归继续覆盖配方漂移时保留前两层结论、L0 到 L1 的量化和 GEMM 超差定位。[实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#w8a8-dense-的数值诊断)
+
+TP2 专项覆盖局部 K 分片上的动态 scale、rank 0 bias、QKV 的 KV 复制、按 rank 拼接的 all-gather、缺少通信同伴、错误通信成员和误绑定的通信输入。客户入口验证单 rank GEMM 超差只复采该 rank，全组 all-reduce 超差使用一次 L1 复采。隔离进程直接导入部署副本的适配器，验证 worker 可以在没有宿主 Skill 的路径下加载。结构软提示主要来自配方校验、逐 rank 证据绑定和 TP 输入布局校验，阈值保持原值。
+
+TP1 图扩展的客户入口覆盖静态与动态各自的 `FULL`、`PIECEWISE` prefill 和 decode。另验证 NPU FULL 可使用 GPU PIECEWISE 预测，以及 NPU 回退时保留前两层结果。worker 用例覆盖跨段真实 dispatcher 操作数、padding 裁剪、误绑定的逐 token scale、分段缺失或错序、同桶再次重放及静态和动态 AddRMSNorm+Quant。数值参考和独立原生复测的输入分别核对。[TP1 图实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#w8a8-tp1-图模式验收)
+
+TP2 图扩展以现有客户入口覆盖静态和动态 W8A8 的 `FULL`、`PIECEWISE` prefill 与 decode，另用不同图模式的 GPU 预测进行续接。dispatcher 用例核对本地 GEMM 与行并行 all-reduce、跨段列并行 all-gather 的实际输入输出关系。受控超差覆盖单 rank GEMM、另一 rank 健康时的通信复采、错误 TP 组、误绑 rank 图位置及非输出 rank 回退。图通信采集归图 dispatcher 与量化操作数导出模块。TP 布局和 CPU 通信参考继续由既有 W8A8 TP 模块维护。结构软提示主要涉及图边界匹配及专项用例组织，硬阈值沿用现行策略。[TP2 图实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#w8a8-tp2-图模式验收)
+
+TP2 图扩展的全量离线回归运行 1392 项，1387 项通过、5 项跳过。随后补测健康 rank 的 L1 封存，W8A8 专项共 42 项通过。图采集专项 50 项、源码契约 52 项全部通过。结构审计 0 项错误、626 条软提示。目标机器上的真实 GPU/NPU 图前向、W8A8 双卡 HCCL 及原生 msProbe `acc_check` 待实机验收。
+
 ### 调试包缺失时自动安装
 
 在临时 venv 中运行真实的 pip，用带摘要的测试 wheel 覆盖两包均缺、只缺其一、已安装复用、依赖冲突和并发安装。Docker 执行边界、上游下载和原生图扩展构建使用替身。专项用例可从仓库根目录运行。

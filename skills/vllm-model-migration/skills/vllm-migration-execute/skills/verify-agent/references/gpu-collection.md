@@ -17,6 +17,10 @@ GPU_CLI="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent
 
 每个 rank 在同一次调度中收到相同的前向标识，并核验真实前文及输出行。只在输出 rank 保存完整有效词表的原始 logits、贪心选词前最后一份规则处理分数的 FP64 softmax 及候选 ID。封存时逐步核对 EngineCore 实际接受 ID、最终返回 ID 和该步每个 rank 的原始记录。分块 prefill 中未出词的块不生成预测样本。第二遍独立命令没有数据集评分器，同轮评分的 review 会记录为 unavailable，预测向量仍可比较。
 
+对 [W8A8 Dense 诊断](../../../../vllm-precision-align/references/tensor.md#w8a8-dense-的数值诊断)，使用同一文件清单，`--engine-config` 提供原部署实际生效的 `dtype=bfloat16` 与 `quantization=compressed-tensors`。`gpu_engine.w8a8` 保存加载后实际存在的 INT8 Linear scheme、静态或动态模式及模块路径。多卡原件增加按 GPU rank 排列的 `rank_layers`，配方和实际引擎配置须在各 GPU rank 一致。第三层复核这份记录和全部 GPU rank 的实际出词前向，NPU/CPU 数值诊断可使用不同的 NPU TP 大小。
+
+W8A8 NPU TP1、TP2 图诊断允许 GPU 使用 Eager 或已核验的 CUDA Graph。GPU 预测保留自身的实际模式和前向原件，NPU 目标步按其启动配置逐 rank 核对 `FULL` 或 `PIECEWISE`。两端以同一 checkpoint 和量化配方进行对照。
+
 整体复制 `$NEW_TOKEN_DIR`，保留子目录名字和文件字节。将 `token-bundle.json` 在接收端的绝对路径及其 SHA256 交给客户流程的 `context.evidence`。包内预测记录、评分状态、冻结请求、可用的 `tensor-inventory.json` 和二进制向量使用相对路径。逐题失败信息见 `collection-errors.json`。已有成功题仍生成预测包，命令以非零退出码提示缺项。
 
 ### GPU 调试依赖

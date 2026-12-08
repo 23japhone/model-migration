@@ -1,8 +1,10 @@
 """按实际 replay 次序配对边界；同一输入摘要筛选 L1，图标识保持 rank 局部。"""
 from ...diagnostic.reference import type_name
 from ...diagnostic.snapshots import input_digest
+from .quantization import export as quantization
 
 ERRORS = (KeyError, IndexError, TypeError, ValueError, RuntimeError, OSError)
+TARGET = ('rank','module_path','occurrence','input_sha256')
 
 
 def valid_rows(value,count):
@@ -30,7 +32,7 @@ def input_identity(owner,row,snap,persist):
     operator = row.get('state_operator')
     if operator in SELECTORS:
         row['state_row_binding'] = binding(operator,row['raw_args'])
-    args,kwargs = (snap.tree(row.pop(k), persist) for k in ('raw_args','raw_kwargs'))
+    args,kwargs = (snap.tree(row[k], persist) for k in ('raw_args','raw_kwargs'))
     raw = input_digest(args, kwargs)
     row['input_sha256'] = raw
     if operator in SELECTORS:
@@ -44,7 +46,7 @@ def descriptor(owner,snap,row,persist):
     if path in owner.modules:
         module, desc = owner.modules[path]
         row.update(module_type=type_name(module), training=module.training, reference_hint=desc)
-        if persist:
+        if persist and desc['kind'] != 'w8a8.linear':
             row.update(parameters={k:snap.parameter(v) for k,v in module.named_parameters(recurse=False)},
                        buffers={k:snap.parameter(v) for k,v in module.named_buffers(recurse=False)})
     else:
@@ -72,32 +74,62 @@ def api_rows(owner,snap,row,apis):
     return observed
 
 
-def save_row(owner, snap, row, event, end):
+def save_row(owner, snap, row, event, end, ordinal):
     if row['execution'] != end:
         row['execution'] = {'kind':'cross_segment', 'input':row['execution'], 'output':end}
     row['valid_tokens'] = owner.frame['count']
     persist = owner.plan['level'] == 'L0'
-    if not persist:
+    w8a8 = row['module_path'] in owner.quantized
+    if not persist and not w8a8:
         from .collectives import witnesses
         witnesses(owner,row,snap)
     args,kwargs = input_identity(owner,row,snap,persist)
-    if not persist and not any(all(row[k] == v for k,v in t.items()) for t in owner.plan['targets']):
+    identity = {k:row[k] for k in TARGET}
+    selected = identity in owner.plan['targets']
+    peer = not selected and identity in owner.plan.get('w8a8_peers', [])
+    if not (persist or selected or peer):
         return
+    save_module(owner,snap,row,event,ordinal,(args,kwargs),persist,peer,w8a8)
+
+
+def save_module(owner, snap, row, event, ordinal, inputs, persist, peer, w8a8):
+    if w8a8 and not persist:
+        # The W8A8 CPU subprocess repeats the L0 input proof.
+        inputs = input_identity(owner,row,snap,True)
+    del row['raw_args'],row['raw_kwargs']
     descriptor(owner,snap,row,persist)
     apis = row.pop('apis')
-    value = event['output']
+    value = module_output(row,event['output'],apis)
+    if persist or w8a8:
+        row.update(args=inputs[0],kwargs=inputs[1],output=snap.output(value))
+    if w8a8:
+        save_w8a8(owner,snap,row,event,ordinal,persist,peer)
+        if peer:
+            row['w8a8_peer'] = True
+    elif not persist:
+        row['graph_apis'] = api_rows(owner,snap,row,apis)
+    owner.frame['tensors'].append(row)
+
+
+def module_output(row, value, apis):
     if row['reference_hint']['kind'] == 'graph.state':
         value = logical_state_output(row,value)
         apis[-1]['output'] = value
-    elif isinstance(value,tuple):
-        value = tuple(valid_rows(v,row['valid_tokens']) for v in value)
-    else:
-        value = valid_rows(value,row['valid_tokens'])
-    if persist:
-        row.update(args=args, kwargs=kwargs, output=snap.output(value))
-    else:
-        row['graph_apis'] = api_rows(owner,snap,row,apis)
-    owner.frame['tensors'].append(row)
+        return value
+    count = row['valid_tokens']
+    if isinstance(value,tuple):
+        return tuple(valid_rows(v,count) for v in value)
+    return valid_rows(value,count)
+
+
+def save_w8a8(owner, snap, row, event, ordinal, persist, peer):
+    row['w8a8'] = quantization.evidence(owner,row,event,ordinal,snap,peer=peer)
+    row['graph_apis'] = []
+    if not (persist or peer):
+        row['graph_apis'] = quantization.isolated_apis(row['w8a8'])
+        row['native_gaps'] = quantization.isolated_gaps(row['w8a8'],row['graph_apis'])
+        if not row['graph_apis']:
+            row['isolated_unavailable'] = '该图 W8A8 调用缺少可投影的原生 acc_check 签名'
 
 
 def save_api(api, snap):
@@ -128,17 +160,23 @@ def process(owner, snap, counts, open_calls, source, event, ordinal):
             raise ValueError('API 输入输出不属于同一执行边界')
         api['output'] = event['output']
     elif side == 'output':
-        row = open_calls.pop(path)
-        if 'state_operator' in row:
-            row['apis'].append({'operator':row['state_operator'],'execution':source,'args':row['raw_args'],
-                                'kwargs':row['raw_kwargs'],'output':event['output']})
-        save_row(owner, snap, row, event, source)
+        complete_row(owner,snap,open_calls.pop(path),source,event,ordinal)
+
+
+def complete_row(owner, snap, row, source, event, ordinal):
+    if 'state_operator' in row:
+        row['apis'].append({'operator':row['state_operator'],'execution':source,'args':row['raw_args'],
+                            'kwargs':row['raw_kwargs'],'output':event['output']})
+    save_row(owner,snap,row,event,source,ordinal)
 
 
 def export(owner, snap, counts):
     pending = {}
     seen = set()
+    owner.quantized_calls = quantization.Calls(owner.events) if owner.quantized else None
     for ordinal, (source,event) in enumerate(owner.events):
+        if event['side'] in ('w8a8_input','w8a8_output'):
+            continue
         path = event['path']
         try:
             process(owner,snap,counts,pending,source,event,ordinal)

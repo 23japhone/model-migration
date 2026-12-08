@@ -106,6 +106,7 @@ def inputs(request):
 
 def worker_plan(request, diagnostic, observed, before):
     from ..runtime.tp_topology import observed as topology_of
+    from .w8a8 import bind as bind_w8a8
     record = bound(diagnostic['predictions']['npu'])
     topology = topology_of(before,observed['identity']['server_command'])
     expected = [diagnostic['npu_replay'].get('topology'),record.get('topology')]
@@ -120,7 +121,7 @@ def worker_plan(request, diagnostic, observed, before):
         if any(actual.get(k) != v for k,v in frozen.items()):
             raise ValueError('部署与二遍 worker 的实际软件版本不同')
         frozen = actual
-    common = dict(request)
+    common = {**request, **bind_w8a8(diagnostic, observed, topology, request)}
     del common['schema_version']
     if record.get('graph_trace'):
         common['original_graph_trace'] = record['graph_trace']

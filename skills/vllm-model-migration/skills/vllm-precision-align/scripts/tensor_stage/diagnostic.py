@@ -5,6 +5,7 @@ from token_stage.bundles import DATA_ERRORS
 from token_stage.cpu_model import model_binding
 from token_stage.native import ordinary_replay, ordinary_requests
 from .targets import prediction_target
+from . import w8a8
 
 
 def replay_binding(quality, request, target, records, measurement):
@@ -31,6 +32,7 @@ def replay_binding(quality, request, target, records, measurement):
         binding = model_binding({'native_request': native}, quality, target)
         model.update({k: binding[k] for k in ('root', 'files', 'weight_files')},
                      deployment=native['measurement']['deployment'])
+        w8a8.freeze(model['deployment'], records, model, target['predictions']['gpu'], target['position'])
     if 'graph_trace' in records['npu']:
         replay['original_graph_trace'] = records['npu']['graph_trace']
         if 'diagnostic_capture_deployment' in request:

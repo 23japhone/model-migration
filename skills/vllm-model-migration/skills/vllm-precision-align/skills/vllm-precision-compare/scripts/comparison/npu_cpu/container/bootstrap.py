@@ -11,6 +11,17 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 
+def compare(payload, thresholds, torch):
+    if 'w8a8_row' in payload:
+        if payload.get('size',1) > 1:
+            from comparison.npu_cpu.w8a8.parallel import observed_apis
+            return {'apis':observed_apis(payload['w8a8_row'], payload['size'], thresholds, torch)}
+        from comparison.npu_cpu.w8a8.replay import observed_apis
+        return {'apis':observed_apis(payload['w8a8_row'], thresholds, torch)}
+    from comparison.npu_cpu.l0 import numeric_report
+    return numeric_report(payload['capture'], payload['size'], thresholds, torch)
+
+
 def main():
     payload = json.load(sys.stdin, parse_float=Decimal)
     python = Path(sys.executable)
@@ -23,13 +34,12 @@ def main():
         sys.path.insert(0, str(Path(directory) / 'scripts'))
         with redirect_stdout(sys.stderr):
             import torch
-            from comparison.npu_cpu.l0 import numeric_report
             from comparison.tensor.contract import policy
             from comparison.evidence import json_text
             defaults, overrides = payload['thresholds']
             thresholds = {dtype: policy(p) for dtype, p in defaults.items()}, policy(overrides)
             with torch.device('cpu'):
-                result = numeric_report(payload['capture'], payload['size'], thresholds, torch)
+                result = compare(payload, thresholds, torch)
         if str(python.resolve(strict=True)) != executable:
             raise ValueError('L0 复算期间解释器变化')
         result['worker'] = {'python': str(python), 'executable_realpath': executable,
