@@ -11,20 +11,20 @@
 3. Eager 路径上，每个已确认超限的模块调用单独进入 L1，范围由模块路径、调用序号、rank 和输入摘要确定。用捕获的实际操作数执行 msProbe 原生 `acc_check`，读取前向输出的原生判据。L1 复测使用当前 NPU 与 CPU 的计算结果。L0 容差与 L1 原生阈值分别记录。[msProbe 单 API 精度检测说明](https://github.com/Ascend/msprobe/blob/master/docs/zh/user_guide/accuracy_checker/pytorch_accuracy_checker_instruct.md)
 4. `tensor-report.json` 的逐题记录引用 L0 报告和 `l1[].api_report`。已确认的 API 数值超限见 `failed_apis`，已观察到、CPU 或 acc_check 缺乏对照能力的调用见 `uncovered_apis`。警告见 `warnings`，缺文件、采集无法归属、工具执行错误等缺口见 `uncovered`。L0 已超限且所有可测 API 均通过时保留模块差异，其余调用仍待定位。
 
-Qwen3-14B 的单卡 BF16、未量化、同步 Eager 文本路径支持模块级 CPU 重算。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。旧采集包可继续读取；若其中只有 `unresolved`，须用新版 worker 在同一目标位置重新采集，才能补齐父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
+Qwen3-14B 的单卡 BF16、未量化、同步 Eager 文本路径支持模块级 CPU 重算。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。归档包可用于回查当时的调用。若采集描述只有 `unresolved`，需在启用相应采集能力的 worker 上取得父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 
 已签发的单题诊断 JSON 可直接作为下方命令的 `REQUEST`。同一 run-id 重试或通过客户入口 `migrate.py --task … --resume …` 续跑时，L0 都重新执行目标 NPU 前向。调整浮点容差也会产生新的采集回执和模块报告。仅本轮超差的模块调用进入 L1。
 
 #### 在目标机器验收 L0
 
-保留已部署的服务容器、可复现首差的请求及 worker 的采集挂载。若图模式使用独立诊断部署，复算跟随实际产出本次 L0 的诊断容器。宿主机可使用未安装 PyTorch 的 Python。设置 `MIGRATION_SKILL_ROOT` 为完整总 Skill，`WORK_ROOT` 为包外可写目录，`REQUEST` 为已签发的单题诊断文件，随后执行两次同一命令。
+保留已部署的服务容器、可复现首差的请求及 worker 的采集挂载。若图模式使用独立诊断部署，复算跟随实际产出本次 L0 的诊断容器。宿主机可使用未安装 PyTorch 的 Python。设置 `MIGRATION_SKILL_ROOT` 为完整总 Skill，`WORK_ROOT` 为包外可写目录，`REQUEST` 为已签发的单题诊断文件。给 `RUN_ID` 取一个运行标识（如 `l0-check`），两次执行使用相同的变量值。
 
 ```bash
 python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/scripts/precision.py" \
   --action tensor --request "$REQUEST" --work-root "$WORK_ROOT" --run-id "$RUN_ID"
 ```
 
-从各自阶段清单的 `tensor_report.path` 找到 `cases[].module_report.path`。核对两次 `execution.attempt_id`、`trace_id` 和各自的 `capture_receipt`。将 `forward_id` 对照该次采集的实际前向。用下面的命令将运行容器与 `execution.identity` 逐项核对，并检查报告里的 `device=cpu`、`python`、`torch_version` 以及 `coverage.compared_module_calls`。数值验收使用该报告的 `failed_modules`、`uncovered` 和每个输出槽位的容差。
+从各自阶段清单的 `tensor_report.path` 找到逐题记录，打开 `module_report.path`。两轮报告应有不同的 `execution.attempt_id` 和 `execution.capture_receipt`。逐轮将 `execution.trace_id`、`execution.forward_id` 与该轮 `capture.path` 中的同名字段核对。将实际采集部署交接中的 `resource.identity.container_id` 赋给 `CONTAINER_ID`，执行下方命令，把输出对照 `execution.identity` 中的容器 ID、镜像 ID 和启动时间。确认 `execution.device` 为 `cpu`，并检查 `execution.python`、`execution.torch_version` 和 `coverage.compared_module_calls`。数值验收使用该报告的 `failed_modules`、`uncovered` 和每个输出槽位的容差。
 
 ```bash
 docker inspect --format '{{.Id}} {{.Image}} {{.State.StartedAt}}' "$CONTAINER_ID"

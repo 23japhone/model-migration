@@ -2,11 +2,11 @@
 
 以下命令从仓库根执行，控制解释器为 `python3`（要求 3.10+；本次观察为 3.12.12）。`-B` 避免写入源码字节码缓存。每块命令独立执行并记录结果，不能因上一块失败漏掉无依赖检查。不安装缺失工具，不把文档检查扩大为下载、服务启动或 NPU 任务。
 
-## L0 容器内 CPU 复算
-
-离线客户入口回归覆盖宿主禁止导入 PyTorch、独立 CPU 子进程与不同挂载路径、Qwen3 prefill/decode、容差变更后重新取证、容器重启、张量损坏和预测未复现。该测试用替身模拟 NPU 与 Docker CLI。真机复核步骤见[在目标机器验收 L0](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#在目标机器验收-l0)。
-
 ## 当前验证基准
+
+### L0 容器内 CPU 复算
+
+2026-12-08，功能提交 `043931f5` 的全量离线回归运行 1310 项，1305 项通过、5 项跳过。离线客户入口回归覆盖宿主禁止导入 PyTorch、独立 CPU 子进程与不同挂载路径、Qwen3 prefill/decode、容差变更后重新取证、容器重启、张量损坏和预测未复现。该测试用替身模拟 NPU 与 Docker CLI。真机复核步骤见[在目标机器验收 L0](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#在目标机器验收-l0)。
 
 ### 已声明量化模型的部署验收
 
@@ -167,7 +167,7 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/deployment -p t
 
 ### NPU/CPU 第三层诊断
 
-[客户续接用例](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)给同一模块安排两次调用，只让第二次的输出超限。客户入口读取已签发的诊断，执行 CPU Linear 前向，仅将第二次调用交给 L1。放宽容差后复用同一份 L0 张量，验证首轮成绩、Token 报告及 L1 调用数。
+[客户续接用例](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)给同一模块安排两次调用，只让第二次的输出超限。客户入口使用已签发的诊断重新采集目标步，在模拟采集容器的独立进程中执行 Linear 的 CPU 前向，仅将超差的第二次调用交给 L1。放宽容差后，测试核对两轮的采集引用、`attempt_id`、`trace_id` 和 `forward_id` 均不同。该例第二轮判为 `aligned`，L1 清单为空，首轮质量结论与 Token 报告沿用。
 
 | 验证入口 | 观察结果 |
 | --- | --- |
