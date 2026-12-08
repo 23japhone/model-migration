@@ -4,7 +4,7 @@
 
 维护规则从 [AGENTS.md](../AGENTS.md) 进入；[项目简介](PROJECT_BRIEF.md)索引文档职责，[代码质量](CODE_QUALITY.md)唯一维护源码组织与增长约束，[接口索引](INTERFACES.md)、[工作流程](WORKFLOWS.md)、[验证](TESTING.md)和[安全边界](SAFETY_POLICY.md)分别维护对应规则。本文继续负责实际架构和资源路径契约，不重复维护 Git 审批与质量阈值。
 
-**当前状态：客户默认值与 prompt 补值、阶段请求/续接、三文件整体发布、EvalScope 共用安装与性能启动前核验、EvalScope 任务质量、Token 预测和逐调用张量比较均已合入本地 dev。路径、布局、导入、输出保护及资源复制保留兼容。整图与分段图已在指定的 TP1、TP2 配置上完成三文件交付。其他模型和 SDK 组合、两端环境共用及宿主发现仍待验收。** Git 与验证状态见[项目当前状态](PROJECT_BRIEF.md#当前状态)和[验证基准](TESTING.md#当前验证基准)；目标服务器的验收范围以实测记录为准。
+**当前状态：客户默认值与 prompt 补值、阶段请求/续接、三文件整体发布、EvalScope 共用安装与性能启动前核验、EvalScope 任务质量、Token 预测和逐调用张量比较均已合入本地 dev。路径、布局、导入、输出保护及资源复制保留兼容。整图与分段图已在指定的 TP1、TP2 配置上完成三文件交付。Atlas A3 的 Qwen3-4B 已通过独立 EvalScope 容器的客户入口和性能交接。其他模型与 SDK 组合、宿主发现及性能优化 Manager 集成仍待验收。** Git 与验证状态见[项目当前状态](PROJECT_BRIEF.md#当前状态)和[验证基准](TESTING.md#当前验证基准)；目标服务器的验收范围以实测记录为准。
 
 已声明量化权重的部署按验收请求和每个 TP rank 记录实际实现。配置示例和结果判读见[量化模型部署验收](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)。
 
