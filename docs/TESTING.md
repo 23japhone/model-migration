@@ -4,6 +4,17 @@
 
 ## 当前验证基准
 
+### 缺省 GSM8K 内置配方
+
+2026-12-08，功能提交 `e322ee1` 合入本地 `dev`（`859a0d0`）。数据集与正式 catalog 绑定专项共 51 项通过。回归覆盖首次选用内置配方、完成后复用准备回执、下载失败后显式续接，以及显式 `preparation` 和 `default_local` 的优先级。测试替换 HTTPS 响应和 EvalScope 原生 catalog 调用，实际执行数据落盘、解压和准备回执核验。目标机真实下载及原生评测仍待验收。[客户数据准备契约](../skills/vllm-model-migration/references/customer-observations.md#原生数据集目录)
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_dataset*.py' -q
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_prepared_catalog.py' -q
+```
+
+同一代码树运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -q`，1394 项通过、5 项跳过。结构审计 0 个错误、626 条软提示。
+
 ### 独立 EvalScope 容器
 
 2026-12-08，在 Linux/arm64 Atlas A2 上，以全新宿主机控制 venv 运行客户准备与公开评测入口。该 venv 以 --without-pip 创建，隔离系统和用户包目录。运行前后分别检查，EvalScope、Transformers、PyTorch 三个模块均不可见。机器上的其他 Python 环境保留原状。评测镜像以 Python 3.12 为底，基础镜像预置按 PyTorch 官方 SHA256 核过的 ARM64 CPU wheel，原版安装器在镜像内安装 EvalScope 1.15.1。
@@ -572,7 +583,7 @@ python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q
 显式 SDK 检查使用5题合成 test 数据、独立 train/socratic 文件，在本机已有 datasets 4.8.4 上运行21组：三种 subset_list 写法分别组合 limit 缺失/null/-1/1/3/5/99。公开 prepare 生成目录，实际客户编译器生成选择、配置和 sample_ids；加载内容与原 test 文件逐条一致，每组子集写法的所选样本摘要一致，源目录字节保持不变。题数依次为5/5/5/1/3/5/5。
 
 ```bash
-python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_dataset_layout.py' -v
+python3 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_dataset_layout.py' -v
 python3 -B tests/vllm-model-migration/evaluation/gsm8k_native_check.py --backend datasets
 ```
 
@@ -584,7 +595,7 @@ python3 -B tests/vllm-model-migration/evaluation/gsm8k_native_check.py --backend
 
 ### 2026-11-03 官方默认数据目录优先复用
 
-先以新增回归复现 default_local 字段和 catalog 缺路径指引缺失，再实现来源选择；审查回归另复现默认位置为单个文件时误扫父目录其他文件，修正为保持原候选文件入口。最终19项专项及331项全量回归通过，无跳过。专项命令：`python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_dataset_source_resolution.py' -v`；全量命令见下文路径兼容回归。
+先以新增回归复现 default_local 字段和 catalog 缺路径指引缺失，再实现来源选择；审查回归另复现默认位置为单个文件时误扫父目录其他文件，修正为保持原候选文件入口。最终19项专项及331项全量回归通过，无跳过。现行专项复跑使用 `python3 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_dataset_source_resolution.py' -v`。全量命令见下文路径兼容回归。
 
 真实临时文件覆盖 C-Eval/GSM8K 默认目录读取、原数据不变、独立 EvalScope 布局和客户配置路径绑定；默认目录缺失时用合成 HTTPS 响应执行实际落盘、解压、内容核验，确认写入原请求路径。还覆盖已有请求路径优先、单文件候选、空目录/缺 split/坏格式/歧义/权限/链接错误、官方资料及数据在准备期间变化、下载失败与取消证据保留、输出边界、下载包摘要不可被本地复用绕过、plan 无读取/下载效果，以及 metadata_only 的缺路径提示。原生 catalog SDK 边界使用替身；未真实联网下载、安装依赖、调用原生评测 SDK、访问模型或操作设备。
 
