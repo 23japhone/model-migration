@@ -443,7 +443,7 @@ class TensorComparison(unittest.TestCase):
 
     def test_missing_both_sides_and_synthetic_identity(self):
         report = self.compare({}, {})
-        self.assertEqual(report['evidence_kind'], {'gpu':'synthetic','npu':'synthetic'})
+        self.assertNotIn('evidence_kind', report)
         self.assertEqual(report['result'], 'insufficient_evidence')
         self.assertIsNone(report['first_exceedance'])
 

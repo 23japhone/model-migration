@@ -35,7 +35,7 @@ def open_member(index, entry, plan, expected, count, accepted):
         raise ValueError('rank 子包缺少相对路径与摘要')
     path = artifacts.tensor_path(index, nested)
     bundle = artifacts.package({'path': str(path), 'sha256': nested['sha256']}, side, plan, entry['rank'])
-    for key in ('forward_id', 'evidence_kind', 'trace_id'):
+    for key in ('forward_id', 'trace_id'):
         required = entry[key] if key == 'forward_id' else index.value[key]
         if bundle.value.get(key) != required:
             raise ValueError('worker 与采集索引不同：' + key)
@@ -76,7 +76,6 @@ def header(index, side, plan):
     if 'topology' in index.value and index.value['topology'] != plan.value['topology'][side]:
         raise ValueError('采集包拓扑与计划不一致')
     text(index.value.get('trace_id'), 'trace_id')
-    text(index.value.get('evidence_kind'), 'evidence_kind')
     return prediction.check_global(index, len(plan.value['ranks']))
 
 

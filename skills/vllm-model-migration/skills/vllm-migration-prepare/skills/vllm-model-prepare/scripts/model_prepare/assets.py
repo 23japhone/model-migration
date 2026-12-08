@@ -127,12 +127,14 @@ def inspect_assets(request, source=None):
     identity = content_identity(files)
     if request.get("expected_identity") is not None and identity != request["expected_identity"]:
         raise ValueError("模型内容身份不一致")
+    from .quantized_weights import metadata
+    quantization = metadata(root, config, weights, files)
     if before != {name: file_state(checked_file(root, name)) for name in names} or available_before != enumerate_files(root):
         raise ValueError("模型文件在核验期间变化，未记录稳定的内容身份")
     return {"path": str(root), "scope": request["scope"], "task": request.get("task"),
             "modalities": request["modalities"], "files": files, "identity": identity, "weights": weights,
             "metadata": {"architectures": config.get("architectures"), "model_type": config.get("model_type"),
-                         "config": config},
+                         "config": config, **quantization},
             "provenance": source or {"upstream_status": "unverified", "kind": "local_content"}}
 
 

@@ -67,12 +67,9 @@ class ApiSession(ModuleSession):
     def make_plan(self):
         plan = super().make_plan()
         diag_file = Path(plan['diagnostic_request']['path'])
-        diag = write(diag_file,{**read(diag_file),'tensor_tolerances':{'floating_overrides':{}}})
+        from worker_capture.diagnostic_cases.l0_receipt_fixture import failed_report
         target = {'module_path':'proj','rank':1,'occurrence':0,'input_sha256':'1'*64}
-        l0 = write(self.root/'l0.json',{'level':'L0','diagnostic_request':diag,'modules':[target],'evidence_kind':'runtime'})
-        report = write(self.root/'l0-report.json',{'task_id':'vllm-precision-compare','operation':'module-cpu',
-                     'format':'npu-cpu-module-report-v1','result':'mismatch','diagnostic_request':diag,'capture':l0,
-                     'failed_modules':[target]})
+        diag, report = failed_report(self.root, {**read(diag_file),'tensor_tolerances':{'floating_overrides':{}}}, target)
         return {**plan,'diagnostic_request':diag,'level':'L1','l0_report':report,'targets':[target]}
 
     def add_frame(self, step, pos, count, idx):

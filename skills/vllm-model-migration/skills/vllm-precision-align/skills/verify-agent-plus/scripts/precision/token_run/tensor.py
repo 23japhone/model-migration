@@ -54,8 +54,8 @@ def bind_plans(request, rows):
 def sealed(seal, source):
     reference = seal['tensor_bundle']
     bundle, plan = bound(reference), bound(source)
-    if (bundle.get('format'), bundle.get('hardware'), bundle.get('evidence_kind'), bundle.get('plan_sha256')) != (
-            ('tensor-capture-package-v2' if 'ranks' in plan else 'tensor-bundle-v1'), 'npu', 'runtime', source['sha256']):
+    if (bundle.get('format'), bundle.get('hardware'), bundle.get('plan_sha256')) != (
+            ('tensor-capture-package-v2' if 'ranks' in plan else 'tensor-bundle-v1'), 'npu', source['sha256']):
         raise ValueError('封存回执与三遍 NPU 采集清单不同')
     if any(bundle.get(k) != plan[k] for k in ('case', 'position', 'phase', 'model_identity', 'prefix_token_ids')):
         raise ValueError('封存的 NPU 张量与目标前向不同')

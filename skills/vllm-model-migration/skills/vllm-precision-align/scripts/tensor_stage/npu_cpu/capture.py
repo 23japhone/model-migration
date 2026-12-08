@@ -8,8 +8,10 @@ from alignment.request import release_skill
 from tensor_stage.reproduction import ReplayMismatch
 
 
-def collect(folder, run_id, diagnostic, level, targets, module_report):
+def collect(folder, run_id, diagnostic, level, targets, module_report, attempt_id=None):
     request = {'schema_version': '1.0', 'diagnostic_request': diagnostic, 'level': level, 'targets': targets}
+    if attempt_id:
+        request['attempt_id'] = attempt_id
     if level == 'L1':
         request['l0_report'] = module_report
     path = folder / 'capture.request.json'
@@ -34,4 +36,19 @@ def collect(folder, run_id, diagnostic, level, targets, module_report):
         raise ReplayMismatch('NPU 未复现首差所在步的预测', **{**measured['reproduction'], 'receipt': receipt})
     if (code, measured.get('status'), measured.get('success')) != (0, 'completed', True):
         raise ValueError('采集未完成：' + safe(measured.get('diagnostic') or measured.get('uncovered') or receipt))
-    return measured['evidence']['capture'], receipt
+    bundle = measured['evidence']['capture']
+    verify_bundle(bound(bundle), diagnostic, level, targets)
+    return bundle, receipt
+
+
+def verify_bundle(capture, source, level, targets):
+    if (capture['format'], capture['level'], capture['targets'], capture['diagnostic_request']) != (
+            'npu-cpu-capture-v1', level, targets, source):
+        raise ValueError('采集包的范围或诊断来源与本次请求不符')
+    diagnostic = bound(source)
+    if any(capture[k] != diagnostic[k] for k in ('case', 'phase', 'position', 'prefix_token_ids', 'model_identity')):
+        raise ValueError('采集现场与冻结诊断不同')
+    reproduction = capture['reproduction']
+    if (reproduction['status'], reproduction['original'], reproduction['position']) != (
+            'reproduced', diagnostic['predictions']['npu'], diagnostic['position']):
+        raise ValueError('采集缺少同一目标步的复现证据')

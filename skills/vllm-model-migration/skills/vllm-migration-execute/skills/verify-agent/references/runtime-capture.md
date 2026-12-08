@@ -18,7 +18,7 @@
 
 所有动作通过同一个 `scripts/verify.py`，保留 `--request --work-root --run-id --plan`。`--plan` 只做静态检查，不验证来源材料、进程或设备。真实调用在部署的 Linux 宿主侧执行；Docker 使用已有显式可写 bind mount，配置同时记录宿主路径与容器路径。调用方与运行材料必须在同一可见路径空间；不存在自动 SSH 或跨机文件传输。
 
-会话使用自有且状态为 `retained` 的服务。默认逐条采集。要并发采集文本请求，使用单卡 Eager 的[批次会话](#查询同一次前向中的多个请求)。同步 Eager 文本 greedy 支持单卡和单机多卡纯张量并行，同步 BF16 单请求、冷前缀的单卡或单机纯 TP 图服务支持[逐响应重放与定点采集](#按实际-http-响应查询图重放)。单图、SSE 与固定 seed 采样的联合数值采集已有双卡同步 Eager 实测。文本图服务也可凭完整 SSE 响应的 ID 核实各 rank 重放。完整总 Skill 资源必须可访问，既有共享设备合同是依赖；单独复制 `capture/` 不足以部署。目标解释器必须已经安装兼容 msProbe。工具核对适配器源码、目标 vLLM/vLLM-Ascend 源码及挂点，不自动安装、升级或改变服务并行/图模式。`prepared` 仅证明准备成功，开始会话还需实际 worker、engine、frontend 就绪记录及当前服务身份。
+会话使用自有且状态为 `retained` 的服务。默认逐条采集。要并发采集文本请求，使用单卡 Eager 的[批次会话](#查询同一次前向中的多个请求)。同步 Eager 文本 greedy 支持单卡和单机多卡纯张量并行，单卡或单机纯 TP 图服务在同步调度、单请求和冷前缀条件下支持[逐响应重放与定点采集](#按实际-http-响应查询图重放)。单图、SSE 与固定 seed 采样的联合数值采集已有双卡同步 Eager 实测。文本图服务也可凭完整 SSE 响应的 ID 核实各 rank 重放。完整总 Skill 资源必须可访问，既有共享设备合同是依赖；单独复制 `capture/` 不足以部署。自有部署会在服务 Python 中[准备缺失的调试包](contract.md#调试依赖自动准备)。开始会话时核对适配器源码、目标 vLLM/vLLM-Ascend 源码及挂点。`prepared` 仅证明准备成功，开始会话还需实际 worker、engine、frontend 就绪记录及当前服务身份。
 
 ## 无评测器的会话调用
 
@@ -99,7 +99,7 @@ worker 就绪回执的 `batch_joint=true` 表示支持该服务的批次数值�
 
 发送本题唯一的文本请求时设置 `X-Precision-Trace: test-37`，正文显式包含 `temperature=0` 和 `return_token_ids=true`，使用单输出、非流式响应。保存实际发送和接收的 HTTP 正文字节，按原会话协议 seal。服务前端核对请求原件摘要，采集端将采样位置、实际输入、worker 候选、调度器接受 ID 和最终返回逐步配对。worker 按原始分数和选词前分数各自出现的时机暂存一行。runner 返回实际输出 ID 后写入对应的两份向量，无输出的分块 prefill 只保留前向记录。此次 arm 无需声明缓存配置。结束后使用 `capture-session end` 释放租约。
 
-seal 返回 `token_sample={path,sha256}`。该回执引用的单题 JSON 给出 `evidence_kind=runtime`、`sample_id`、`prompt_token_ids`、`output_token_ids`、`stop_reason`、`raw_logits` 和 `processed_probs`。后两项每步各含一条 `{path,sha256,dtype,size}`，其中 path 是相对于样本文件的小端二进制向量路径，size 是词表大小。原始 logits 按实际 dtype 保存。贪心路径直接以分数选词，采集端将真实 argmax 前的选词分数在 CPU 上用 FP64 Softmax 转为比较所需的概率。搬运样本时连同向量一起保留相对路径。stop_reason 记录服务返回的结束原因。长度截断为 length，明确的停止 Token 或字符串分别编码为 stop_token:<id> 和 stop_string:<text>。服务只给出 stop 且无具体触发项时记 unknown_stop。采集回执保留原始 finish_reason 和 stop_trigger。
+seal 返回 `token_sample={path,sha256}`。该回执引用的单题 JSON 给出 `sample_id`、`prompt_token_ids`、`output_token_ids`、`stop_reason`、`raw_logits` 和 `processed_probs`。后两项每步各含一条 `{path,sha256,dtype,size}`，其中 path 是相对于样本文件的小端二进制向量路径，size 是词表大小。原始 logits 按实际 dtype 保存。贪心路径直接以分数选词，采集端将真实 argmax 前的选词分数在 CPU 上用 FP64 Softmax 转为比较所需的概率。搬运样本时连同向量一起保留相对路径。stop_reason 记录服务返回的结束原因。长度截断为 length，明确的停止 Token 或字符串分别编码为 stop_token:<id> 和 stop_string:<text>。服务只给出 stop 且无具体触发项时记 unknown_stop。采集回执保留原始 finish_reason 和 stop_trigger。
 
 单卡和单机纯 TP 都可在首个实际出词的前向上观察标准稠密线性层与 RMSNorm。能核实请求、前向和设备身份时，样本中的 `observed_inventory` 引用该次实测清单，`topology` 给出物理卡顺序。无法核实清单时，Token 预测仍可交付。第三遍可采用已复核的双端映射。
 
@@ -270,7 +270,7 @@ SSE 保留重复 Token、空内容和独立用量事件。完成需要终止原�
 
 ## 单卡 ACLGraph 文本请求
 
-`worker_capture.adapter="msprobe_pytorch_aclgraph"` 适用于已核对源码的 Ascend Model Runner V1。服务参数指定 BF16、同步调度、关闭前缀缓存、单请求、单卡，以及编译配置中的 `cudagraph_mode="FULL"` 或 `"PIECEWISE"`。目标解释器的准备回执记录 msProbe 版本与源码摘要。探测失败的部署在采集状态中给出原因。模型实测以对应请求的回执为准。
+`worker_capture.adapter="msprobe_pytorch_aclgraph"` 适用于已核对源码的 Ascend Model Runner V1。本节的单卡 BF16 采集配方使用同步调度、关闭前缀缓存、单请求，以及编译配置中的 `cudagraph_mode="FULL"` 或 `"PIECEWISE"`。目标解释器的准备回执记录 msProbe 版本与源码摘要。探测失败的部署在采集状态中给出原因。模型实测以对应请求的回执为准。
 
 | 服务配置 | arm 设置 | 回执内容 |
 |---|---|---|
@@ -286,7 +286,7 @@ msProbe 原生文件按实际 step、rank、调用名、调用序号与输入输
 
 ## 按实际 HTTP 响应查询图重放
 
-在已准备 `msprobe_pytorch_aclgraph` 的单机纯 TP 文本服务上，单卡和多 rank 均支持 FULL 或 PIECEWISE。服务显式使用 BF16、同步调度、冷前缀和 `--max-num-seqs 1`。用于质量评测和 Token 预测时可设置 `worker_capture.native_dump=false`。普通文本、聊天与完整 SSE 的单输出请求只记录前端、调度、各 rank 的图对象身份和重放序号。编图过程记录完整子图序列，PIECEWISE 在每次请求中核对此序列。
+在已准备 `msprobe_pytorch_aclgraph` 的单机纯 TP 文本服务上，单卡和多 rank 均支持 FULL 或 PIECEWISE。服务使用同步调度、冷前缀和 `--max-num-seqs 1`。非量化部署指定 BF16。已声明量化的模型按[量化部署验收](../../../references/quantized-deployment.md)显式指定计算 dtype，并将量化层调用关联到该请求的图重放。用于质量评测和 Token 预测时可设置 `worker_capture.native_dump=false`。普通文本、聊天与完整 SSE 的单输出请求在图轨迹中记录前端、调度、各 rank 的图对象身份和重放序号。编图过程记录完整子图序列，PIECEWISE 在每次请求中核对此序列。
 
 保存原始完成、聊天响应或完整 SSE 事件中的 `id` 后，使用部署回执查询该请求。此操作不需要会话租约。流式请求须按顺序收齐相同响应 ID 的事件和 `[DONE]`，引擎逐次返回的 DELTA Token 在该请求内累加。
 

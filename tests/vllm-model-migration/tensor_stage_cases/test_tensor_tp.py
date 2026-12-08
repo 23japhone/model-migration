@@ -260,7 +260,7 @@ class TensorParallelStage(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             report = self.compare(json.loads(proc.stdout), self.npu)
             self.assertEqual(report['result'], verdict, report)
-            self.assertEqual(report['evidence_kind']['gpu'], 'synthetic')
+            self.assertNotIn('evidence_kind', report)
 
     def test_crossed_scheduler_forward_isolated_to_that_rank(self):
         self.prepare()

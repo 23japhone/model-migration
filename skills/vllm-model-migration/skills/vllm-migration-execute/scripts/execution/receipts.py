@@ -57,7 +57,11 @@ def plan(text,code):
 def verification(value):
     from migration_contracts.graph_mode import verification_keys
     if set(value['conclusions']) != verification_keys(value, VERIFY_KEYS):raise ValueError('验证必需结论不完整')
-    return value.get('status')=='completed' and value.get('success') is True and all(v=='pass' for v in value['conclusions'].values())
+    passed = value.get('status')=='completed' and value.get('success') is True and all(v=='pass' for v in value['conclusions'].values())
+    if passed:
+        from migration_contracts.quantized_receipt import check
+        check(value)
+    return passed
 
 
 def outcome(value):

@@ -8,6 +8,8 @@
 
 > Llama-3-8B-Instruct 整图与 Qwen3.5-27B 分段图已在单机 TP=1、2 上完成客户部署和三个配置文件交付。四组均取得 GPU/NPU 同题评分和逐步预测。实机评分未触发自动选题，首差诊断使用显式冻结的样本。版本和证据以[项目当前状态](docs/PROJECT_BRIEF.md#当前状态)及[验证基准](docs/TESTING.md#当前验证基准)为准。
 
+已声明量化权重的部署按验收请求和每个 TP rank 记录实际实现。配置示例和结果判读见[量化模型部署验收](skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)。
+
 ## 为什么使用本项目
 
 - **按任务选择范围**：支持完整部署与精度流程、仅准备、仅部署、已有服务精度测试、独立任务及历史分析。
@@ -31,7 +33,7 @@
 | 实际迁移部署 | 本次获准使用的目标 Linux/昇腾环境、已有驱动/CANN/Docker、明确的模型与镜像和资源约束 |
 | 精度测量 | 已核验服务、原生数据集和兼容评测环境；客户模式首次准备调用随包安装脚本，普通续接核验已有环境，精度与性能交接使用同一 EvalScope 环境 |
 
-系统条件缺失时报告阻塞；必要 SDK 与评测依赖按本次任务在隔离环境准备。完整使用条件见[安全边界](docs/SAFETY_POLICY.md)。
+新建自有 NPU 服务时，部署程序在服务使用的 Python 中检查并补装 msProbe 和 MindIE Debugger。复用已有服务时只读检查这两个包。独立 GPU 定点张量采集只准备 msProbe，纯 Token 采集跳过这一步。离线包目录和安装回执见[调试依赖契约](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md#调试依赖自动准备)，系统前置条件见[安全边界](docs/SAFETY_POLICY.md)。
 
 ### 2. 让 Agent 读取总入口
 

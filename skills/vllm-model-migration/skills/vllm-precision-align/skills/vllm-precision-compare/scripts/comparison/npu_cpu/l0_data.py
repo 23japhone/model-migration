@@ -64,7 +64,10 @@ def check_inputs(row):
 def load(node, torch):
     if not isinstance(node, dict) or node.get('kind') != 'tensor':
         raise ValueError('缺少张量原件')
-    value = read_tensor(path_of(node['path']), node['sha256'], torch)
+    try:
+        value = read_tensor(path_of(node['path']), node['sha256'], torch)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{node['path']}：{exc}") from exc
     if type(value) not in (torch.Tensor, torch.nn.Parameter) or value.device.type != 'cpu':
         raise ValueError('原件应为 CPU 上的单个张量')
     if value.layout != torch.strided or value.is_complex() or value.is_quantized:
@@ -73,7 +76,7 @@ def load(node, torch):
         raise ValueError('原件的 shape/dtype 与记录不符')
     flat = value.detach().contiguous().reshape(-1).view(torch.uint8)
     if hashlib.sha256(flat.numpy()).hexdigest() != node['value_sha256']:
-        raise ValueError('张量值的摘要不匹配')
+        raise ValueError('张量值的摘要不匹配：' + node['path'])
     return Captured(value.detach(), scale(node, torch))
 
 

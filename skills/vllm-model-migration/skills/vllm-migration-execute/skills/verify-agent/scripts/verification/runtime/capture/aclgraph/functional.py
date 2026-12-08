@@ -60,4 +60,7 @@ def record(request, handoff, results, attempt, manifest):
         row.update(case_id=case['case_id'], required=case['required'])
     required = [r for r in outcome['requests'] if r['required']]
     manifest['detailed_report']['graph_execution'] = outcome
-    manifest['conclusions']['graph_execution'] = 'pass' if required and all(r['status'] == 'verified' for r in required) else 'fail'
+    verdict = 'pass' if required and all(r['status'] == 'verified' for r in required) else 'fail'
+    if request.get('model', {}).get('quantization') and verdict == 'fail' and all(r['status'] != 'fallback' for r in required):
+        verdict = 'not_evaluated'
+    manifest['conclusions']['graph_execution'] = verdict

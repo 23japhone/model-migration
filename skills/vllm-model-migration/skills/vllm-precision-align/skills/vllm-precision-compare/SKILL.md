@@ -25,7 +25,7 @@ description: 比较 GPU/NPU 总分、分项和逐题评分，核对同前文的 
 
 ## 同输入 CPU 模块和 API 对照
 
-`scripts/compare.py --action module-cpu` 读取包含 `diagnostic_request` 和 `capture` 的请求。每项都是带 SHA256 的文件引用。使用 `--action api-cpu` 时再提供 `module_report`。API 报告分别记录原生数值超限、警告、没有 CPU 对照能力的调用，以及工具执行和数据覆盖缺口。[采集与结果契约](../../references/tensor.md)
+L0 由 `precision.py --action tensor` 发起。阶段向 `module-cpu` 交接本轮采集凭据和带 SHA256 的诊断、采集引用，在实际采集容器中执行 CPU 复算。使用 `--action api-cpu` 时再提供 `module_report`。API 报告分别记录原生数值超限、警告、没有 CPU 对照能力的调用，以及工具执行和数据覆盖缺口。[采集与结果契约](../../references/tensor.md)
 
 在 FULL 或 PIECEWISE 的逐题图诊断中，L1 按原图执行输出及 CPU 参考判断数值偏差，另行列出独立 acc_check 的结果。参见[图模式诊断的输入与证据](../../references/tensor.md#full-与-piecewise-的目标步诊断)。
 

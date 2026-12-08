@@ -4,6 +4,29 @@
 
 ## 当前验证基准
 
+### L0 容器内 CPU 复算
+
+2026-12-08，功能提交 `043931f5` 的全量离线回归运行 1310 项，1305 项通过、5 项跳过。离线客户入口回归覆盖宿主禁止导入 PyTorch、独立 CPU 子进程与不同挂载路径、Qwen3 prefill/decode、容差变更后重新取证、容器重启、张量损坏和预测未复现。该测试用替身模拟 NPU 与 Docker CLI。真机复核步骤见[在目标机器验收 L0](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#在目标机器验收-l0)。
+
+### 已声明量化模型的部署验收
+
+离线用例通过合成配置、权重头、HTTP、worker 和图重放记录，覆盖 Eager、FULL、PIECEWISE 的 TP1/TP2 证据判断，以及阶段 CLI 到量化回执的交接。运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_quantized*.py' -v`。合入本地 dev 时，Python 3.12 离线回归共 1308 项，1303 项通过，其中量化专项 21 项全部通过。其余 5 项因缺少可选的 msProbe 或 MindIE Debugger 跳过。目标机各组合的真实量化结果仍需独立验收。[目标机验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)
+
+### 调试包缺失时自动安装
+
+在临时 venv 中运行真实的 pip，用带摘要的测试 wheel 覆盖两包均缺、只缺其一、已安装复用、依赖冲突和并发安装。Docker 执行边界、上游下载和原生图扩展构建使用替身。专项用例可从仓库根目录运行。
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/debug_tools -v
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/worker_capture -p test_preparation.py -v
+```
+
+现场可按部署报告里的 `detailed_report.debug_tools.receipt.path` 核对目标解释器、两个包的状态和安装摘要。设备上的原生 ACLGraph 扩展加载和实际采集留待真机验收。[NPU 部署验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md#调试依赖自动准备) · [GPU 定点采集步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md#gpu-调试依赖)
+
+### 三层精度比较的离线回归
+
+用 `python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q` 运行本地回归。质量输入覆盖历史基线、指标和逐题分数。Token 用相同与超差的预测核对容差边界、首差位置、质量复现和客户摘要。FULL、PIECEWISE 各覆盖 TP1 和 TP2 的图轨迹缺失场景，非输出 rank 缺项单列，预测原件摘要损坏则记录受影响的题目。张量回归覆盖历史计划 SHA256、L0 模块 CPU 重算，以及 L1 缺少部署和具有复测条件时的行为。L1 的设备调用由测试替身提供。
+
 ### 整图和分段图的精度流程
 
 | 阶段 | 整图 FULL · Llama-3-8B-Instruct | 分段图 PIECEWISE · Qwen3.5-27B | 判定依据 |
@@ -59,20 +82,22 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/worker_capture 
 
 2026-12-02，功能提交 `4edbded` 合入本地 `dev`（`3691e4d`）。该版本的全量离线回归共 1177 项，1174 项通过，3 项因解释器缺少可选 msProbe 跳过。
 
-离线回归通过客户公开入口分别触发预填充和解码。使用 40 层、缩小宽度的 BF16 模型，保留 5:1 的查询头与 KV 头比例；每次前向产生并比较 565 次模块调用，包括根模块和独立词表投影。另用两层模型核验分块预填充、共享 RoPE、跨页历史、错误写槽和子模块输出损坏时的逐调用结果。官方权重及 NPU 上新版采集器的端到端结果仍待实机验收。[模块回归](../tests/vllm-model-migration/tensor_alignment/test_qwen3_l0.py) · [客户入口回归](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
+离线回归通过客户公开入口分别触发预填充和解码。使用 40 层、缩小宽度的 BF16 模型，保留 5:1 的查询头与 KV 头比例；每次前向产生并比较 565 次模块调用，包括根模块和独立词表投影。另用两层模型核验分块预填充、共享 RoPE、跨页历史、错误写槽和子模块输出损坏时的逐调用结果。[模块回归](../tests/vllm-model-migration/tensor_alignment/test_qwen3_l0.py) · [客户入口回归](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
 
 ```bash
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_qwen3_l0.py -v
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_cases -p test_customer_module_cpu.py -k qwen3 -v
 ```
 
-两道题的历史 NPU 采集各有 563 条 `unresolved` 记录，另各有一次 `logits_processor` 因输出头对象无法封存而缺失。单独取两题中各 40 次 `AscendSiluAndMul` 的输入和输出，校验文件与张量值摘要后执行 CPU 激活参考，80 次均与 NPU 输出逐元素相等，最大绝对误差为 0。这项实物复核仅覆盖该激活函数。[真实模型验收](ROADMAP.md#客户三层精度实机验收)
+两道题的历史 NPU 采集各有 563 条 `unresolved` 记录，另各有一次 `logits_processor` 因输出头对象无法封存而缺失。单独取两题中各 40 次 `AscendSiluAndMul` 的输入和输出，校验文件与张量值摘要后执行 CPU 激活参考，80 次均与 NPU 输出逐元素相等，最大绝对误差为 0。这项实物复核仅覆盖该激活函数。
+
+2026-12-04，版本 `98b1bcc` 在 Ascend 910B2 上对 Qwen3-14B 单卡 BF16 同步 Eager 的固定输入执行 L0。预填充和解码各观察并比较了 565 次模块调用、885 个槽位，均无覆盖缺口。按冻结容差，预填充有 156 次调用超差，解码有 149 次超差。两阶段各有 40 个 MLP 使用 vLLM 的上游前向。从实际质量退化题自动选题、关联 GPU/NPU 首差仍需单独验收。归档 `report.json` 的 SHA256 为 `4f0119b6192c05d5bd46c40c3eb882f6249cdcaabd9ae99c31e4ac909e1e3b37`。[待验收范围](ROADMAP.md#客户三层精度实机验收)
 
 ### L0 的上游模块前向
 
 在装有 CPU PyTorch、vLLM 和 Transformers 的解释器中，用以下两条命令验证当前安装包。第一条覆盖非默认 Softplus、多通道 PReLU、vLLM 原生父前向、Transformers 门控 MLP、错误布局和依赖缺失。第二条通过客户入口分别核对 40 层缩宽 BF16 用例的预填充和解码，每阶段 565 次模块调用、40 次完整 MLP，并核对单次 MLP 输出超差时的 L1 目标。两组均使用本地产生的张量。[上游前向用例](../tests/vllm-model-migration/tensor_alignment/test_upstream_forward.py) · [客户入口用例](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)
 
-2026-12-04，使用基点 `8e569bf` 的 worker 与客户诊断请求生成旧格式的预填充和解码包。新旧比较器读取同一包，除输出报告路径外逐字段相同。用新版 worker 对相同输入重新采集，两阶段各 565 个调用身份、885 个槽位结果与基点一致，未覆盖数均为零。每阶段 40 个 MLP 运行了本地 Transformers 的父前向，单独的 vLLM 用例运行了本地 vLLM 的父前向。环境为 PyTorch 2.10.0、vLLM 0.19.1、Transformers 5.6.2。这次使用缩宽模型和合成张量，官方权重的 NPU 采集仍待实机验收。
+2026-12-04，使用基点 `8e569bf` 的 worker 与客户诊断请求生成旧格式的预填充和解码包。新旧比较器读取同一包，除输出报告路径外逐字段相同。用新版 worker 对相同输入重新采集，两阶段各 565 个调用身份、885 个槽位结果与基点一致，未覆盖数均为零。每阶段 40 个 MLP 运行了本地 Transformers 的父前向，单独的 vLLM 用例运行了本地 vLLM 的父前向。环境为 PyTorch 2.10.0、vLLM 0.19.1、Transformers 5.6.2。这次离线对照使用缩宽模型和合成张量。全尺寸模型的单卡运行见[Qwen3-14B 的 L0 模块重算](#qwen3-14b-的-l0-模块重算)。
 
 ```bash
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_alignment -p test_upstream_forward.py -v
@@ -142,7 +167,7 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/deployment -p t
 
 ### NPU/CPU 第三层诊断
 
-[客户续接用例](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)给同一模块安排两次调用，只让第二次的输出超限。客户入口读取已签发的诊断，执行 CPU Linear 前向，仅将第二次调用交给 L1。放宽容差后复用同一份 L0 张量，验证首轮成绩、Token 报告及 L1 调用数。
+[客户续接用例](../tests/vllm-model-migration/tensor_stage_cases/test_customer_module_cpu.py)给同一模块安排两次调用，只让第二次的输出超限。客户入口使用已签发的诊断重新采集目标步，在模拟采集容器的独立进程中执行 Linear 的 CPU 前向，仅将超差的第二次调用交给 L1。放宽容差后，测试核对两轮的采集引用、`attempt_id`、`trace_id` 和 `forward_id` 均不同。该例第二轮判为 `aligned`，L1 清单为空，首轮质量结论与 Token 报告沿用。
 
 | 验证入口 | 观察结果 |
 | --- | --- |

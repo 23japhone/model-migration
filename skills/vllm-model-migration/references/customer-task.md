@@ -18,7 +18,7 @@
 | `model.path` | 本地模型权重目录 | 否 | 查 ModelScope 和 Hugging Face 的实际缓存。多个可用快照时须指定路径。需下载时写入所选来源缓存根下的 `customer-models/<仓库ID>`。 |
 | `model.model_name` | 任务记录、结果展示和 API 调用共用的 vLLM 服务名 | 无法从模型解析时必填 | 依次取已核验的来源仓库 ID、配置中的仓库 ID、模型类型或唯一架构名。 |
 | `environment.image_name` | 部署镜像的 tag、digest 或镜像 ID | 否 | 从官方 Quay 选最高基础版本，冻结标签和目标平台 digest。变体须显式指定。见[缺省镜像选择](#缺省镜像选择)。 |
-| `environment.execution_mode` | `eager`、`FULL`（整图）、`PIECEWISE`（分段图） | 否 | 缺省沿用 Eager。显式图模式使用 BF16、同步、单活动请求、冷前缀、单机单卡或纯 TP。启动命令固化所选模式，正式请求按各 rank 实际重放核实。 |
+| `environment.execution_mode` | `eager`、`FULL`（整图）、`PIECEWISE`（分段图） | 否 | 缺省沿用 Eager。图模式要求同步调度、单活动请求、冷前缀和单机单卡或纯 TP。非量化模型使用 BF16，已声明量化的模型按配方指定计算 dtype。正式请求按各 rank 实际重放核实。[量化部署验收](../skills/vllm-migration-execute/references/quantized-deployment.md) |
 | `environment.graph_diagnostic_bytes` | 正整数字节数 | 否 | 指定 FULL 或 PIECEWISE 时，每个 worker 用于捕图诊断观察值的设备内存预算；客户入口默认每卡 2 GiB。预算分配到实际捕图桶，耗尽时回执列出缺少的观察值。 |
 | `accuracy.max_output_tokens` | 1 至 8192 的整数 | 否 | 功能用例和 EvalScope 共用的生成上限，缺省为 8192。按真实最长输入加上此值规划上下文。两端质量成绩和 Token 复测使用同一生成预算。 |
 | `environment.container_name` | Docker 容器名，最长 101 个字符 | 否 | 优先用 `vllm_<最终模型名>`，必要时规范化并附加稳定哈希。 |
@@ -116,6 +116,10 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 需要 A3、310P、openEuler 等变体时显式填写完整镜像引用。模板中的具体 tag 也是显式选择；希望使用上述默认值时可删除该字段。Agent 根据选中镜像、目标硬件和官方资料核验配方及兼容性。
 
 同一任务续接沿用已选标签，已取得目标平台 digest 后也固定该 digest。目标 Docker 中匹配的镜像可直接复用，确认缺失才按 digest 拉取。标签列表不完整、平台无法唯一匹配或已有同名镜像身份冲突时，该步报告阻塞或失败，保留现场，不自动降级。
+
+### 调试工具准备
+
+新建自有 NPU 服务时，部署步骤使用最终服务 Python 自动补装缺失的 msProbe 和 MindIE Debugger。默认在线；现场离线时在 Agent context 提供 `debug_tool_install.wheelhouse`。可在部署报告的 `detailed_report.debug_tools` 查看每个包的结果及回执。[离线目录和现场验收步骤](../skills/vllm-migration-execute/skills/verify-agent/references/contract.md#调试依赖自动准备)
 
 ### EvalScope 环境准备
 

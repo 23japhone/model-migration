@@ -24,26 +24,15 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 对于单卡未量化 BF16 的合并门控 MLP，worker 记录本次父子调用、现场配置、父前向摘要、投影类型、融合权重顺序和计算精度。比较器从同一 forward、rank 和父调用下绑定权重，优先执行当前安装的 vLLM 父类 `forward`，其源码摘要须与现场一致。两次投影使用 CPU Linear 语义，融合激活按 FP32 执行并舍入回 BF16。无法取得匹配的 vLLM 父前向时，比较器用现场模型配置创建 Transformers 的 meta 模型，按模块路径找到原生 MLP，核验投影、SiLU、乘法和返回值的计算图，再绑定本次权重和舍入位置。此过程使用本地包，无需下载模型权重。独立比较 MLP 和从 Decoder 重算其子调用时使用同一参考。
 
-`modules[].basis` 标识选用的路径，`reference` 记录上游包、版本、实现和源码摘要。比较超差后保留首次结果。布局不明、缺权重或子调用边界不符时，该调用进入 `uncovered`。旧采集包按原描述读取；对已具备完整 `qwen3.v1` 证据的新包，若 CPU 环境缺少匹配的 vLLM 实现且未安装 Transformers，可使用原有参考，报告记录 `fallback_reason`。符合相同投影、权重布局和舍入约定的新模型可直接复用；遇到新的融合算子、权重编码或模型路径映射时，需要补充相应的状态绑定和语义校验。
+`modules[].basis` 标识选用的路径，`reference` 记录上游包、版本、实现和源码摘要。比较超差后保留首次结果。布局不明、缺权重或子调用边界不符时，该调用进入 `uncovered`。本轮采集具有完整的 `qwen3.v1` 证据时，若采集容器缺少匹配的 vLLM 实现且未安装 Transformers，可使用原有 CPU 参考，报告记录 `fallback_reason`。符合相同投影、权重布局和舍入约定的新模型可直接复用；遇到新的融合算子、权重编码或模型路径映射时，需要补充相应的状态绑定和语义校验。
 
 ## Qwen3-14B 的模块级 CPU 重算
 
 用固定 prompt 专项复核 40 层 attention 和真实分页缓存时，使用 [attention-replay 的采集与比较入口](../../verify-agent-plus/references/attention-replay.md)。
 
-已有同一目标步的 L0 采集包时，可以单独执行 CPU 比较。将逐题诊断请求和采集包各自的文件引用填入 `REQUEST` 指向的 JSON，把 `REPORT` 指向一个新的输出文件。
+使用已签发的单题诊断请求执行 `precision.py --action tensor`。阶段重新采集并核对 NPU 前向，使用部署回执绑定的容器和 Python 执行模块级 CPU 前向。归档的模块报告可用于回看已有数值。入口命令与跨机器验收步骤见[目标机器验收 L0](../../../references/tensor.md#在目标机器验收-l0)。
 
-```json
-{
-  "diagnostic_request": {"path": "/artifacts/npu-cpu-diagnostic-request.json", "sha256": "<诊断请求文件的 SHA256>"},
-  "capture": {"path": "/artifacts/npu-cpu-capture.json", "sha256": "<L0 采集包文件的 SHA256>"}
-}
-```
-
-```bash
-python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py" --action module-cpu --request "$REQUEST" --output "$REPORT"
-```
-
-在报告中，`coverage.observed_module_calls` 是采集包里的模块调用条数，`coverage.compared_module_calls` 是得到 `pass` 或 `fail` 的调用条数。若后者为 0，先查 `uncovered[].reason`，再核对采集记录的 `reference_hint.kind`。若旧包全部标为 `unresolved` 且没有可用的重算描述，需要用新版 worker 重采该目标步。已有数值超限的调用见 `failed_modules`，可通过 `modules[].slots` 查看各输出槽位的比较结果。[目标步重采与续接](../../../references/tensor.md#客户任务与独立入口)
+在报告中，`coverage.observed_module_calls` 是采集包里的模块调用条数，`coverage.compared_module_calls` 是得到 `pass` 或 `fail` 的调用条数。若后者为 0，先查 `uncovered[].reason`，再核对采集记录的 `reference_hint.kind`。若所有调用都标为 `unresolved`，需在支持这些模块的 worker 上重新采集该目标步。已有数值超限的调用见 `failed_modules`，可通过 `modules[].slots` 查看各输出槽位的比较结果。[目标步重采与续接](../../../references/tensor.md#客户任务与独立入口)
 
 整段解码器的 `--action module-cpu` 重算使用 worker 签发的 `qwen3.v1` 描述，适用于单卡、未量化 BF16、同步 Eager、单请求的 Qwen3 稠密因果解码器。Qwen3-14B 有 40 层，隐藏宽度 5120，MLP 中间宽度 17408，每层有 40 个查询头和 8 个 KV 头，每头 128 维，输入嵌入和输出头分别持有权重。[Hugging Face 配置](https://huggingface.co/Qwen/Qwen3-14B/blob/main/config.json) · [Transformers 实现](https://github.com/huggingface/transformers/blob/v4.51.3/src/transformers/models/qwen3/modeling_qwen3.py) · [vLLM Qwen3 实现](https://github.com/vllm-project/vllm/blob/v0.30.0/vllm/model_executor/models/qwen3.py)
 
@@ -62,7 +51,7 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 ## 实物与来源
 
-`tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase`、`rank` 和实际来源 `evidence_kind`。单卡独立包使用 `rank=0`。多卡时每个子包填写实际 rank，比较入口读取[本端总索引](#单机多卡-tp-原件)。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。
+`tensor-bundle-v1` 以 `hardware=gpu|npu` 和 `plan_sha256` 绑定冻结计划，包含同一题、位置、前文、模型、`forward_id`、`phase` 和 `rank`。单卡独立包使用 `rank=0`。多卡时每个子包填写实际 rank，比较入口读取[本端总索引](#单机多卡-tp-原件)。从 prompt 最后一个有效位置预测首个输出时使用 `prefill`，同步 Eager 文本贪心路径中后续位置使用 `decode`。两端的本地前向 ID 独立。阶段入口还核对第三遍的 `prediction` 与第二遍异常。独立比较入口只负责实物及数值，使用方应先完成异常复现核验。
 
 `tensors[]` 每项指明 `call`、`slot`、相对该包目录的 `path`、`sha256`、实际 `shape`、`dtype`（如 `bfloat16`）和 `layout="strided"`。支持单张量 `.pt`（`torch.load(weights_only=True,map_location="cpu")`）及 `.npy`（`allow_pickle=False`）。离散数据保持原 dtype；量化模块需要明确作用范围内的实际编码、比例等状态。稀疏、复数和 PyTorch 量化张量在当前比较器中记为未覆盖。引用路径不得越界或经过符号链接。
 
@@ -70,7 +59,7 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 原生索引还需由目标 worker 记录 `execution.versions`。其中 `torch`、`vllm`、`msprobe` 三个实际版本字符串须逐项匹配计划的 `runtime_versions[hardware]`。
 
-`evidence_kind` 记录每端采集来源。所有标签使用相同的计划绑定、字节摘要、dtype、形状和数值判定。
+两端按同一套规则核对计划绑定、字节摘要、dtype 和形状，再按当前容差计算张量差异。
 
 ## 数值判定与 CPU 参考
 

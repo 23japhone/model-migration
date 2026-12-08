@@ -103,9 +103,6 @@ def finish(folder, request, manifest, rows, sources):
     path = folder / 'tensor-stage-manifest.json'
     result = aggregate(rows)
     verdict = {'comparison_result': result, 'alignment_status': result, 'target_status': target_status(result)}
-    if request.get('handoff') == 'npu_cpu':
-        from .npu_cpu.workflow import evidence_scope
-        verdict.update(evidence_scope(rows, result))
     report = {key: manifest[key] for key in ('schema_version','task_id','operation','run_id')}
     report.update(quality_report=request['quality_report'], token_report=request['token_report'], cases=rows,
                   uncovered=sources.issues, **verdict)
@@ -118,5 +115,5 @@ def finish(folder, request, manifest, rows, sources):
         manifest['diagnostic_requests'] = [row['diagnostic_request'] for row in rows if row.get('diagnostic_request')]
     write(path, manifest)
     return 0, {k: manifest[k] for k in ('task_id','operation','run_id','status','manifest','alignment_status',
-                                         'plans','npu_bundles','tensor_report','target_status','comparison_result','diagnostic_requests','evidence_kind')
+                                         'plans','npu_bundles','tensor_report','target_status','comparison_result','diagnostic_requests')
                if k in manifest}

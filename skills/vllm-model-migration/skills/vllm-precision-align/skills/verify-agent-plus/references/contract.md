@@ -106,7 +106,7 @@ EvalScope 在固定输出预算下保留原生评分：HTTP `finish_reason=lengt
 
 ## NPU CPU 首差定向重放
 
-`validator.py --action npu-cpu-capture --request ... --work-root ... --run-id ...` 消费 `npu-cpu-diagnostic-request-v1`。顶层字段为 `schema_version="1.0"`、`diagnostic_request={path,sha256}`、`level` 和 `targets`。L0 使用空目标数组。L1 还必须传 `l0_report={path,sha256}`，每个目标为 `{module_path,occurrence,rank,input_sha256}`，且属于该报告中已确认超差的实测 L0 调用。计划模式只核验形状和输出边界。
+`validator.py --action npu-cpu-capture --request ... --work-root ... --run-id ...` 通过 `diagnostic_request={path,sha256}` 引用已签发的 `npu-cpu-diagnostic-request-v1`。采集请求的其他公共字段为 `schema_version="1.0"`、`level` 和 `targets`。L0 使用空目标数组，可携带 64 位小写十六进制的 `attempt_id`。执行模块复算时，精度阶段生成并传入该标识，用它核对采集请求、worker 计划和本轮回执。L1 还必须传 `l0_report={path,sha256}`，每个目标为 `{module_path,occurrence,rank,input_sha256}`，且属于该报告中已确认超差的实测 L0 调用。计划模式只核验形状和输出边界。
 
 运行时使用原生 EvalScope reader、已冻结的同一题、生成设置和部署。保留服务需具备与执行模式相符的同步采集适配器。FULL 和 PIECEWISE 服务在捕图前启用 `worker_capture.graph_diagnostic`，在目标步核实图实例或重新捕图的等价证据。物理卡与单机纯 TP 拓扑须能在前后两次服务检查中复核。重新比较同一 NPU 原始记录与本次目标步的已接受 Token、完整 raw logits 和处理后概率，沿用二遍的 Token 容差。前文、目标长度或目标步预测未复现时，失败清单中的 `reproduction.status` 为 `not_reproduced`，包含原始预测与新捕获的证据引用。
 

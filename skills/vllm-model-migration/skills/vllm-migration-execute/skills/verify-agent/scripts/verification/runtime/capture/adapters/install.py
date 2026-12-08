@@ -10,8 +10,9 @@ def install(role, module, cls):
     if role == caps.INPUT:
         engine.input_processor(cls)
     elif role == caps.SCHEDULER:
-        engine.scheduler(cls)
-        if (state.root() / 'graph.json').is_file():
+        if not (state.root() / 'quant-only.json').is_file():
+            engine.scheduler(cls)
+        if state.tracing_requests():
             from .aclgraph.trace_events import install_scheduler
             install_scheduler(cls)
         if (state.root() / 'async-batch.json').is_file():
@@ -19,7 +20,11 @@ def install(role, module, cls):
             watch_aborts(cls)
     elif role == caps.RUNNER:
         graph = (state.root() / 'graph.json').is_file()
-        worker.install(cls, graph=graph)
+        if not (state.root() / 'quant-only.json').is_file():
+            worker.install(cls, graph=graph)
+        if (state.root() / 'quantization.json').is_file():
+            from .quantization import worker as quant_worker
+            quant_worker.install(cls)
         if (state.root() / 'async-batch.json').is_file():
             from .async_batch import bindings
             bindings.install(cls)
@@ -34,6 +39,9 @@ def install(role, module, cls):
     elif role == caps.GRAPH:
         from .aclgraph import hooks
         hooks.install(module, cls)
+        if (state.root() / 'quantization.json').is_file():
+            from .quantization import capture
+            capture.install(module.torch.npu.NPUGraph)
     else:
         frontend.install(cls, caps.EVENTS[role][1][0])
 

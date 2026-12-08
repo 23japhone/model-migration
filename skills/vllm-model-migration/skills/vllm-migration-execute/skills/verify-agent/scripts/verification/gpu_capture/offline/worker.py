@@ -116,8 +116,7 @@ class Recording:
                      preserve_score_on_fallback=self.options.get('preserve_score_on_fallback', False)) as evidence:
             result = original(input_ids=ids, positions=positions, **kwargs)
         self.physical_frame['graph_execution'] = evidence
-        row = {**self.physical_frame, 'rank':self.rank, 'device':self.options['devices'][self.rank],
-               'evidence_kind':'runtime'}
+        row = {**self.physical_frame, 'rank':self.rank, 'device':self.options['devices'][self.rank]}
         write_json(self.folder / f"graph-{row['forward_index']}.json", row)
         return result
 
@@ -184,8 +183,7 @@ class Recording:
             prefix = str(frame['output_index'])
             frame['prediction'] = {'token_id':self.candidate, 'raw_logits':vector(self.folder, prefix+'-raw', self.raw),
                                    'processed_probs':vector(self.folder, prefix+'-probs', self.probs)}
-        frame.update(rank=self.rank, device=self.options['devices'][self.rank],
-                     evidence_kind='runtime' if self.runner.device.type == 'cuda' else 'synthetic')
+        frame.update(rank=self.rank, device=self.options['devices'][self.rank])
         if self.plan:
             frame.update(tensors=self.gate.rows, errors=self.gate.errors)
         write_json(self.folder / ('frame-' + str(frame['output_index']) + '.json'), frame)

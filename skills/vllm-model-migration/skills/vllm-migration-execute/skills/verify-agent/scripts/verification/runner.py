@@ -4,10 +4,11 @@ from .evidence import begin, safe_text, sha256, write_json
 from .inputs import collect
 from .protocol.cases import conclusions, execute
 from .runtime import carrier
+from .debug_tools import deployment as debug_tools
 from .runtime.capture.prepare import prepare as prepare_capture
 from .lifecycle import complete, finalize
 
-PHASES = ('inputs', 'carrier', 'devices', 'runtime', 'registration', 'service', 'cases', 'final_handoff')
+PHASES = ('inputs', 'carrier', 'devices', 'runtime', 'debug_tools', 'registration', 'service', 'cases', 'final_handoff')
 
 UNCOVERED = ['未做正式数据集精度评分或性能验收', '音频、视频、量化、MTP与多机未验收',
              '本次结果只覆盖显式版本、模型、硬件、配方及用例，不外推其他组合']
@@ -47,6 +48,9 @@ def run(request, target, run_id):
                               ['inputs', 'runtime', 'registration', 'workers', 'functional_protocol', 'semantic', 'lifecycle']}
     if request.get('worker_capture', {}).get('adapter') == 'msprobe_pytorch_aclgraph':
         manifest['conclusions']['graph_execution'] = 'not_evaluated'
+    if request['model'].get('quantization'):
+        manifest['conclusions']['quantization'] = 'not_evaluated'
+        manifest['uncovered'][1] = '音频、视频、MTP与多机未验收'
     resource = None
     fatal = False
     status = 'failed'
@@ -67,6 +71,9 @@ def run(request, target, run_id):
         manifest['detailed_report']['runtime_checks'] = carrier.inspect_runtime(request, resource, attempt)
         manifest['conclusions']['runtime'] = 'pass'
         completed(manifest)
+        record(manifest, attempt, 'debug_tools')
+        debug_tools.prepare(request, resource, attempt, manifest)
+        completed(manifest)
         record(manifest, attempt, 'registration')
         manifest['detailed_report']['registration'] = carrier.check_registration(request, resource, attempt)
         manifest['conclusions']['registration'] = 'pass'
@@ -80,19 +87,28 @@ def run(request, target, run_id):
         manifest['conclusions']['workers'] = 'pass'
         completed(manifest)
         record(manifest, attempt, 'cases')
-        results = execute(request, attempt)
+        from .runtime.capture.quantized import acceptance_window
+        with acceptance_window(request):
+            results = execute(request, attempt)
         manifest['detailed_report']['cases'] = results
         manifest['evidence']['cases'] = str(attempt / 'cases.json')
         manifest['conclusions'].update(conclusions(results))
         from .runtime.capture.aclgraph.functional import record as graph_cases
         graph_cases(request, handoff, results, attempt, manifest)
+        if request['model'].get('quantization'):
+            from .runtime.capture.quantized import record as quantized_cases
+            quantized_cases(request, handoff, results, attempt, manifest)
         completed(manifest)
         record(manifest, attempt, 'final_handoff')
         manifest['conclusions']['workers'] = 'not_evaluated'
         carrier.final_handoff(request, resource, attempt, handoff)
         manifest['conclusions']['workers'] = 'pass'
         completed(manifest)
-        status = 'completed'
+        verdict = manifest['conclusions'].get('quantization')
+        status = {'not_evaluated':'blocked', 'fail':'failed'}.get(verdict, 'completed')
+        if 'fail' in manifest['conclusions'].values() and verdict is not None:
+            status = 'failed'
+        fatal = status != 'completed'
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, KeyboardInterrupt) as error:
         fatal = True
         manifest['diagnostic'] = {'type': type(error).__name__, 'message': safe_text(error) or '本次执行被取消'}

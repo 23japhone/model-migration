@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from .inputs import HANDOFF_TASKS
 from . import outputs
 from .runtime.capture import contract as capture_contract
+from migration_contracts import debug_tool_install
 
 HASH = re.compile(r'[0-9a-f]{64}')
 SECRET = re.compile(r'(?i)(?:^|[-_])(?:token|password|secret|api[_-]?key|authorization)(?:$|[=_-])')
@@ -46,7 +47,9 @@ def argv(value):
 
 
 def model_fields(model):
-    fields(model, ['name', 'root', 'runtime_root', 'files', 'weight_files', 'config'])
+    fields(model, ['name', 'root', 'runtime_root', 'files', 'weight_files', 'config'], ['quantization'])
+    if 'quantization' in model and not isinstance(model['quantization'], dict):
+        raise ValueError('model.quantization 须为固定资产导出的声明对象')
     if not isinstance(model['name'], str) or not model['name'].strip():
         raise ValueError('模型服务名称不能为空')
     absolute(model['root']);absolute(model['runtime_root']);hashes(model['files'], relative=True)
@@ -213,7 +216,7 @@ def semantic_fields(value):
 def load(path):
     request = json.loads(Path(path).read_text(encoding='utf-8'))
     fields(request, ['schema_version', 'model', 'runtime', 'service', 'registration', 'npu',
-                     'required_features', 'cases'], ['build', 'handoffs', 'api_key_env', 'worker_capture'])
+                     'required_features', 'cases'], ['build', 'handoffs', 'api_key_env', 'worker_capture', 'debug_tool_install'])
     if request['schema_version'] != '1.0':raise ValueError('仅支持 schema_version=1.0')
     model_fields(request['model']);runtime_fields(request['runtime'])
     service_fields(request['service'], request['runtime']['kind'])
@@ -231,8 +234,15 @@ def load(path):
     if (not isinstance(devices, list) or not devices or len(devices) != len(set(devices))
             or any(type(v) is not int or v < 0 for v in devices)):
         raise ValueError('必须显式选择唯一的物理 NPU 编号')
+    from migration_contracts.quantization import check_command, compute_dtype
+    command = request['service'].get('command', [])
+    check_command(request['model'].get('quantization'), command)
+    if request['model'].get('quantization'):
+        compute_dtype(command)
     execution_identity(request)
     optional_fields(request)
+    if 'debug_tool_install' in request:
+        debug_tool_install.validate(request['debug_tool_install'])
     capture_contract.validate(request)
     return request
 

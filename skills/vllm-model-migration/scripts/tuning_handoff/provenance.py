@@ -78,6 +78,8 @@ def deployment_configuration(reference):
     require(report['status'] == 'completed' and report.get('success') is True
             and all(report['conclusions'].get(key) == 'pass' for key in receipts.VERIFY_KEYS),
             '基线部署回执尚未全部验证通过')
+    from migration_contracts.quantized_receipt import check
+    check(report)
     handoff = sources.bound(continuation.deployment_reference(report))
     raw = sources.bound(report['inputs']['source']) if report.get('operation') == 'review' else report
     receipts.common(raw, 'verify-agent')

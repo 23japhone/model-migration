@@ -32,7 +32,8 @@ def version_status(request, facts, reasons):
 
 def select_trial(selected, versions):
     if selected and selected['registered'] and selected.get('implementation'):
-        if selected['platform_support'] == 'review_required' or versions == 'not_evaluated':
+        platform = selected['platform_support']
+        if platform == 'review_required' or (platform == 'pass' and versions == 'not_evaluated'):
             selected.update(route='runtime_trial', reason='固定本地镜像的注册实现需通过真实载体及服务验证')
 
 

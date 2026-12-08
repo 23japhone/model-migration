@@ -122,7 +122,7 @@ def capture_case(folder, request, row, prepared):
         record_ref, review = measure_case(folder, native, source, row, prepared['tasks'][subset], index)
     identity = {'subset': subset, 'sample_id': row['sample_id']}
     path = folder / 'review.json'
-    write(path, {**identity, 'hardware': 'npu', 'evidence_kind': 'runtime', **review,
+    write(path, {**identity, 'hardware': 'npu', **review,
                  'record_sha256': record_ref['sha256'], 'quality_report_sha256': request['quality_report']['sha256']})
     return {**identity, 'record': record_ref, 'review': ref(path)}
 
@@ -171,7 +171,7 @@ def run(request, parent, run_id):
             from .inventory import optional_inventory
             inventory = optional_inventory(attempt, cases, native['protocol']['model_identity'], manifest['detailed_report'])
             path = attempt / 'token-bundle.json'
-            write(path, {'format': 'token-prediction-bundle-v1', 'hardware': 'npu', 'evidence_kind': 'runtime',
+            write(path, {'format': 'token-prediction-bundle-v1', 'hardware': 'npu',
                          'quality_report_sha256': request['quality_report']['sha256'], 'cases': cases, **inventory})
             manifest['evidence']['token_bundle'] = ref(path)
         manifest['conclusions']['evaluation_validity'] = 'fail' if issues else 'pass'

@@ -46,16 +46,15 @@ def local_vector(source, root, directory, name):
 
 
 def sample(directory, plan, bundle, data):
-    kind = data.get('evidence_kind', 'unspecified')
-    return target_record(directory, plan, bundle, data['hardware'], kind, data['prediction'])
+    return target_record(directory, plan, bundle, data['hardware'], data['prediction'])
 
 
-def target_record(directory, plan, source, label, kind, pred):
+def target_record(directory, plan, source, label, pred):
     raw = pred['raw_logits']
     size = len(raw) if isinstance(raw, list) else raw['size']
     if size != plan['vocab_size']:
         raise ValueError('第三遍的有效词表大小与二遍不同')
-    row = {**plan['case'], 'prompt_token_ids': plan['prefix_token_ids'], 'evidence_kind': kind,
+    row = {**plan['case'], 'prompt_token_ids': plan['prefix_token_ids'],
            'output_token_ids': [pred['token_id']], 'stop_reason': 'length'}
     root = Path(source['path']).parent
     for key in ('raw_logits','processed_probs'):
@@ -87,7 +86,7 @@ def check_single(directory, plan, sample_ref, side):
         raise ValueError('冻结的第二遍预测前文与计划不符')
     prediction = {key: original[key][index] for key in ('raw_logits', 'processed_probs')}
     prediction['token_id'] = original['output_token_ids'][index]
-    baseline = target_record(directory, plan, source, 'second-' + side, original.get('evidence_kind', 'unspecified'), prediction)
+    baseline = target_record(directory, plan, source, 'second-' + side, prediction)
     request = {'case': plan['case'], 'token_alignment': plan['token_alignment'], 'gpu': baseline, 'npu': sample_ref}
     report, receipt = compare(directory, 'check-' + side + '-prediction', 'token', request)
     if report['result'] == 'mismatch':

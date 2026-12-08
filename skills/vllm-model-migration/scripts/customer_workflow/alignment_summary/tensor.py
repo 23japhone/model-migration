@@ -2,7 +2,7 @@
 import json
 
 from coordination.runtime import sources
-from .evidence import (ERRORS, case_key, comparison, evidence_kind, fields, indexed, one_entry,
+from .evidence import (ERRORS, case_key, comparison, fields, indexed, one_entry,
                        require, stage_report)
 
 
@@ -86,16 +86,11 @@ def measured(row, upstream, policy, plan):
     for side in ('gpu', 'npu'):
         require(report['evidence'][side] == row[side], '张量包引用不符')
     require(report['evidence']['plan'] == row['plan'], '张量比较来源计划不符')
-    kind = evidence_kind(report['evidence_kind'])
-    if upstream['evidence_kind'] == 'synthetic':
-        kind = 'synthetic'
-    elif upstream['evidence_kind'] != 'runtime' and kind == 'runtime':
-        kind = 'unspecified'
     cpu = report.get('cpu_check')
     detail = {**fields(report, ('result', 'first_exceedance', 'capture_status', 'coverage', 'scope_uncovered',
                               'target_status', 'largest_error')), 'calls': checked_measurements(report, plan),
             'cpu_check': cpu if isinstance(cpu, dict) else {'common_reference': 'not_evaluated'},
-            'comparison': row['comparison'], 'evidence_kind': kind, 'tolerance': policy}
+            'comparison': row['comparison'], 'tolerance': policy}
     if report['result'] == 'not_evaluated' and not policy:
         detail['reason'] = '已有双端比较，本次未指定张量容差'
     return detail
@@ -111,7 +106,7 @@ def project_case(row, upstream, policy):
                 and request['position'] == upstream['first_anomalous_token'], '诊断请求未绑定本题首差')
         require(request['tensor_tolerances']['floating_overrides'] == policy, '诊断请求的有效容差覆盖不同')
         from .npu_cpu import project
-        return project(row, request, upstream)
+        return project(row, request)
     detail = fields(row, ('plan', 'reproduction', 'scope_uncovered', 'gpu_capture_status', 'npu_capture_status', 'topology'))
     if 'position' in row:
         require(row['position'] == upstream['first_anomalous_token'], '张量记录的异常位置不符')

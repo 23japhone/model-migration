@@ -12,6 +12,8 @@ def name(value, label):
 
 
 def fields(value, required, optional=()):
+    if isinstance(value, dict):
+        value = {k: v for k, v in value.items() if k != 'evidence_kind'}
     if not isinstance(value, dict) or set(required) - value.keys() or value.keys() - {*required, *optional}:
         raise ValueError('GPU 基线字段缺失或未知：' + str(sorted(value) if isinstance(value, dict) else type(value).__name__))
     return dict(value)

@@ -7,7 +7,7 @@ from .precision import qualify_prediction, relative_ref, timeline, topology, ver
 
 def common_fields(plan, intent, ready, target):
     case = {k: plan[k] for k in ('case','position','prompt_token_ids','prefix_token_ids','model_identity')}
-    return {**case, 'forward_id': target['forward_id'], 'hardware':'npu', 'evidence_kind':'runtime',
+    return {**case, 'forward_id': target['forward_id'], 'hardware':'npu',
             'phase':target['phase'], 'plan_sha256':intent['tensor_plan']['sha256'],
             'trace_id':intent['trace_id'], 'world_size':len(ready['rank_workers'])}
 

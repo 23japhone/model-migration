@@ -18,6 +18,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='技能目录外的新目录')
     parser.add_argument('--model-files', type=Path, help='第三遍使用的首轮文件摘要映射或第二遍请求')
     parser.add_argument('--engine-config', type=Path, help='GPU 推理精度、容量及可选 CUDA 图 compilation_config JSON')
+    parser.add_argument('--debug-wheelhouse', type=Path, help='离线调试包目录，含 wheel 及 SHA256SUMS')
     args = parser.parse_args()
     script_dir = Path(__file__).resolve().parent
     skill = script_dir.parents[4]

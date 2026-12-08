@@ -151,21 +151,21 @@ class NativeAccuracy(unittest.TestCase):
             return api.run(request, write('compare-input.json', request), self.root)
         return cap, run
 
-    def test_synthetic_capture_cannot_start_npu_tool(self):
+    def test_missing_deployment_reports_gap_without_launching_npu_tool(self):
         from unittest.mock import patch
         capture, run = self.captured()
-        with patch('comparison.npu_cpu.api.runtime.prepare', side_effect=AssertionError('device effect')):
+        with patch('comparison.npu_cpu.api.runtime.launch', side_effect=AssertionError('device effect')):
             report = run()
         self.assertEqual(report['result'], 'insufficient_evidence')
         self.assertFalse(report['failed_apis'] or report['uncovered_apis'])
-        self.assertEqual(report['uncovered'][0]['status'], 'unavailable_runtime')
+        self.assertEqual(report['uncovered'][0]['status'], 'missing_evidence')
         self.assertEqual(report['modules'][0]['apis'][0]['api'], self.api)
 
     def test_api_names_are_scoped_to_one_failed_module_occurrence(self):
         from unittest.mock import patch
         cap, run = self.captured()
         cap['modules'] *= 2
-        with patch('comparison.npu_cpu.api.runtime.prepare', side_effect=AssertionError('device effect')):
+        with patch('comparison.npu_cpu.api.runtime.launch', side_effect=AssertionError('device effect')):
             self.assertTrue(run()['uncovered'])
         cap['targets'][0]['occurrence'] = 2
         with self.assertRaises(ValueError):
@@ -265,6 +265,7 @@ def main():
         import base64
         from unittest.mock import patch
         cap, run = self.captured(kind='runtime')
+        cap['evidence_kind'] = 'synthetic'
         context = {'visible': [0], 'physical': ['7'], 'msprobe_version': 'fixture',
                    'executable_realpath': '/usr/bin/python', 'python': '/usr/bin/python', 'runtime': {'kind': 'process'},
                    'inspection': {'path': '/fixture/inspection.json', 'sha256': 'f' * 64}, 'declared': {}}

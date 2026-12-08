@@ -154,12 +154,11 @@ def run(req, request_ref):
     report = compare_records(devices["gpu"], devices["npu"], limits, case)
     sample = devices["gpu"].value
     places = {role: source.ref for role, source in devices.items()}
-    kinds = {role: source.value.get("evidence_kind", "unspecified") for role, source in devices.items()}
     incomplete = report["result"] in ("insufficient_evidence", "input_mismatch")
     report.update(schema_version="1.0", task_id="vllm-precision-compare", operation="token",
                   status="completed", sample_id=sample.get("sample_id"), subset=(case or sample).get("subset"),
                   validity="not_evaluated" if incomplete else "valid",
-                  evidence={"request": request_ref, **places}, evidence_kind=kinds)
+                  evidence={"request": request_ref, **places})
     if any(key in req for key in ("cpu_model", "cpu_model_error", "cpu")):
         report["cpu_check"] = verify_cpu(req, devices, report, limits)
     return report

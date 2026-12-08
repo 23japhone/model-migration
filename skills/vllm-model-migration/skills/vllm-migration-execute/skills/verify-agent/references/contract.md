@@ -4,7 +4,7 @@
 
 ## verify 输入
 
-顶层 schema_version=1.0，必需 model、runtime、service、registration、npu、required_features、cases；可选 build、handoffs、api_key_env、worker_capture。未知字段拒绝。路径均为目标环境绝对路径；模型清单及构建清单使用根内相对路径。
+顶层 `schema_version` 为 `1.0`，必需字段包括 `model`、`runtime`、`service`、`registration`、`npu`、`required_features` 和 `cases`。可选字段包括 `build`、`handoffs`、`api_key_env`、`worker_capture` 和 `debug_tool_install`。未知字段拒绝。模型与构建清单使用各自根目录内的相对路径，其余路径按字段约定提供绝对路径。[调试依赖自动准备](#调试依赖自动准备)
 
 | 对象 | 必需内容与边界 |
 |---|---|
@@ -29,11 +29,34 @@
 
 所有操作均保护完整总 Skill 根，包括嵌套 Skill 及共同契约，不依赖插件标记。verify的计划根据显式请求核对模型/注册资源/构建根；review、stop及inspect-devices的计划不读取来源交接，实际操作读取并绑定来源后核对已声明的保护根。路径无效不得执行停止效果。
 
+## 调试依赖自动准备
+
+自有 Docker 和 Linux process 部署在目标运行环境核验后、启动模型前检查两个分发包。普通部署也执行。每个包单独持锁复查，缺失时调用服务的 `runtime.python` 安装，在新 Python 进程中导入相应接口。borrowed 服务只做只读检查。`--plan` 的 `debug_tools` 显示解释器、来源、缺包时使用的版本和操作。
+
+| 分发包 | 在线准备和选择规则 |
+|---|---|
+| `mindstudio-probe`（导入名 `msprobe`） | 缺包时默认从 PyPI 下载 26.0.0 的兼容 wheel，并按发布元数据校验 SHA256。有 `worker_capture.expected_msprobe_version` 时使用该准确版本。已安装且接口可用时复用；未指定准确版本时保留已有可用版本。 |
+| ACLGraph 原生张量所需的 msProbe | 原生图请求缺包时，在线从上游固定提交 `7ae8857f16ced36aca1a7138de21c09a4c6e9925` 用目标 Python 构建 26.0.0 的 `aclgraph_dump` wheel。需要镜像已有匹配的 TorchNPU、Git、uv 和上游编译工具链。安装前核对扩展文件，安装后复验 `AclGraphDumper`、`acl_tensor_save` 和原生扩展。显式指定其他版本时可提供对应扩展 wheel。 |
+| `mindie-debugger`（导入名 `mindie_debugger`） | 缺包时下载上游 GitHub Release 0.1.4 的固定摘要 wheel，要求目标 Python 3.11+。检查 `MemoryWatchpoint.watch/check`；请求图缓存时还检查 `ACLGraphAddressTracker`。 |
+
+网络获取和原生构建只在缺包且选择在线模式时执行。目标 pip 需要支持 `install --dry-run --report`。安装器解析二进制依赖，核验下载摘要，再安装缺项。已有版本冲突、导入损坏、依赖解析要求替换已装软件或缺少编译条件时，记录该包的失败原因。单包失败后继续处理另一个包和普通功能验证，各诊断按实际所需接口判断。容器可写层中的安装随该容器保留，新建容器会重新检查。
+
+**完全离线。** 在 verify 请求顶层或客户 Agent context 中提供 `"debug_tool_install": {"wheelhouse": "/data/debug-wheels"}`。这个路径是部署主机上的专用绝对目录。放入两个工具及缺失依赖的兼容 wheel；原生 ACLGraph 需要匹配目标 Python、TorchNPU 和平台的扩展 wheel。核对制品来源后在目录内生成 `SHA256SUMS`，每行格式为 SHA256、两个空格、wheel 文件名。Docker 自动只读挂载。缺少文件、摘要错误、离线依赖不完整时，回执记录缺项。
+
+**现场验收。** 在待验收机器上使用实际部署请求，只在测试用自有环境中执行。以下变量为该机的实际绝对路径。
+
+```bash
+python3 "$VERIFY/scripts/verify.py" --request "$REQUEST" --work-root "$WORK" --run-id debug-tools --plan
+python3 "$VERIFY/scripts/verify.py" --request "$REQUEST" --work-root "$WORK" --run-id debug-tools
+```
+
+打开返回的部署报告，按 `detailed_report.debug_tools.receipt.path` 定位同次尝试的 `debug-tool-preparation.json`。每个包分别记录 `installed`、`reused` 或 `failed`，以及可取得的安装前后版本、目标解释器和运行时版本。安装记录含制品来源与 SHA256。用同一保留环境再次检查应为 `reused`。原生图、缓存快照和 Attention KV 重放的实机结果以对应采集回执为准。
+
 ## msProbe 采集准备
 
 使用[采集请求示例](../assets/worker-capture.request.example.json)在 verify 输入中声明可选的 `worker_capture`。Eager 服务使用 `adapter="msprobe_pytorch_eager"`。单机图服务使用 `adapter="msprobe_pytorch_aclgraph"`，逐请求与各 rank 的适配范围见[图重放契约](runtime-capture.md#按实际-http-响应查询图重放)。两种适配器均须声明宿主绝对路径 `output_root`，可选 `expected_msprobe_version` 精确匹配目标解释器安装的 `mindstudio-probe` 分发包版本。未知字段、非法类型和相对路径按输入无效处理。普通部署可省略整个对象。可选 `decode_cache={"max_snapshot_bytes":16777216}` 设置一次前向内所有快照共用的字节预算。全层观察使用 `layer_scope=all`（默认）。单卡 Eager 的旧式单步观察可选 `legacy_pair`，ACLGraph 的缓存观察要求 `all`。完整模型应按实际数据量设置预算。迁移阶段照常引用该请求文件及其 SHA256，公开的 `--plan` 只检查请求形状。
 
-采集服务须为自有。Eager 适配器要求显式 `--enforce-eager`，支持单 NPU 或单机多 NPU 纯张量并行，TP 大小须等于选定物理卡数。ACLGraph 适配器支持单卡或单机纯 TP 的 BF16 同步文本服务，要求单活动请求、冷前缀。启动时通过 `--compilation-config` 指定 `FULL` 或 `PIECEWISE`，省略 `--enforce-eager`。图模式的全层缓存快照限单卡。按声明及目标环境核对并行设置。已有 `--additional-config` 指定的 `dump_config_path` 或目标环境的 `MSPROBE_CONFIG_PATH` 会产生配置冲突。Docker 请求须在创建容器前显式声明可写 bind mount；`output_root` 可为挂载源或其子目录，覆盖本次尝试的映射须唯一、未被其他目标挂载遮蔽。Linux process 使用同一宿主路径。输出根须在 Skill、注册资源、模型和构建输入之外。
+采集服务须为自有。Eager 适配器要求显式 `--enforce-eager`，支持单 NPU 或单机多 NPU 纯张量并行，TP 大小须等于选定物理卡数。ACLGraph 适配器支持单卡或单机纯 TP 的同步文本服务。非量化图服务使用 BF16，量化图服务按[量化部署验收](../../../references/quantized-deployment.md)核对声明和实际计算 dtype，要求单活动请求、冷前缀。启动时通过 `--compilation-config` 指定 `FULL` 或 `PIECEWISE`，省略 `--enforce-eager`。图模式的全层缓存快照限单卡。按声明及目标环境核对并行设置。已有 `--additional-config` 指定的 `dump_config_path` 或目标环境的 `MSPROBE_CONFIG_PATH` 会产生配置冲突。Docker 请求须在创建容器前显式声明可写 bind mount；`output_root` 可为挂载源或其子目录，覆盖本次尝试的映射须唯一、未被其他目标挂载遮蔽。Linux process 使用同一宿主路径。输出根须在 Skill、注册资源、模型和构建输入之外。
 
 注册复验后、模型启动前，在 `output_root/<attempt_id>/msprobe.json` 生成 PyTorch 配置。Eager 的 `dump_path` 指向载体视角的本次 `dump/`，ACLGraph 指向 `dump/native/`。Eager 配置保存模块和受支持 API 的前向输入输出（`task=tensor`、`level=mix`、`risk_level=ALL`、`tensor.data_mode=["forward"]`），初始 `dump_enable=false`。短探针使用目标 Python、有效环境和载体身份，导入 PyTorch 调试入口，调用目标版本的配置解析器并核对结果。探针将唯一校验内容写入预定输出目录，宿主读回一致后移除校验文件。准备阶段封存配置和适配器源码摘要。服务启动时加载适配器；模型、Eager、并行和调度参数沿用原请求。
 
@@ -93,7 +116,7 @@ owned 服务失败或取消只处理已核对的自有资源；成功默认 keep
 
 ## review 和 stop 输入
 
---action review 的请求为 {source:{path,sha256},cases:{用例id:{verdict:pass/fail,reason:中文理由,response_sha256:摘要}}}。source 必须是本次 verify completed、除 semantic 外全部必需结论 pass 的不可变报告；原报告须具备七项基础结论，声明 ACLGraph 采集时另须 `graph_execution=pass`，原请求与结果的必需用例须一一对应且协议通过；全部必需响应、原始cases清单与绑定SHA256的部署交接证据必须完整。只完整复核所有必需且待复核用例。复核时重新校验响应与原HTTP/SSE摘要，生成新报告，原报告不变。该操作不刷新运行态，不重复启停服务。
+--action review 的请求为 {source:{path,sha256},cases:{用例id:{verdict:pass/fail,reason:中文理由,response_sha256:摘要}}}。source 必须是本次 verify completed、除 semantic 外全部必需结论 pass 的不可变报告；原报告须具备七项基础结论，声明量化时须通过 `quantization` 并核对量化证据摘要，声明 ACLGraph 采集时另须 `graph_execution=pass`，原请求与结果的必需用例须一一对应且协议通过；全部必需响应、原始cases清单与绑定SHA256的部署交接证据必须完整。只完整复核所有必需且待复核用例。复核时重新校验响应与原HTTP/SSE摘要，生成新报告，原报告不变。该操作不刷新运行态，不重复启停服务。
 
 --action stop 的请求为 {handoff:{path,sha256}}，指向 deployment-handoff.json。仅接受 owned，复查完整资源及启动身份，Docker 还须 owner nonce 匹配；PID/CID或启动身份变化则拒绝。stop 只对 lifecycle 给出结果，不宣称重新验证了功能。停止后的证明保留为独立结果。
 

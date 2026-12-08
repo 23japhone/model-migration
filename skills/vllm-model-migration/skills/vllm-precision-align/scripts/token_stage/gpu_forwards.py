@@ -84,18 +84,34 @@ def accepted(root, step, index, token, seen):
     return event
 
 
-def verify_step(record, root, step, event, prefix, members, seen, graph_outputs):
+def member_frames(root, refs, members, seen, gaps):
+    if not isinstance(refs, list) or not refs or len(refs) > len(members):
+        raise ValueError('GPU 单步原始前向缺少输出 rank 或成员列表无效')
+    for rank, device in enumerate(members):
+        if rank >= len(refs) or refs[rank] is None:
+            if rank == 0:
+                raise ValueError('GPU 目标预测未绑定输出 rank')
+            gaps.add(f'GPU 缺少 rank {rank} 的前向记录')
+            continue
+        try:
+            frame, path = open_json(root, refs[rank], seen)
+        except FileNotFoundError:
+            if rank == 0:
+                raise
+            gaps.add(f'GPU 缺少 rank {rank} 的前向文件')
+            continue
+        yield rank, device, frame, path
+
+
+def verify_step(record, root, step, event, prefix, members, seen, graph_outputs, gaps):
     refs = step['ranks']
-    if not isinstance(refs,list) or len(refs) != len(members):
-        raise ValueError('GPU 单步原始前向缺少预期 rank')
     identity = {key:event[key] for key in ('trace_id','internal_id','forward_id','output_index')}
     positions, size = None, None
-    for rank, (ref, device) in enumerate(zip(refs,members)):
-        frame, path = open_json(root,ref,seen)
-        expected = {**identity, 'rank':rank, 'device':device, 'evidence_kind':record['evidence_kind']}
+    for rank, device, frame, path in member_frames(root, refs, members, seen, gaps):
+        expected = {**identity, 'rank':rank, 'device':device}
         if any(type(frame.get(k)) is not type(v) or frame[k] != v for k,v in expected.items()):
             raise ValueError('GPU 原始 worker 帧与调度请求、输出位置、rank 或物理设备不符')
-        timeline.bind(graph_outputs,frame,event,rank)
+        timeline.bind(graph_outputs,frame,event,rank,gaps)
         rows = observed_rows(frame,prefix)
         if positions is not None and positions != rows:
             raise ValueError('GPU 同次调度各 rank 的实际输入行不同')
@@ -119,13 +135,18 @@ def verify(record, source):
     root = Path(source['path']).parent
     members = devices(record)
     seen, forwards, requests, vocab = set(), set(), set(), set()
-    graph_outputs = timeline.physical(record,root,members,seen,open_json)
+    gaps = set()
+    try:
+        graph_outputs = timeline.physical(record, root, members, seen, open_json)
+    except (FileNotFoundError, timeline.MissingTrace) as exc:
+        gaps.add('GPU 图轨迹不完整：' + str(exc))
+        graph_outputs = None
     for index,(step,token) in enumerate(zip(steps,tokens)):
         event = accepted(root,step,index,token,seen)
         requests.add((event['trace_id'],event['internal_id']))
         forwards.add(event['forward_id'])
-        vocab.add(verify_step(record,root,step,event,prefix,members,seen,graph_outputs))
+        vocab.add(verify_step(record,root,step,event,prefix,members,seen,graph_outputs,gaps))
         prefix.append(token)
     if len(requests) != 1 or len(forwards) != len(tokens) or len(vocab) != 1:
         raise ValueError('GPU 逐步原件串题、前向重复或词表发生变化')
-    return requests.pop()[0]
+    return requests.pop()[0], sorted(gaps)

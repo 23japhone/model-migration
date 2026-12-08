@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """任务质量、Token 预测及逐调用张量比较 CLI。"""
 import argparse
-from decimal import Decimal
 import json
 import os
 from pathlib import Path
@@ -11,22 +10,10 @@ from uuid import uuid4
 
 sys.dont_write_bytecode = True
 
-from comparison.evidence import gpu_evidence, npu_evidence, path_of, read
+from comparison.evidence import json_text, gpu_evidence, npu_evidence, path_of, read
 from comparison.quality import compare
 from comparison.samples import numeric
 from comparison import token
-
-
-def json_text(value):
-    # 保留原生十进制数，包括接近阈值时无法用二进制浮点精确表达的有效位。
-    if isinstance(value, Decimal):
-        return str(value)
-    if isinstance(value, list):
-        return "[" + ",".join(json_text(item) for item in value) + "]"
-    if isinstance(value, dict):
-        return "{" + ",".join(json.dumps(key, ensure_ascii=False) + ":" + json_text(item)
-                              for key, item in value.items()) + "}"
-    return json.dumps(value, ensure_ascii=False, allow_nan=False)
 
 
 def ordinary_request(value):
@@ -59,6 +46,14 @@ def request(value):
 
 def omitted(value):
     return value is None or type(value) is int and value == -1
+
+
+def without_legacy_labels(value):
+    if isinstance(value, list):
+        return [without_legacy_labels(item) for item in value]
+    if isinstance(value, dict):
+        return {key: without_legacy_labels(item) for key, item in value.items() if key != 'evidence_kind'}
+    return value
 
 
 def normalize_score(item, basis):
@@ -173,6 +168,7 @@ def operation_for(action, value):
         token.token_request(value)
         return token.run
     request(value)
+    value['baseline'] = without_legacy_labels(value['baseline'])
     if 'ordinary_sources' in value:
         return run
     value["baseline"] = normalize_baseline(value["baseline"], value.get("baseline_source"))

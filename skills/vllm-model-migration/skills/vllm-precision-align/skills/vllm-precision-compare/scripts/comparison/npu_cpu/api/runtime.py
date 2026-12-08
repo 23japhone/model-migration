@@ -64,7 +64,10 @@ def verified_worker(capture, deployment, handoff):
 
 
 def prepare(diagnostic, capture, folder):
-    source = diagnostic['npu_replay'].get('diagnostic_capture_deployment') or diagnostic['npu_replay']['native_request']['measurement']['deployment']
+    replay = diagnostic['npu_replay']
+    source = replay.get('diagnostic_capture_deployment') or replay.get('native_request', {}).get('measurement', {}).get('deployment')
+    if not source:
+        raise ValueError('L1 复测缺少绑定的 NPU 部署')
     if capture.get('deployment') != source:
         raise ValueError('L1 采集与冻结部署不一致')
     handoff_ref, handoff, raw_ref = handoff_for(source)

@@ -56,6 +56,8 @@ def verify_review(source, judgments):
 def required_cases(source):
     required = {'inputs', 'runtime', 'registration', 'workers', 'functional_protocol', 'semantic', 'lifecycle'}
     if required - source['conclusions'].keys():raise ValueError('原报告缺少必需验收结论')
+    from migration_contracts.quantized_receipt import check
+    check(source)
     actual = case_coverage(source)
     if any(v['protocol'] != 'pass' or v['semantic'] not in ('pass', 'review_required') for v in actual):
         raise ValueError('必需用例存在未通过协议或语义，不能用复核掩盖')

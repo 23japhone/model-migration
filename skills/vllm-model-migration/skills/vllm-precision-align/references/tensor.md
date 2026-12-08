@@ -7,13 +7,30 @@
 客户入口在第二遍确认同题、同前文的双端首差后提交 `handoff="npu_cpu"`。逐题回执中的 `diagnostic_request` 指向 `npu-cpu-diagnostic-request-v1`。请求冻结原题、模型身份、目标位置和前文、NPU 重放证据、数据类型容差及 `accuracy.tensor_alignment` 的显式覆盖。
 
 1. 重放同题、同前文的目标步。复用固定的部署、原始输入和实际 TP 成员。取得预测后核对第二层记录，复现失败时保留 `not_reproduced` 和本次回执。
-2. Eager 部署的 worker 使用 msProbe 的 `tensor/mix` 配置。L0 窗口仅保存模块回调的实参、状态与输出，L1 窗口仅保存选定异常模块调用下的原生 API dump。`module-cpu` 比较入口所在的 Python 环境需要可用的 CPU PyTorch。在 CPU 上使用采集时的实参、参数、缓冲区和模块属性执行参考前向，按输出槽位和数据类型计算误差。部分模块没有可核实的 CPU 路径时，在 `module_report.uncovered` 记录原因。单机纯 TP 按 rank 归属比较，涉及通信的参考需要完整成员和已验证的切分语义。
+2. Eager 部署的 worker 使用 msProbe 的 `tensor/mix` 配置。L0 窗口仅保存模块回调的实参、状态与输出，L1 窗口仅保存选定异常模块调用下的原生 API dump。宿主机通过 Docker 调度复算。比较器在本次采集使用的容器内启动独立 Python 进程，沿用服务解释器和运行环境，在 CPU 上加载张量。宿主机只需可用的 Python 和 Docker CLI。在 CPU 上使用采集时的实参、参数、缓冲区和模块属性执行参考前向，按输出槽位和数据类型计算误差。部分模块没有可核实的 CPU 路径时，在 `module_report.uncovered` 记录原因。单机纯 TP 按 rank 归属比较，涉及通信的参考需要完整成员和已验证的切分语义。
 3. Eager 路径上，每个已确认超限的模块调用单独进入 L1，范围由模块路径、调用序号、rank 和输入摘要确定。用捕获的实际操作数执行 msProbe 原生 `acc_check`，读取前向输出的原生判据。L1 复测使用当前 NPU 与 CPU 的计算结果。L0 容差与 L1 原生阈值分别记录。[msProbe 单 API 精度检测说明](https://github.com/Ascend/msprobe/blob/master/docs/zh/user_guide/accuracy_checker/pytorch_accuracy_checker_instruct.md)
 4. `tensor-report.json` 的逐题记录引用 L0 报告和 `l1[].api_report`。已确认的 API 数值超限见 `failed_apis`，已观察到、CPU 或 acc_check 缺乏对照能力的调用见 `uncovered_apis`。警告见 `warnings`，缺文件、采集无法归属、工具执行错误等缺口见 `uncovered`。L0 已超限且所有可测 API 均通过时保留模块差异，其余调用仍待定位。
 
-Qwen3-14B 的单卡 BF16、未量化、同步 Eager 文本路径支持模块级 CPU 重算。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。旧采集包可继续读取；若其中只有 `unresolved`，须用新版 worker 在同一目标位置重新采集，才能补齐父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
+Qwen3-14B 的单卡 BF16、未量化、同步 Eager 文本路径支持模块级 CPU 重算。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。归档包可用于回查当时的调用。若采集描述只有 `unresolved`，需在启用相应采集能力的 worker 上取得父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 
-已签发的单题 JSON 可直接作为下方命令的 `REQUEST`。使用同一运行目录重试时，阶段校验并复用同一现场的采集。客户通过 `--resume` 修改浮点容差时，阶段用原 L0 实物重算，只为本轮超限且缺采集的调用重放 L1。客户可沿用原 run-id 和客户回执运行 `migrate.py --task … --resume …`，通过 Agent 的 `context.evidence` 补交 `verify-agent-plus` 的采集回执。无可用服务及原件时保留 `awaiting_collection`。
+已签发的单题诊断 JSON 可直接作为下方命令的 `REQUEST`。同一 run-id 重试或通过客户入口 `migrate.py --task … --resume …` 续跑时，L0 都重新执行目标 NPU 前向。调整浮点容差也会产生新的采集回执和模块报告。仅本轮超差的模块调用进入 L1。
+
+#### 在目标机器验收 L0
+
+保留已部署的服务容器、可复现首差的请求及 worker 的采集挂载。若图模式使用独立诊断部署，复算跟随实际产出本次 L0 的诊断容器。宿主机可使用未安装 PyTorch 的 Python。设置 `MIGRATION_SKILL_ROOT` 为完整总 Skill，`WORK_ROOT` 为包外可写目录，`REQUEST` 为已签发的单题诊断文件。给 `RUN_ID` 取一个运行标识（如 `l0-check`），两次执行使用相同的变量值。
+
+```bash
+python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/scripts/precision.py" \
+  --action tensor --request "$REQUEST" --work-root "$WORK_ROOT" --run-id "$RUN_ID"
+```
+
+从各自阶段清单的 `tensor_report.path` 找到逐题记录，打开 `module_report.path`。两轮报告应有不同的 `execution.attempt_id` 和 `execution.capture_receipt`。逐轮将 `execution.trace_id`、`execution.forward_id` 与该轮 `capture.path` 中的同名字段核对。将实际采集部署交接中的 `resource.identity.container_id` 赋给 `CONTAINER_ID`，执行下方命令，把输出对照 `execution.identity` 中的容器 ID、镜像 ID 和启动时间。确认 `execution.device` 为 `cpu`，并检查 `execution.python`、`execution.torch_version` 和 `coverage.compared_module_calls`。数值验收使用该报告的 `failed_modules`、`uncovered` 和每个输出槽位的容差。
+
+```bash
+docker inspect --format '{{.Id}} {{.Image}} {{.State.StartedAt}}' "$CONTAINER_ID"
+```
+
+服务无法重新采集时，逐题结果为 `awaiting_collection`。目标预测未复现时为 `not_reproduced`。采集已成功但容器身份、挂载或 Python 环境未通过核对时，逐题结果为 `insufficient_evidence`，附 `cpu_status=blocked`、采集回执和原因。已执行的 CPU 作业用 `cpu_status=completed` 标识，具体模块的数值超限与覆盖缺项分别记录。
 
 ### FULL 与 PIECEWISE 的目标步诊断
 
@@ -99,4 +116,4 @@ NPU 端核对 GPU 材料后，通过 `validator.py --action tensor-run` 重用�
 python3 -B tests/vllm-model-migration/tensor_stage_cases/build_tensor_stage_fixture.py --output "$NEW_FIXTURE_DIR"
 ```
 
-查看输出的 `fixture-result.json` 和关联报告。来源保存在 `evidence_kind`。阶段汇总按双端比较给出 `comparison_result`、`alignment_status` 和 `target_status`。任一题已证实差异即汇总为 `mismatch/fail`，缺项见各题回执。所有触发题均对齐时汇总为 `aligned/pass`，其余证据不足的题使汇总为 `insufficient_evidence/not_evaluated`。
+查看输出的 `fixture-result.json` 和关联报告。阶段汇总按双端比较给出 `comparison_result`、`alignment_status` 和 `target_status`。任一题已证实差异即汇总为 `mismatch/fail`，缺项见各题回执。所有触发题均对齐时汇总为 `aligned/pass`，其余证据不足的题使汇总为 `insufficient_evidence/not_evaluated`。

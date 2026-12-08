@@ -6,7 +6,7 @@ from urllib.parse import unquote, urlsplit
 
 FIELDS = {"source", "repository", "revision", "expected_snapshot", "path", "scope", "task", "modalities",
           "required_files", "expected_files", "expected_identity", "max_workers"}
-METADATA_NAMES = {"config.json", "configuration.json", "generation_config.json", "tokenizer_config.json",
+METADATA_NAMES = {"config.json", "configuration.json", "quant_model_description.json", "generation_config.json", "tokenizer_config.json",
                   "special_tokens_map.json", "processor_config.json", "preprocessor_config.json",
                   "video_preprocessor_config.json", "chat_template.json", "chat_template.jinja"}
 

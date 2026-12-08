@@ -108,3 +108,7 @@ class Session:
     def update_alignment_summary(self):
         self.value['alignment_summary'] = alignment_summary(
             self.value, self.alignment_accuracy, intent_known=self.quality_requested is not None)
+        from .alignment_summary.token import refresh_legacy_status
+        for entry in self.value.get('token_alignment', []):
+            if entry.get('alignment_status') == 'simulated':
+                refresh_legacy_status(entry, self.value['alignment_summary']['token_prediction'])

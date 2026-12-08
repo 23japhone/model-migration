@@ -1,24 +1,28 @@
 """跨 Skill 的逐题比较与 NPU 定向复测，核对公开进程和持久化回执。"""
 from pathlib import Path
 import sys
+import json
 
 from alignment.evidence import bound, parse, read, ref, safe, write
 from alignment.process import call
 from alignment.request import release_skill
 
 
-def compare(folder, label, action, request):
+def compare(folder, label, action, request, *, live=None):
     path = folder / (label + '.request.json')
     result = folder / (label + '.report.json')
     write(path, request)
     cli = release_skill('vllm-precision-compare') / 'scripts/compare.py'
     args = [sys.executable, '-B', str(cli), '--action', action, '--request', str(path), '--output', str(result)]
-    code, message = call(args, 14400, folder, label)
+    code, message = call(args, 14400, folder, label, input_text=json.dumps(live) if live else None)
     if code:
         detail = (folder / (label + '.stderr.log')).read_text()
         raise ValueError('精度比较未交付有效报告：' + safe((detail or message)[-500:]))
     report = read(result)
     check_comparison(report, action, request, path)
+    if live:
+        from migration_contracts.l0_execution import verify
+        verify(report, bound, live['receipt'])
     return report, ref(result)
 
 

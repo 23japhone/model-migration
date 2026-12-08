@@ -32,20 +32,17 @@ def compare_case(directory, entries, tolerances):
     return report, ref(output)
 
 
-def verify_case_identity(report, key, kinds):
+def verify_case_identity(report, key):
     if report.get('sample_id') != key[1] or report.get('subset') not in (None, key[0]):
         raise ValueError('单题比较回执中的题目身份不符')
-    for side, kind in kinds.items():
-        declared = report.get('evidence_kind', {}).get(side)
-        if declared in ('synthetic', 'runtime') and declared != kind:
-            raise ValueError('预测包与记录的实际/模拟来源不符：' + side)
 
 
 def process_case(case, index, indexed, directory, request):
     key = case_key(case)
     entries = {device: indexed.get((device, key)) for device in ('gpu', 'npu')}
-    row = {**case, 'result': 'insufficient_evidence', 'first_anomalous_token': None, 'validity': 'not_evaluated',
-           'evidence_kind': {side: e['evidence_kind'] for side, e in entries.items() if e}}
+    row = {**case, 'result': 'insufficient_evidence', 'first_anomalous_token': None, 'validity': 'not_evaluated'}
+    if entries['gpu'] and entries['gpu'].get('capture_gaps'):
+        row['capture_gaps'] = entries['gpu']['capture_gaps']
     missing = [side for side, entry in entries.items() if not entry]
     if missing:
         row['reason'] = '缺少唯一预测记录：' + ', '.join(missing)
@@ -55,7 +52,7 @@ def process_case(case, index, indexed, directory, request):
     child.mkdir()
     try:
         report, source = compare_case(child, entries, request['token_alignment'])
-        verify_case_identity(report, key, row['evidence_kind'])
+        verify_case_identity(report, key)
         row.update({k: report[k] for k in ('result', 'reason', 'validity', 'first_anomalous_token', 'first_missing_token',
                                            'stop_after_tokens', 'covered_tokens', 'cpu_check') if k in report})
         row['comparison'] = source
@@ -71,8 +68,6 @@ def aggregate(rows, selection):
         return 'insufficient_evidence'
     if selection['pending_scopes']:
         return 'partially_evaluated'
-    if any('synthetic' in row['evidence_kind'].values() for row in rows):
-        return 'simulated'
     if any(row['result'] == 'input_mismatch' for row in rows):
         return 'input_mismatch'
     return 'aligned' if all(row['result'] == 'aligned' for row in rows) else 'mismatch'

@@ -68,12 +68,5 @@ def comparison(row, operation):
     return report
 
 
-def evidence_kind(sides):
-    kinds = [sides.get(side) for side in ('gpu', 'npu')]
-    if 'synthetic' in kinds:
-        return 'synthetic'
-    return 'runtime' if kinds == ['runtime', 'runtime'] else 'unspecified'
-
-
 def fields(row, keys):
     return {key: row[key] for key in keys if key in row}

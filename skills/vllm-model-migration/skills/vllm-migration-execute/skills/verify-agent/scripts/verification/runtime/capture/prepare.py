@@ -70,6 +70,13 @@ def prepare_files(request, attempt, receipt):
         parallel = folder / 'parallel.json'
         write_json(parallel, {'world_size': size, 'devices': mapping})
         receipt['parallel'] = {'path': str(parallel), 'sha256': sha256(parallel)}
+    if request.get('model', {}).get('quantization'):
+        declaration = folder / 'quantization.json'
+        write_json(declaration, request['model']['quantization'])
+        receipt['quantization'] = {'path': str(declaration), 'sha256': sha256(declaration)}
+    if request['worker_capture']['adapter'] == 'quantization_eager':
+        write_json(folder / 'quant-only.json', True)
+        receipt['quant_only'] = True
     dump = folder / 'dump'
     dump.mkdir(mode=0o700)
     config = folder / 'msprobe.json'
@@ -91,13 +98,19 @@ def record_cache_config(receipt, cache, observation):
     receipt['decode_cache'] = {'path': str(path), 'sha256': sha256(path)}
 
 
+def metadata_only(receipt):
+    graph = receipt.get('graph', {})
+    return receipt.get('quant_only') or (receipt.get('quantization') and graph and
+        not any(graph.get(key) for key in ('native', 'observe_cache', 'graph_diagnostic')))
+
+
 def verify_files(request, resource, attempt, receipt, executable):
     config = receipt['config']
     marker = '.verify-' + uuid.uuid4().hex
     challenge = uuid.uuid4().hex
     payload = {'config': config['runtime_path'], 'config_sha256': config['sha256'],
                'dump_path': receipt['dump']['runtime_path'],
-               'marker': marker, 'challenge': challenge, 'world_size': len(request['npu']['devices']),
+               'metadata_only':metadata_only(receipt), 'marker': marker, 'challenge': challenge, 'world_size': len(request['npu']['devices']),
                'expected_msprobe_version': request['worker_capture'].get('expected_msprobe_version')}
     cache = request['worker_capture'].get('decode_cache')
     observation = check_target(request, resource, attempt, {**payload, 'decode_cache': bool(cache), 'graph': receipt.get('graph')})
@@ -110,7 +123,7 @@ def verify_files(request, resource, attempt, receipt, executable):
     if 'error' in observation:
         observation['error'] = safe_text(observation['error'])
         raise ValueError(observation['error'])
-    if not observation.get('msprobe_version') or observation.get('config_sha256') != config['sha256']:
+    if not observation.get('msprobe_version') and not metadata_only(receipt) or observation.get('config_sha256') != config['sha256']:
         raise ValueError('目标解释器缺少版本或配置摘要证据')
     if observation.get('executable_realpath') != executable:
         raise ValueError('采集探针与已验证运行环境的解释器不一致')
