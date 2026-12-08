@@ -1,5 +1,6 @@
 """指定路径缺失时先查官方默认目录；仅在确实缺失时下载到指定路径。"""
 import copy
+from contextlib import redirect_stdout
 from dataclasses import dataclass
 import hashlib
 import importlib.util
@@ -66,6 +67,169 @@ class DatasetSourceResolutionTests(unittest.TestCase):
             for split in ('train', 'test'):
                 archive.writestr('gsm8k/' + split + '.jsonl', json.dumps({'question': 'downloaded question', 'answer': '#### 3'}) + '\n')
         return Response(content.getvalue(), 'https://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip')
+
+    def customer_inputs(self):
+        from coordination.runtime import sources
+        from customer_workflow.contract import normalize
+
+        raw = {'model': {'model_name': 'fixture'}, 'environment': {}, 'accuracy': {'datasets': [
+            {'name': 'gsm8k', 'evaluator': 'evalscope', 'path': str(self.requested), 'limit': 1}]}}
+        task_path = self.root / 'task.json'
+        task_path.write_text(json.dumps(raw))
+        task = normalize(raw)
+        dataset = {key: value for key, value in task['accuracy']['datasets'][0].items() if key != 'evaluator'}
+        model_path = str(self.root / 'model')
+        snapshot = self.root / 'catalog.json'
+        snapshot.write_text(json.dumps({
+            'inputs': {'model': 'fixture', 'model_path': model_path, 'dataset': dataset},
+            'evaluator_version': 'fixture', 'subset_names': ['default'], 'subsets': [], 'eval_split': 'test',
+        }))
+        observations = {'model_resolution': {'request': {'path': model_path}},
+                        'evaluator': {'version': 'fixture', 'python': sys.executable},
+                        'datasets': {'gsm8k': {'source': sources.ref(snapshot), 'subsets': [
+                            {'name': 'default', 'split': 'test', 'source_file': 'test.jsonl'}]}}}
+        return task_path, task, observations
+
+    def prepare_call(self, args, timeout, root, label):
+        self.assertEqual(Path(args[2]), DATA / 'prepare.py')
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            code = entry.main(args[3:])
+        return code, stdout.getvalue()
+
+    def prepared_catalog(self, session, key, owner, request, work_root, **kwargs):
+        self.assertEqual((owner, kwargs['entry']), ('verify-agent-plus', 'catalog.py'))
+        manifest = json.loads(Path(request['dataset_manifest']['path']).read_text())
+        asset = manifest['asset']
+        return {'inputs': request, 'dataset_manifest': request['dataset_manifest'],
+                'local_path': asset['path'], 'evaluator_version': 'fixture',
+                'subset_names': ['default'], 'subsets': [{'name': 'default', 'split': 'test', 'max_prompt_tokens': 17}],
+                'data_files': {row['path']: row['sha256'] for row in asset['files']}}
+
+    def test_customer_downloads_builtin_recipe_and_reuses_preparation_on_resume(self):
+        from coordination.runtime import sources
+        from customer_workflow import invoke, runner
+        from customer_workflow.compile import assets
+        from customer_workflow.state import Session
+
+        task_path, task, observed = self.customer_inputs()
+        parent = self.work / 'fixture' / 'customer-workflow'
+        first = Session(parent, task_path, task, 'fixture')
+        with patch.object(assets, 'GSM8K_DEFAULT_PATH', str(self.requested)), \
+                patch.object(invoke, 'call', side_effect=self.prepare_call) as prepare, \
+                patch.object(runner.effects, 'operation', side_effect=self.prepared_catalog) as catalog, \
+                patch('dataset_prepare.sources.open_source', return_value=self.response()) as network:
+            first_job, = runner.data_jobs(first, task, observed, self.work)
+            self.assertIn('receipt', first_job, first.value['steps'])
+            self.assertTrue((self.requested / 'source-payload').is_file())
+            self.assertEqual(first_job['prepared']['asset']['operation'], 'downloaded')
+            self.assertEqual(first_job['prepared']['asset']['selection']['count'], 1)
+            self.assertEqual(first_job['subset']['max_prompt_tokens'], 17)
+            self.assertEqual(first_job['request'], {
+                'source': 'recipe', 'recipe': 'gsm8k', 'path': str(self.requested), 'layout': 'evalscope',
+                'split': 'test', 'subjects': [], 'selection': {'offset': 0, 'file': 'test.jsonl', 'limit': 1},
+            })
+            first.finish('blocked')
+            resumed = Session(parent, task_path, task, 'fixture', sources.ref(first.path))
+            resumed_job, = runner.data_jobs(resumed, task, observed, self.work)
+            self.assertIn('receipt', resumed_job, resumed.value['steps'])
+            self.assertEqual(resumed_job['receipt'], first_job['receipt'])
+            self.assertEqual(resumed_job['request'], first_job['request'])
+            self.assertEqual(resumed_job['subset']['max_prompt_tokens'], 17)
+            prepare.assert_called_once()
+            network.assert_called_once_with(self.response().url, timeout=30)
+            self.assertEqual(catalog.call_count, 2)
+
+    def test_customer_keeps_explicit_preparation_and_reuses_default_local(self):
+        from customer_workflow import invoke, runner
+        from customer_workflow.compile import assets
+        from customer_workflow.state import Session
+
+        task_path, task, observed = self.customer_inputs()
+        observed['datasets']['gsm8k']['preparation'] = copy.deepcopy(self.request)
+        gsm8k(self.default)
+        session = Session(self.work / 'fixture' / 'customer-workflow', task_path, task, 'fixture')
+        with patch.object(assets, 'GSM8K_DEFAULT_PATH', str(self.requested)), \
+                patch.object(invoke, 'call', side_effect=self.prepare_call), \
+                patch.object(runner.effects, 'operation', side_effect=self.prepared_catalog), \
+                patch('dataset_prepare.sources.open_source') as network:
+            job, = runner.data_jobs(session, task, observed, self.work)
+        self.assertIn('receipt', job, session.value['steps'])
+        self.assertEqual(job['request']['default_local'], self.request['default_local'])
+        self.assertEqual(job['prepared']['asset']['source']['resolution']['decision'], 'reused_default')
+        self.assertFalse(self.requested.exists())
+        network.assert_not_called()
+
+    def test_customer_existing_path_without_preparation_blocks_the_data_job(self):
+        from customer_workflow import runner
+        from customer_workflow.compile import assets
+        from customer_workflow.state import Session
+
+        task_path, task, observed = self.customer_inputs()
+        self.requested.mkdir()
+        session = Session(self.work / 'fixture' / 'customer-workflow', task_path, task, 'fixture')
+        with patch.object(assets, 'GSM8K_DEFAULT_PATH', str(self.requested)), \
+                patch.object(runner, 'execute') as prepare:
+            job, = runner.data_jobs(session, task, observed, self.work)
+        self.assertIn('blocked_reason', job)
+        self.assertIn('dataset-0-0', session.value['steps'])
+        self.assertIn('已存在', session.value['steps']['dataset-0-0']['diagnostic']['message'])
+        prepare.assert_not_called()
+
+    def test_customer_implicit_recipe_preserves_path_permission_error(self):
+        from customer_workflow import runner
+        from customer_workflow.compile import assets
+        from customer_workflow.state import Session
+
+        task_path, task, observed = self.customer_inputs()
+        session = Session(self.work / 'fixture' / 'customer-workflow', task_path, task, 'fixture')
+        with patch.object(assets, 'GSM8K_DEFAULT_PATH', str(self.requested)), \
+                patch('customer_workflow.evaluation.datasets.Path') as path, \
+                patch.object(runner, 'execute') as prepare:
+            path.return_value.lstat.side_effect = PermissionError('禁止读取数据路径')
+            job, = runner.data_jobs(session, task, observed, self.work)
+        self.assertIn('blocked_reason', job)
+        self.assertEqual(session.value['steps']['dataset-0-0']['diagnostic'],
+                         {'type': 'PermissionError', 'message': '禁止读取数据路径'})
+        prepare.assert_not_called()
+
+    def test_customer_implicit_recipe_requires_default_path_and_valid_evalscope_observation(self):
+        from customer_workflow.compile import assets
+
+        _, task, observed = self.customer_inputs()
+        with self.assertRaisesRegex(KeyError, 'preparation'):
+            assets.dataset_jobs(task, observed)
+        with patch.object(assets, 'GSM8K_DEFAULT_PATH', str(self.requested)):
+            observed['model_resolution']['request']['path'] = '/different-model'
+            with self.assertRaisesRegex(ValueError, '不属于当前模型'):
+                assets.dataset_jobs(task, observed)
+            task['accuracy']['datasets'][0]['evaluator'] = 'aisbench'
+            with self.assertRaisesRegex(KeyError, 'preparation'):
+                assets.dataset_jobs(task, observed)
+
+    def test_customer_resumes_failed_download_with_same_request_after_directory_created(self):
+        from coordination.runtime import sources
+        from customer_workflow import invoke, runner
+        from customer_workflow.compile import assets
+        from customer_workflow.state import Session
+
+        task_path, task, observed = self.customer_inputs()
+        parent = self.work / 'fixture' / 'customer-workflow'
+        first = Session(parent, task_path, task, 'fixture')
+        with patch.object(assets, 'GSM8K_DEFAULT_PATH', str(self.requested)), \
+                patch.object(invoke, 'call', side_effect=self.prepare_call), \
+                patch.object(runner.effects, 'operation', side_effect=self.prepared_catalog), \
+                patch('dataset_prepare.sources.open_source', side_effect=[OSError('测试下载失败'), self.response()]) as network:
+            first_job, = runner.data_jobs(first, task, observed, self.work)
+            self.assertIn('blocked_reason', first_job)
+            self.assertTrue(self.requested.is_dir())
+            self.assertEqual(first.value['steps']['dataset-0-0']['status'], 'failed')
+            first.finish('blocked')
+            resumed = Session(parent, task_path, task, 'fixture', sources.ref(first.path))
+            resumed_job, = runner.data_jobs(resumed, task, observed, self.work)
+            self.assertIn('receipt', resumed_job, resumed.value['steps'])
+            self.assertEqual(resumed_job['request'], first_job['request'])
+            self.assertEqual(network.call_count, 2)
 
     def test_reuses_readable_default_without_creating_requested_directory_or_downloading(self):
         gsm8k(self.default)
@@ -299,16 +463,23 @@ class MissingCatalogTests(unittest.TestCase):
             root = Path(folder).resolve()
             request = {'model': 'fixture', 'model_path': str(root / 'model'),
                        'dataset': {'name': 'gsm8k', 'path': str(root / 'missing'), 'subset_list': ['default'], 'limit': 15}}
-            for metadata_only in (False, True):
-                with self.subTest(metadata_only=metadata_only), patch.dict(sys.modules, modules), \
+            cases = [
+                (str(root / 'missing'), 'agent_resolve_official_dataset_source', True),
+                ('/data/gsm8k', 'prepare_dataset_then_bind_catalog', False),
+            ]
+            for path, next_action, check_default in cases:
+                request['dataset']['path'] = path
+                with self.subTest(path=path), patch.dict(sys.modules, modules), \
                         patch.object(catalog, 'native_config', side_effect=lambda raw: raw), \
                         patch.object(catalog, 'capability'), patch.object(catalog.importlib.metadata, 'version', return_value='fixture'), \
                         patch.object(catalog, 'load_subsets') as loader:
-                    result = catalog.inspect({**request, 'metadata_only': metadata_only}, root)
-                self.assertEqual(result['next_action'], 'agent_resolve_official_dataset_source')
-                self.assertEqual(result['source_resolution']['download_path'], request['dataset']['path'])
-                self.assertTrue(result['source_resolution']['check_default_local_first'])
-                loader.assert_not_called()
+                    for metadata_only in (False, True):
+                        result = catalog.inspect({**request, 'metadata_only': metadata_only}, root,
+                                                 missing_data=path == '/data/gsm8k')
+                        self.assertEqual(result['next_action'], next_action)
+                        self.assertEqual(result['source_resolution']['download_path'], path)
+                        self.assertEqual(result['source_resolution']['check_default_local_first'], check_default)
+                    loader.assert_not_called()
 
 
 if __name__ == '__main__':

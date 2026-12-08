@@ -6,6 +6,8 @@ from coordination.runtime import sources
 from ..defaults.image import image_request
 from ..evaluation import routing
 
+GSM8K_DEFAULT_PATH = '/data/gsm8k'
+
 
 def preparation(task, observations, session):
     model = copy.deepcopy(observations['model_resolution']['request'])
@@ -38,7 +40,12 @@ def subsets(dataset, catalog):
 
 
 def dataset_request(dataset, catalog, subset):
-    request = copy.deepcopy(catalog['preparation'])
+    if ('preparation' not in catalog
+            and (dataset['name'], dataset.get('evaluator'), dataset['path']) ==
+            ('gsm8k', 'evalscope', GSM8K_DEFAULT_PATH)):
+        request = {'source': 'recipe', 'recipe': 'gsm8k', 'path': dataset['path']}
+    else:
+        request = copy.deepcopy(catalog['preparation'])
     if Path(request['path']).resolve() != Path(dataset['path']).resolve():
         raise ValueError('数据准备必须使用客户指定路径')
     request['split'] = subset['split']

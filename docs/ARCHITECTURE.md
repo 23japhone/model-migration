@@ -229,7 +229,7 @@ flowchart TD
 
 精度任务使用已有独立评测环境和原生配置、模板及评分。当前契约描述的服务测量范围是 EvalScope Native/openai_api 与 AISBench、同执行主机 HTTP（含运行时核验的本机其他 IP）、非流式和单次生成；不扩写成任意认证方式、多模态或远程评测协议已经验证。详细边界见[精度任务契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/contract.md)。
 
-数据来源选择归 dataset-prepare：catalog 只返回缺路径指引，Agent 核对官方来源及默认本地位置，准备任务通过 default_local 先读取，明确缺失或未提供默认位置时才下载到客户指定路径；已有坏数据保留失败。C-Eval/GSM8K 的 layout=evalscope 在包外生成独立数据目录和原生元数据，原文件不改。正式 catalog、预算和评测配置绑定准备回执 asset.path；preflight 检查原生加载与样本身份，正式运行再次核验摘要。准备、原生预检和实际评分分别报告，详细字段与来源身份边界见[数据准备契约](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md)。
+客户总入口编译数据准备请求。EvalScope GSM8K 缺少 `/data/gsm8k` 且已有有效评测观察时，省略 preparation 可直接选择内置配方。显式准备请求优先，其他缺路径情形由 Agent 核实来源。dataset-prepare 解析配方、按 default_local 优先尝试复用并负责下载和资产核验。C-Eval/GSM8K 的 layout=evalscope 在包外生成独立数据目录和原生元数据。正式 catalog、预算和评测配置绑定准备回执 asset.path。preflight 检查原生加载与样本身份，正式运行再次核验摘要。准备、原生预检和实际评分分别报告，详细字段与来源身份边界见[数据准备契约](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md)。
 
 普通精度测试中，EvalScope 的 `limit` 为正整数时表示每个所选 subset 的题数上限；未填或为 `null` 时表示所选范围全量。数据选择、实际 sample_ids、评测配置和交接保持一致，不能用示例的小样本数量替代用户输入。输出达到配置上限时保留原生分数并记录截断，不能擅自增加“零截断才算完成”的门槛。 独立质量阶段显式重跑时，按 GPU 基线选择的数据范围和原生配置单独预检提示长度与生成预算。
 

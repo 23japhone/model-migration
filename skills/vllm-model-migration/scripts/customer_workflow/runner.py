@@ -15,7 +15,7 @@ from .invoke import execute
 from .defaults import model as default_model, devices as default_devices, state as default_state
 from .defaults import image as default_image
 from .defaults.policy import pending
-from .evaluation.datasets import bind_prepared, reusable_request
+from .evaluation.datasets import bind_prepared, check_recipe_destination, reusable_request
 from .evaluation import lifecycle, routing
 
 ERRORS = (ValueError, KeyError, TypeError, OSError, RuntimeError)
@@ -75,6 +75,7 @@ def prepare_dataset(session, job, work_root):
             old = None
     value = old
     if value is None:
+        check_recipe_destination(session, job)
         value = execute(session, job['id'], 'vllm-dataset-prepare', job['request'], work_root)
     if job.get('native_data_files'):
         assets.catalog_files(job['dataset']['path'], job['native_data_files'])

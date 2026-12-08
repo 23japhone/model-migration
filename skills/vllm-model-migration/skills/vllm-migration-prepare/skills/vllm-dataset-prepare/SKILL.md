@@ -22,7 +22,7 @@ description: 适用于为华为昇腾上的 vLLM-Ascend 后续评测准备 GSM8K
 
 预置配方提取已有数据下载配方，使用相同发布包的 HTTPS 地址并核对官方加载器要求；不能只准备评测 split 后称现有加载器可用。selection 只生成原文件和行号的选择清单，准备资料保留配套 split，不裁剪或重写原始数据。
 
-指定 path 不存在时，Agent 继续查阅官方数据来源；若官方提供默认本地数据位置，先把实际绝对路径和已读资料的 path/sha256 交给内部 default_local，来源用 recipe 或 http，path 仍保留客户指定位置。准备工具先尝试读取默认位置，有效则复用，明确不存在才下载到客户 path。目录存在但读取失败时保留原因，不覆盖或当作缺失下载；无官方默认位置则使用原下载流程。不能根据数据集名猜 SDK 缓存目录，不要求客户填写 default_local。完整规则见[指定路径缺失时的来源选择](references/contract.md#指定路径缺失时的来源选择)。
+请求使用 `source=recipe` 时可直接使用预置下载地址。客户 EvalScope GSM8K 缺失 `/data/gsm8k` 时，总入口可自动生成该请求。若 Agent 已核实官方默认本地数据位置，可通过内部 default_local 提交实际绝对路径和已读资料的 path/sha256，来源用 recipe 或 http。准备工具优先核验并复用该位置，候选明确缺失或未指定时下载到请求 path。目录存在但读取失败时保留失败原因。完整规则见[指定路径缺失时的来源选择](references/contract.md#指定路径缺失时的来源选择)。
 
 ## 工作流程
 
