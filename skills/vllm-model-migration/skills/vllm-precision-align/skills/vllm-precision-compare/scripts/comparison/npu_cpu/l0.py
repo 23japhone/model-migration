@@ -1,4 +1,4 @@
-"""对同题、同前文的 L0 实物执行本地 CPU 模块前向，并定位需要 L1 的调用。"""
+"""对同题、同前文的 L0 实物执行 CPU 模块前向，并定位需要 L1 的调用。"""
 from collections import Counter, defaultdict
 import re
 
@@ -119,8 +119,6 @@ def replay_group(members, size, thresholds, torch, replay):
         try:
             if ranks[meta['rank']] > 1:
                 raise ValueError('同一 rank、模块及调用序号的实物重复')
-            if torch is None:
-                raise ValueError('当前 CPU 环境缺少 PyTorch')
             if row['reference_hint']['kind'] in (l0_parallel.COLUMN, l0_parallel.ROW, 'graph.linear'):
                 pending.append((row, meta, l0_parallel.contribution(row, size, torch)))
                 continue
@@ -150,23 +148,15 @@ def compare(capture, size, thresholds, torch):
     return modules, failed, gaps
 
 
-def run(request, request_ref):
-    capture, size, thresholds = validated(request)
-    try:
-        import torch
-    except ImportError:
-        torch = None
-    if torch is None:
-        modules, failed, gaps = compare(capture, size, thresholds, None)
-    else:
-        with torch.inference_mode():
-            modules, failed, gaps = compare(capture, size, thresholds, torch)
+def numeric_report(capture, size, thresholds, torch):
+    with torch.inference_mode():
+        modules, failed, gaps = compare(capture, size, thresholds, torch)
     result = 'mismatch' if failed else 'insufficient_evidence' if gaps else 'aligned'
     coverage = {'observed_module_calls': len(capture['modules']),
                 'compared_module_calls': sum(m['result'] in ('pass', 'fail') for m in modules),
                 'compared_output_slots': sum(s['result'] in ('pass', 'fail') for m in modules for s in m['slots']),
                 'uncovered_items': len(gaps)}
-    return {'format': 'npu-cpu-module-report-v1', **request, 'evidence': {'request': request_ref}, 'coverage': coverage,
+    return {'format': 'npu-cpu-module-report-v1', 'coverage': coverage,
             **{k: capture[k] for k in SCOPE}, 'topology': capture['topology'],
             'modules': modules, 'failed_modules': failed, 'uncovered': gaps, 'result': result,
             'target_status': {'mismatch': 'fail', 'insufficient_evidence': 'not_evaluated', 'aligned': 'pass'}[result]}

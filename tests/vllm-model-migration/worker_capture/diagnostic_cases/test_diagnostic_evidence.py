@@ -67,19 +67,19 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(value['status'],expected)
             self.assertEqual(value['original'],source)
 
-    def test_l1_reuses_same_incident_ignoring_only_floating_overrides(self):
+    def test_l1_requires_this_attempt_and_exact_failed_target(self):
+        from worker_capture.diagnostic_cases.l0_receipt_fixture import failed_report
         target={'module_path':'proj','rank':0,'occurrence':0,'input_sha256':'1'*64}
         diag={'position':2,'tensor_tolerances':{'source':'a','floating_overrides':{}}}
-        original=self.save('old.json',diag)
-        request_ref=self.save('new.json',{**diag,'tensor_tolerances':{'source':'a','floating_overrides':{'atol':1}}})
-        l0=self.save('capture.json',{'level':'L0','evidence_kind':'runtime','diagnostic_request':original,'modules':[target]})
-        report={'format':'npu-cpu-module-report-v1','task_id':'vllm-precision-compare','operation':'module-cpu',
-                'result':'mismatch','diagnostic_request':request_ref,'capture':l0,'failed_modules':[target]}
-        request={'level':'L1','diagnostic_request':request_ref,'l0_report':self.save('report.json',report),'targets':[target]}
+        request_ref, report = failed_report(self.root, diag, target)
+        request = {'level':'L1','diagnostic_request':request_ref,'l0_report':report,'targets':[target]}
         authorize_targets(request)
         with self.assertRaises(ValueError):
             authorize_targets({**request,'targets':[{**target,'occurrence':1}]})
-        foreign = self.save('foreign.json',{**diag,'position':3})
+        foreign = self.save('other-tolerance.json',{**diag,'tensor_tolerances':{'source':'a','floating_overrides':{'atol':1}}})
         with self.assertRaises(ValueError):
-            authorize_targets({**request,'diagnostic_request':foreign,
-                               'l0_report':self.save('changed-report.json',{**report,'diagnostic_request':foreign})})
+            authorize_targets({**request,'diagnostic_request':foreign})
+        archived = json.loads(Path(report['path']).read_bytes())
+        archived.pop('execution')
+        with self.assertRaisesRegex(ValueError, '容器'):
+            authorize_targets({**request,'l0_report':self.save('archived.json', archived)})

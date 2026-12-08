@@ -1,48 +1,28 @@
 """先比较同输入模块，仅为已证实超限的具体调用复测 L1。"""
+import hashlib
+import secrets
+
 from alignment.evidence import EvidenceError, bound, safe
 from tensor_stage.delegation import compare
 from tensor_stage.reproduction import ReplayMismatch
 from token_stage.bundles import DATA_ERRORS
-from . import capture, reuse
+from . import capture
 
 
-def acquire(folder, run_id, source, sources, level, targets, module_report=None):
+def acquire(folder, run_id, source, level, targets, module_report=None, attempt_id=None):
     diagnostic = bound(source)
-    match, complete = reuse.lookup(sources, diagnostic, level, targets)
-    if complete:
-        return match
-    try:
-        return fresh(folder, run_id, source, level, targets, module_report, diagnostic)
-    except (EvidenceError, ReplayMismatch):
-        raise
-    except (ValueError, OSError, RuntimeError, KeyError) as exc:
-        if match:
-            sources.issues.append({'source': match[0], 'reason': safe(exc)})
-            return match
-        raise
-
-
-def fresh(folder, run_id, source, level, targets, module_report, diagnostic):
     if 'native_request' not in diagnostic['npu_replay']:
-        raise ValueError('等待绑定已验收的 NPU 单题重放服务，或补交本题已封存的采集')
-    bundle, receipt = capture.collect(folder, run_id, source, level, targets, module_report)
-    reuse.verified_bundle(bundle, receipt, diagnostic, level, targets)
-    return bundle, receipt
+        raise ValueError('需要已验收的 NPU 单题重放服务以重新采集本次前向')
+    return capture.collect(folder, run_id, source, level, targets, module_report, attempt_id)
 
 
-def api_case(folder, run_id, diagnostic, sources, target, module_report):
+def api_case(folder, run_id, diagnostic, target, module_report):
     row = {'target': target, 'localization': 'awaiting_api_evidence'}
     try:
-        bundle, receipt = acquire(folder, run_id, diagnostic, sources, 'L1', [target], module_report)
+        bundle, receipt = acquire(folder, run_id, diagnostic, 'L1', [target], module_report)
         row.update(capture=bundle, capture_receipt=receipt)
         request = {'diagnostic_request': diagnostic, 'capture': bundle, 'module_report': module_report}
-        from .api_history import completed
-        previous = completed(sources, target, bundle, diagnostic)
-        if previous:
-            report, source = previous
-            row['reused_api_report'] = True
-        else:
-            report, source = compare(folder, 'api', 'api-cpu', request)
+        report, source = compare(folder, 'api', 'api-cpu', request)
         row.update(api_report=source, localization=localization(report))
         for key in ('failed_apis', 'uncovered_apis', 'warnings', 'uncovered'):
             row[key] = report[key]
@@ -67,18 +47,21 @@ def localization(report):
     return 'unresolved_after_api_checks'
 
 
-def diagnose(folder, diagnostic, sources, run_id):
+def diagnose(folder, diagnostic, run_id):
     row = {'result': 'awaiting_collection', 'l1': []}
     try:
-        bundle, receipt = acquire(folder, run_id, diagnostic, sources, 'L0', [])
-        row.update(capture=bundle, capture_receipt=receipt, result='insufficient_evidence')
-        report, source = compare(folder, 'modules', 'module-cpu', {'diagnostic_request': diagnostic, 'capture': bundle})
-        row.update(module_report=source, result=report['result'], uncovered=report['uncovered'],
+        secret = secrets.token_hex(32)
+        attempt_id = hashlib.sha256(secret.encode()).hexdigest()
+        bundle, receipt = acquire(folder, run_id, diagnostic, 'L0', [], attempt_id=attempt_id)
+        row.update(capture=bundle, capture_receipt=receipt, result='insufficient_evidence', cpu_status='blocked')
+        report, source = compare(folder, 'modules', 'module-cpu', {'diagnostic_request': diagnostic, 'capture': bundle},
+                                 live={'secret': secret, 'receipt': receipt})
+        row.update(cpu_status='completed', module_report=source, result=report['result'], uncovered=report['uncovered'],
                    failed_modules=report['failed_modules'])
         for idx, target in enumerate(report['failed_modules']):
             attempt = folder / f'l1-{idx}'
             attempt.mkdir()
-            row['l1'].append(api_case(attempt, run_id, diagnostic, sources, target, source))
+            row['l1'].append(api_case(attempt, run_id, diagnostic, target, source))
         row['collection_pending'] = (bool(report['uncovered']) or row['result'] == 'insufficient_evidence'
                                      or any('reason' in part or part['uncovered'] for part in row['l1']))
     except EvidenceError:
@@ -86,5 +69,5 @@ def diagnose(folder, diagnostic, sources, run_id):
     except ReplayMismatch as exc:
         row.update(result='not_reproduced', reason=safe(exc), reproduction=exc.details, collection_pending=True)
     except (*DATA_ERRORS, RuntimeError, IndexError) as exc:
-        row.update(reason=safe(exc), collection_pending=True)
+        row.update(reason=safe(exc), collection_pending='capture' not in row)
     return row

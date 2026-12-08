@@ -9,7 +9,7 @@
 | 输入与计划 | `customer_workflow/contract.py` 和 `intent.py` 校验每个数据集的名称和工具，合成 prompt，冻结有效输入。 | 客户 CLI 在执行前给出后端和导出支持状态。 |
 | 普通评测 | `evaluation/routing.py`、`compile/accuracy.py` 和 `runner.py` 按工具准备环境和数据。客户台账将每个普通评测 ID 关联到工具、数据集及子集。 | 同名 EvalScope 和 AISBench 项的结果可以分别定位。 |
 | 质量比较 | `customer_workflow/quality` 引用本任务普通回执。精度阶段委托 `verify-agent-plus` 只读复核原生文件，再委托比较任务计算交集和允许退化量。 | 保留单端缺项、比较范围、分差和判定，已确认失败的范围交给 Token 选题。 |
-| Token 与张量交接 | Token 阶段按首轮样本、子集和冻结协议比较预测。张量阶段在同题同前文首差冻结 NPU 重放、目标位置和 CPU 对照要求。 | 阶段复用已封存的 L0 实物计算 CPU 模块参考，仅对超限调用执行 L1。客户报告列出超限 API、未覆盖 API 和缺项。 |
+| Token 与张量交接 | Token 阶段按首轮样本、子集和冻结协议比较预测。张量阶段在同题同前文首差冻结 NPU 重放、目标位置和 CPU 对照要求。 | 阶段重新采集 L0，在本次 NPU 前向的容器内计算 CPU 模块参考，仅对超限调用执行 L1。客户报告列出超限 API、未覆盖 API 和缺项。 |
 
 普通评测和部署决定交付资格。含 AISBench 的任务保留普通结果并报告三文件导出不支持。纯 EvalScope 任务可在满足交付条件时导出三个 JSON，质量结论单独呈现。[客户字段](../skills/vllm-model-migration/references/customer-task.md) · [交集与报告](../skills/vllm-model-migration/references/task-quality.md)
 

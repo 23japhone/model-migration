@@ -2,14 +2,6 @@
 from ....evidence import read_bound
 
 
-def incident(source):
-    data = read_bound(source)
-    policy = {k:v for k,v in data['tensor_tolerances'].items() if k != 'floating_overrides'}
-    data.pop('prediction_evidence_kind', None)
-    data['tensor_tolerances'] = policy
-    return data
-
-
 def verify(plan, ready):
     workers = ready.get('rank_workers',[ready])
     adapter = 'aclgraph/diagnostic/__init__.py' if plan.get('original_graph_trace') else 'diagnostic/gate.py'
@@ -29,11 +21,13 @@ def verify(plan, ready):
 
 def failed_selection(plan):
     report = read_bound(plan['l0_report'])
+    from migration_contracts.l0_execution import verify as verify_execution
+    verify_execution(report, read_bound)
     required = ('vllm-precision-compare','module-cpu','npu-cpu-module-report-v1','mismatch',plan['diagnostic_request'])
     if tuple(report[k] for k in ('task_id','operation','format','result','diagnostic_request')) != required:
         raise ValueError('定向 L1 缺少当前 L0 比较报告')
     l0 = read_bound(report['capture'])
-    if l0['level'] != 'L0' or incident(l0['diagnostic_request']) != incident(plan['diagnostic_request']):
+    if l0['level'] != 'L0' or l0['diagnostic_request'] != plan['diagnostic_request']:
         raise ValueError('定向 L1 来源与同一诊断的实测 L0 不同')
     for target in plan['targets']:
         if target not in report['failed_modules'] or not any(all(row.get(k)==v for k,v in target.items()) for row in l0['modules']):

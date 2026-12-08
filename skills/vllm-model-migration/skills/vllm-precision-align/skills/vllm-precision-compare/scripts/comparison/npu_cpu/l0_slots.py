@@ -47,6 +47,8 @@ def tensor_slot(node, expected, path, thresholds, torch, rows):
     actual = load(node, torch)
     if not torch.is_tensor(expected):
         return discrepancy(path, 'tensor', type(expected).__name__)
+    if expected.device.type != 'cpu':
+        raise ValueError('模块参考输出必须在 CPU')
     if actual.tensor.dtype != expected.dtype:
         return discrepancy(path, node['dtype'], str(expected.dtype).removeprefix('torch.'))
     if rows and expected.shape==actual.tensor.shape and expected.ndim and expected.shape[0]==rows[0]:

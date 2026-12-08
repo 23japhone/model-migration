@@ -10,7 +10,10 @@ from ..token_run.run import checked_rows, replay_measurement
 def validate(request):
     required = ('schema_version','diagnostic_request','level','targets')
     level = request.get('level')
-    contract.object_fields(request, (*required,'l0_report') if level == 'L1' else required)
+    contract.object_fields(request, (*required,'l0_report') if level == 'L1' else required,
+                           ('attempt_id',) if level == 'L0' else ())
+    if 'attempt_id' in request and not re.fullmatch('[0-9a-f]{64}', str(request['attempt_id'])):
+        raise ValueError('无效 L0 尝试标识')
     if request['schema_version'] != '1.0' or level not in ('L0','L1'):
         raise ValueError('无效的 NPU/CPU 采集请求版本或层级')
     contract.reference(request['diagnostic_request'])
@@ -35,24 +38,17 @@ def target_key(item):
     return item['rank'],item['module_path'],item['occurrence']
 
 
-def incident(reference):
-    value = bound(reference)
-    policy = dict(value['tensor_tolerances'])
-    policy.pop('floating_overrides',None)
-    value.pop('prediction_evidence_kind', None)
-    value['tensor_tolerances'] = policy
-    return value
-
-
 def authorize_targets(request):
     if request['level'] != 'L1':
         return
     report = bound(request['l0_report'])
+    from migration_contracts.l0_execution import verify
+    verify(report, bound)
     expected = ('npu-cpu-module-report-v1','vllm-precision-compare','module-cpu','mismatch',request['diagnostic_request'])
     if tuple(report[k] for k in ('format','task_id','operation','result','diagnostic_request')) != expected:
         raise ValueError('L1 缺少同一诊断的失败 L0 比较回执')
     l0 = bound(report['capture'])
-    if l0['level'] != 'L0' or incident(l0['diagnostic_request']) != incident(request['diagnostic_request']):
+    if l0['level'] != 'L0' or l0['diagnostic_request'] != request['diagnostic_request']:
         raise ValueError('失败模块回执与实测 L0 采集不同')
     for target in request['targets']:
         matches = [r for r in l0['modules'] if all(r.get(k) == v for k,v in target.items())]
@@ -124,14 +120,13 @@ def worker_plan(request, diagnostic, observed, before):
         if any(actual.get(k) != v for k,v in frozen.items()):
             raise ValueError('部署与二遍 worker 的实际软件版本不同')
         frozen = actual
-    common = {}
+    common = dict(request)
+    del common['schema_version']
     if record.get('graph_trace'):
         common['original_graph_trace'] = record['graph_trace']
     if common.get('original_graph_trace') != diagnostic['npu_replay'].get('original_graph_trace'):
         raise ValueError('冻结请求与原始图预测来源不一致')
     common.update({k:diagnostic[k] for k in ('case','position','phase','prompt_token_ids','prefix_token_ids','model_identity')})
-    return {**common, 'format':'npu-cpu-worker-plan-v1','level':request['level'],'targets':request['targets'],
-            'diagnostic_request':request['diagnostic_request'],'runtime_versions':{'npu':frozen},
-            **({'l0_report':request['l0_report']} if 'l0_report' in request else {}),
+    return {**common, 'format':'npu-cpu-worker-plan-v1', 'runtime_versions':{'npu':frozen},
             'capture_mode':{'world_size':len(devices)}, 'topology':{'npu':topology},
             **({'ranks':list(range(len(devices)))} if len(devices)>1 else {'rank':0})}

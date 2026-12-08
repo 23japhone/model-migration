@@ -83,7 +83,7 @@ def prepare_case(context, original, selected, folder):
                 source = ref(path)
         from .npu_cpu.workflow import diagnose
         row.update(diagnostic_request=source, position=original['first_anomalous_token'])
-        row.update(diagnose(folder, source, context['sources'], context['run_id']))
+        row.update(diagnose(folder, source, context['run_id']))
     except EvidenceError:
         raise
     except (*DATA_ERRORS, IndexError) as error:
