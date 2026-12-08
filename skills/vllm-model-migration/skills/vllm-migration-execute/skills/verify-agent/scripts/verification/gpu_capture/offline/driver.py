@@ -41,13 +41,14 @@ def engine(model, devices, config):
 
 
 def rank_set(replies, devices):
+    from .w8a8 import merge
     results = sorted(replies,key=lambda r:r['rank'])
     if [r['rank'] for r in results] != list(range(len(devices))):
         raise ValueError('GPU 采集接口未确认全部 rank')
-    first = {k:results[0][k] for k in ('versions','gpu_engine')}
-    if any(any(row[k] != value for k,value in first.items()) for row in results):
-        raise ValueError('GPU 各 rank 实际推理配置或运行时版本不同')
-    return first
+    versions = results[0]['versions']
+    if any(row['versions'] != versions for row in results):
+        raise ValueError('GPU 各 rank 实际运行时版本不同')
+    return {'versions':versions, 'gpu_engine':merge([row['gpu_engine'] for row in results])}
 
 
 def replay(llm, active, options, params):
@@ -58,6 +59,9 @@ def replay(llm, active, options, params):
         try:
             ready = llm.collective_rpc('gpu_capture_arm',args=(options,))
             actual = rank_set(ready,options['devices'])
+            frozen_engine = (options.get('plan') or {}).get('gpu_engine')
+            if frozen_engine is not None and actual['gpu_engine'] != frozen_engine:
+                raise ValueError('GPU 实际配置或 rank 布局与第二遍不同')
             result, = llm.generate({'prompt_token_ids':options['prompt_token_ids']}, frozen, use_tqdm=False)
             done = llm.collective_rpc('gpu_capture_disarm')
         except Exception as error:

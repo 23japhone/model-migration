@@ -12,6 +12,8 @@ def argument(node, folder, files):
         return {'type':type(node).__name__,'value':node}
     if node['kind'] in ('tuple','list'):
         return [argument(v,folder,files) for v in node['items']]
+    if node['kind'] == 'torch_dtype' and node['value'] in ('torch.int8','torch.bfloat16'):
+        return {'type':'torch.dtype','value':node['value']}
     if node['kind']!='tensor':
         raise ValueError('acc_check 不支持此原始参数类型')
     name = Path(node['path']).name

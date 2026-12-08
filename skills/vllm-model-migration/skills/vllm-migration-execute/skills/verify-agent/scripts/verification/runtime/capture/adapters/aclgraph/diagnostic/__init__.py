@@ -6,11 +6,14 @@ from ...diagnostic.reference import type_name
 from ...diagnostic.snapshots import Snapshots
 from ..replay import capturing, active
 from . import markers, modules, operations
+from .quantization.capture import storage
 
 
 class GraphDiagnostic:
-    def __init__(self, model, architecture, rank, max_bytes=512 * 1024**2, capture_sizes=()):
+    def __init__(self, model, architecture, rank, max_bytes=512 * 1024**2, capture_sizes=(), *, capture_w8a8=True,
+                 tp_size=1):
         self.rank, self.max_bytes = rank, max_bytes
+        self.tp_size = tp_size
         self.bytes = 0
         self.bucket_bytes = Counter()
         self.bucket_limit = max_bytes // (len(set(capture_sizes or ())) + 1)
@@ -21,17 +24,18 @@ class GraphDiagnostic:
         self.scopes = ExitStack()
         self.immutable = {p.untyped_storage().data_ptr() for p in model.parameters() if p.numel()}
         markers.register()
-        self.install_modules(model)
+        self.install_modules(model, capture_w8a8)
+        self.quantized = {path for path,(_,desc) in self.modules.items() if desc['kind']=='w8a8.linear'}
         if architecture['layers']:
             from .state import install
             install(self, dict(model.named_modules()), architecture)
 
-    def install_modules(self,model):
+    def install_modules(self,model,capture_w8a8):
         for path,module in model.named_modules():
             if not path:
                 continue
             try:
-                desc = modules.describe(module)
+                desc = modules.describe(module,capture_w8a8=capture_w8a8)
                 if desc is None:
                     if not any(module.children()):
                         self.static_gaps.append({'rank':self.rank,'module_path':path,
@@ -95,7 +99,8 @@ class GraphDiagnostic:
         else:
             if binding['stack'] and binding['stack'][-1] == path:
                 binding['stack'].pop()
-            self.event(binding, path, side, output=tuple(values) if layout == 'tuple' else values[0])
+            links = {'w8a8_output':storage(values[0])} if path in self.quantized else {}
+            self.event(binding, path, side, output=tuple(values) if layout == 'tuple' else values[0], **links)
 
     def operation(self, name, func, args, kwargs):
         binding = self.binding()
@@ -103,7 +108,7 @@ class GraphDiagnostic:
             return func(*args, **kwargs)
         path = binding['stack'][-1]
         from .collectives import REDUCE, group
-        extra = {'group':group(args,kwargs)} if name==REDUCE else {}
+        extra = {'group':group(args,kwargs)} if name == REDUCE else {}
         self.event(binding, path, 'api_input', operator=name, args=args, kwargs=kwargs, **extra)
         value = func(*args, **kwargs)
         self.event(binding, path, 'api_output', operator=name, output=value)
@@ -118,6 +123,8 @@ class GraphDiagnostic:
         self.events = []
         self.used = set()
         frame.update(tensors=[], tensor_errors=list(self.static_gaps) if plan['level']=='L0' else [])
+        if plan.get('w8a8_mode') and not self.quantized:
+            frame['tensor_errors'].append({'rank':self.rank,'reason':'未发现可观察的 W8A8 Dense 图模块'})
 
     def flush_direct(self):
         data = self.direct.get('diagnostic', {})
@@ -148,4 +155,5 @@ class GraphDiagnostic:
             released = self.direct.get('diagnostic', {}).get('bytes',0)
             self.bytes -= released
             self.bucket_bytes[None] -= released
+            self.quantized_calls = None
             self.frame = self.direct = self.events = None

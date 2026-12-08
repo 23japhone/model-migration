@@ -12,6 +12,7 @@ from .reference import hint, ordinary_forward, type_name
 from .qwen3.capture import Capture
 from .qwen3.descriptors import model_config, descriptor
 from .snapshots import Snapshots, input_digest
+from .w8a8 import Calls as W8A8Calls, scheme_mode
 
 
 def autocast(torch):
@@ -32,6 +33,7 @@ class ModuleGate:
         self.model = model
         self.tp_size = plan.get('topology', {}).get('npu', {}).get('tp_size', 1)
         self.targets = {(t['module_path'],t['occurrence']):t for t in plan['targets'] if t['rank'] == rank}
+        self.w8a8_peers = {(t['module_path'],t['occurrence']):t for t in plan.get('w8a8_peers',[]) if t['rank'] == rank}
         self.names = {id(module):name for name,module in model.named_modules() if name}
         self.coverage = coverage
         self.eligible = (coverage.original_forward if coverage else
@@ -43,10 +45,12 @@ class ModuleGate:
         self.rows = []
         self.errors = []
         self.snap = Snapshots(folder)
+        self.w8a8 = W8A8Calls(plan.get('w8a8_mode'), self.snap, positions, rank, self.tp_size)
 
     @contextmanager
     def intercept(self, collector):
         with ExitStack() as stack:
+            stack.enter_context(self.w8a8.scope())
             if self.coverage:
                 self.coverage.start()
                 stack.callback(self.check_coverage)
@@ -58,6 +62,7 @@ class ModuleGate:
             yield
         if self.api:
             self.errors.append({'rank':self.rank,'reason':'API 缺少对应的返回回调','apis':sorted(self.api)})
+        self.check_w8a8_coverage()
         for row in self.pending.values():
             self.errors.append({**self.identity(row), 'reason':'模块回调未返回'})
         if self.qwen and self.level == 'L0':
@@ -67,6 +72,10 @@ class ModuleGate:
         for key, target in self.targets.items():
             if key not in observed:
                 self.errors.append({**target, 'reason':'目标模块调用未取得完整、输入相同的进出回调'})
+
+    def check_w8a8_coverage(self):
+        if self.w8a8.mode and self.level == 'L0' and not any('w8a8' in row for row in self.rows):
+            self.errors.append({'rank':self.rank,'reason':'目标前向未观察到声明的 W8A8 Dense 调用'})
 
     def check_coverage(self):
         actual = self.coverage.finish()['modules']
@@ -108,9 +117,9 @@ class ModuleGate:
         index = self.counts[path]
         self.counts[path] += 1
         self.ordinal += 1
-        target = self.targets.get((path,index))
+        key = (path,index)
         persist = self.level == 'L0'
-        if not persist and target is None:
+        if not persist and key not in self.targets and key not in self.w8a8_peers:
             return
         row = {'module_path':path,'occurrence':index,'rank':self.rank,'ordinal':self.ordinal,
                'native_name':name,'module_type':type_name(module)}
@@ -122,20 +131,34 @@ class ModuleGate:
                 if persist:
                     row['qwen3_call'] = row['parent_call']
                 args, kwargs = self.qwen.inputs(module, args, kwargs)
-            args = self.snap.tree(args, persist)
-            kwargs = self.snap.tree(kwargs, persist)
+            save_inputs = persist or self.w8a8.mode is not None and scheme_mode(module) is not None
+            args = self.snap.tree(args, save_inputs)
+            kwargs = self.snap.tree(kwargs, save_inputs)
             row['input_sha256'] = input_digest(args, kwargs)
-            if target and row['input_sha256'] != target['input_sha256']:
-                raise ValueError('L1 模块实际输入未复现 L0 失败调用')
-            if persist:
-                row.update(args=args, kwargs=kwargs, **self.module_state(module))
-                if self.qwen and row['reference_hint']['kind'] == 'qwen3.v1':
-                    self.qwen.state(row, module, self.snap, self.errors)
-            else:
-                row['api_names'] = []
+            if not persist:
+                self.bind_l1_input(row, key)
+            self.record_state(name, row, module, args, kwargs)
             self.pending[name] = row
         except (AttributeError, ValueError, RuntimeError, TypeError, OSError, KeyError, ImportError, IndexError) as error:
             self.errors.append({**self.identity(row), 'reason':str(error)})
+
+    def bind_l1_input(self, row, key):
+        target = self.targets.get(key)
+        authorized = target if target is not None else self.w8a8_peers[key]
+        if row['input_sha256'] != authorized['input_sha256']:
+            raise ValueError('L1 模块实际输入未复现 L0 同一 rank 调用')
+        if target is None:
+            row['w8a8_peer'] = True
+
+    def record_state(self, name, row, module, args, kwargs):
+        if self.w8a8.begin(name, module):
+            row.update(args=args, kwargs=kwargs, reference_hint={'kind':'w8a8.linear'})
+        elif self.level == 'L0':
+            row.update(args=args, kwargs=kwargs, **self.module_state(module))
+            if self.qwen and row['reference_hint']['kind'] == 'qwen3.v1':
+                self.qwen.state(row, module, self.snap, self.errors)
+        if self.level == 'L1':
+            row['api_names'] = []
 
     def module_state(self, module):
         import torch
@@ -156,12 +179,17 @@ class ModuleGate:
                 'training':module.training,'reference_hint':reference, **extras}
 
     def end(self, name, io):
+        quantized = self.w8a8.finish(name)
         if self.level == 'L0':
             self.calls.leave(name)
         row = self.pending.pop(name, None)
         if row is None:
             return
         try:
+            if quantized is not None:
+                row['w8a8'] = quantized
+                if self.level == 'L1':
+                    row['output'] = self.snap.output(io.output)
             if self.level == 'L0':
                 row['last_ordinal'] = self.ordinal
                 row['output'] = self.snap.output(io.output)
@@ -173,7 +201,7 @@ class ModuleGate:
         node = processor.api_parent_node.get(get_ident())
         seen, selected = set(), []
         while node and node not in seen:
-            if node in self.pending:
+            if node in self.pending and not self.pending[node].get('w8a8_peer'):
                 selected.append(self.pending[node])
             seen.add(node)
             node = getattr(processor,'module_node',{}).get(node)

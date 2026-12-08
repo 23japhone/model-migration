@@ -17,4 +17,6 @@ def check_capture(diagnostic_ref, capture_dict, level):
             or capture_dict.get('format') != 'npu-cpu-capture-v1' or capture_dict.get('level') != level
             or capture_identity(current) != capture_identity(original)):
         raise ValueError('采集与诊断请求的来源、现场或层级不一致')
+    if capture_dict.get('w8a8_mode') != current.get('model', {}).get('w8a8_mode'):
+        raise ValueError('W8A8 采集与冻结配方不一致')
     return current

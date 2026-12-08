@@ -1,6 +1,7 @@
 """替代 Docker CLI 与 NPU 采集进程，实际运行独立的 PyTorch CPU 子进程。"""
 from contextlib import contextmanager
 from importlib.metadata import version
+import json
 import os
 from pathlib import Path
 import sys
@@ -13,7 +14,7 @@ FIXTURE = Path(__file__).resolve().parent
 IDENTITY = {'container_id': 'a'*64, 'image_id': 'sha256:' + 'b'*64, 'started_at': 'test-start'}
 
 
-def flow(test):
+def flow(test, quantization=None, *, graph_mode=None):
     value = customer.CustomerVerdicts()
     original = value.fixture_model
 
@@ -23,6 +24,11 @@ def flow(test):
         for name in ('host','target','bin'):
             (root/name).mkdir()
         report = get(source)
+        if quantization:
+            report['inputs']['model']['quantization'] = quantization
+        if graph_mode:
+            report['inputs']['service'] = {'command':['--dtype','bfloat16','--compilation-config',
+                                                      json.dumps({'cudagraph_mode':graph_mode})]}
         prep = put(root/'prep.json', {'probe': {'executable': sys.executable,
                    'executable_realpath': str(Path(sys.executable).resolve())}, 'config': {
                    'path': str(root/'host/config.json'), 'runtime_path': str(root/'target/config.json')}})

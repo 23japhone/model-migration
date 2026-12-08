@@ -13,6 +13,41 @@
 
 Qwen3-14B 的单卡 BF16、未量化、同步 Eager 文本路径支持模块级 CPU 重算。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。归档包可用于回查当时的调用。若采集描述只有 `unresolved`，需在启用相应采集能力的 worker 上取得父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 
+### W8A8 Dense 的数值诊断
+
+适配关闭前缀缓存的自有 Docker 服务，支持同步 Eager 单机纯 TP，以及 NPU TP1、TP2 的 `FULL` 和 `PIECEWISE` 图诊断。两端使用同一份 `compressed-tensors` INT8 checkpoint 和 BF16 计算 dtype。权重采用对称逐输出通道 scale，激活采用对称静态逐张量或动态逐 token scale。客户入口沿用 EvalScope 选题和 Token 首差，`task.json` 无新增字段。GPU 预测须有实际出词的 `native_forwards` 及 worker 记录的 `gpu_engine.w8a8`。GPU 端 TP 可独立选择，使用 Eager 或经核验的 CUDA Graph。独立的 GPU/NPU 逐 rank 张量对照继续要求同拓扑。配方不同或缺少证据时，保留已有质量与预测结果，第三层标记证据不足。
+
+每个 Dense 调用的 `w8a8-linear-call-v1` 原件包含模块输入、实际量化 API 的整数码、GEMM 的 INT8 操作数、有效 scale、bias 和结果。静态记录实际输入 scale、逆乘数、零点及组合 `deq_scale`。动态记录量化 API 返回及 GEMM 消费的逐 token scale。行并行按各 rank 本地 K 分片复算动态 scale，跨 TP 数量时 K 分片的变化本身会影响量化误差。NZ 权重由 NPU 观察副本转成逻辑 ND 后归档。多卡原件还记录逻辑 K/N 分片、rank、bias 归属及实际通信的输入、输出和成员次序。
+
+L0 分别比较 INT8 量化码、以实测编码为输入的本地 GEMM、实际通信与模块返回。标准行并行按 TP 组求和，标准列并行在启用 `gather_output` 时按 rank 沿最后一维拼接。普通 QKV 和 gate/up 打包投影保留本地分片，QKV 记录 GQA 的 KV 头复制。通信检查使用各 rank 的实测局部输出，报告另存将各 rank 的 CPU GEMM 串联得到的模块参考。整数码精确比较，浮点输出沿用冻结 dtype 阈值。
+
+L1 按 rank 复采失败调用。通信超差时，从同一次 Eager 或图前向读取组内全部 rank 的实际通信操作数。每个 rank 的输入摘要均复核 L0。若缺少同伴，保留仍可验证的本地数值结论。CPU 参考在采集容器内执行，报告单列 msProbe 原生 `acc_check` 的状态。
+
+目标机器为两种配方分别开新任务，保存模型 revision、权重摘要、镜像摘要、vLLM、vLLM-Ascend、torch_npu/CANN 和设备身份。参考实现基于 vLLM-Ascend v0.30.0 的 Dense INT8 算子实参。Eager 多卡实机首验的 NPU argv 使用 `--dtype bfloat16 --enforce-eager --no-async-scheduling --no-enable-prefix-caching --max-num-seqs 1 --tensor-parallel-size 2`。先通过[量化部署验收](../../vllm-migration-execute/references/quantized-deployment.md)，再从客户入口使用同配方、同评测条件的真实 GPU TP1 逐题基线运行 EvalScope。预量化资产候选需核对 TP2 下的实际投影和量化实现。[静态 TinyLlama](https://huggingface.co/nm-testing/TinyLlama-1.1B-Chat-v1.0-W8A8_channel_weight_static_per_tensor-e2e/blob/main/config.json) · [动态 Qwen3-4B](https://huggingface.co/RedHatAI/Qwen3-4B-Instruct-2507-quantized.w8a8/blob/main/config.json)
+
+出现已确认的质量退化后，按 [GPU 预测采集契约](../../vllm-migration-execute/skills/verify-agent/references/gpu-collection.md#第二遍-gpu-预测)运行 `gpu_collect.py`。复核实际配方、完整词表和前向索引，导回预测包并续接客户任务。两种配方分别覆盖 prefill 首个预测与 decode 后续预测，逐项核查以下证据。
+
+| 阶段 | 实机验收证据 |
+| --- | --- |
+| 任务质量与 Token | 同评测协议下的逐题报告及首差位置，NPU 两个 rank 的同一次实际出词前向，GPU 按自身 TP 保留实际前向证据 |
+| L0 模块 | 两个 rank 的 K/N 分片、整数码、权重和 scale，行并行局部贡献及 all-reduce 输出，各 rank 的 bias 归属，容器内 CPU `execution`。动态正例包含至少两个不同的有效行或 rank scale |
+| L1 API | 局部计算超差命中对应 rank 和量化/GEMM 边界，通信超差时同一前向采齐两个 rank 并报告 `distributed_api`。同时记录 `observed_execution` 和原生 `acc_check` 结果。 |
+
+质量未退化或预测无首差时记为未触发。L0 无数值超差时 L1 同样未触发。实机首验仍待执行。ModelSlim、MoE、TP4 及以上的量化图诊断、FP16 输出、多机和非标准 TP 通信路径另行评估。
+
+#### W8A8 TP1 图模式验收
+
+分别用 `environment.execution_mode=FULL` 和 `PIECEWISE` 启动单卡服务，核对实际 argv 中的 `--compilation-config`、`--tensor-parallel-size 1`、BF16、同步调度、单活动请求和冷前缀设置。两种配方各测 prefill 首个输出和 decode 后续输出，共八个场景。GPU 端记录实际预测模式和量化配方。NPU 端核验目标接受步的一次整图 replay 或有序分段 replay，以及量化算子对应的图段或分段间执行位置。
+
+L0 和 L1 均保存实际量化与 GEMM 边界。动态 scale 随有效行裁剪，逐输出通道 scale 保留完整。跨段检查量化输出、GEMM 输入及动态 scale 的实际来源。可观察到静态或动态 AddRMSNorm+Quant 时，用融合算子的实测输入和输出验证该边界，报告标明 `fused_quantize`，并在 `unobserved_intermediates` 记录融合内部未观测的 RMSNorm 输出。L1 单列原生 `acc_check`，缺少可投影的 API 和参数时注明原因。验收时补测带 padding 的图桶、同桶连续 replay 及已知数值超差。图回退、缺少分段或不可观察的融合边界按其实际状态报告。正式评测无触发样本时，用显式冻结的样本复核第三层，并记录自动触发状态。 [上游融合算子来源](https://github.com/vllm-project/vllm-ascend/blob/v0.30.0/vllm_ascend/compilation/passes/norm_quant_fusion_pass.py)
+
+#### W8A8 TP2 图模式验收
+
+1. 在单机两张 NPU 上以现有客户入口发起任务，分别指定 `environment.execution_mode=FULL` 和 `PIECEWISE`。核对实际启动命令的 `--tensor-parallel-size 2`、BF16、同步调度、单活动请求和冷前缀。静态和动态配方分别存档镜像、量化配置与权重身份。GPU 使用同一 checkpoint 的 Eager 或实际请求重放已核验的 CUDA Graph。
+2. 两种配方在两种模式下各核验 prefill 首个输出及 decode 后续输出，共 8 个场景。对同题评测和预测留档，核对两个 rank 在目标接受步的一次整图重放或各自有序图段。报告图回退、预算耗尽或缺少图段的具体位置。无自然质量退化时，另用冻结单题复核第三层。
+3. 核对 L0 各 rank 的 INT8 码、GEMM 消费的 scale、本地 GEMM 输出和 TP 通信输入输出。行并行核实各 K 分片及 bias 只加一次。若使用启用了输出收集的普通列并行，按标准组顺序核对拼接。动态正例应包含不同的 rank scale。分段图补测量化、GEMM 或通信跨执行段，以及同桶重放和 padding。
+4. 分别验收本地和通信超差。L1 本地用例只归因到异常 rank。通信超差用例只发起一次组内复采，在 `distributed_api` 中核对各 rank 的结果和实际重放位置。原图复算与独立 `acc_check` 单独核验。融合 GEMM 通信、reduce-scatter 与打包投影的输出收集按未适配边界报告。
+
 已签发的单题诊断 JSON 可直接作为下方命令的 `REQUEST`。同一 run-id 重试或通过客户入口 `migrate.py --task … --resume …` 续跑时，L0 都重新执行目标 NPU 前向。调整浮点容差也会产生新的采集回执和模块报告。仅本轮超差的模块调用进入 L1。
 
 #### 在目标机器验收 L0

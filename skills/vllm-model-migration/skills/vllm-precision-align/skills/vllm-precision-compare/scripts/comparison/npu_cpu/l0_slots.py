@@ -92,3 +92,10 @@ def slots(node, expected, path, thresholds, torch, token_rows=None):
         return [{'slot': path, 'result': 'pass', 'criterion': 'scalar', 'value': actual}]
     except DATA_ERRORS as error:
         return [{'slot': path, 'result': 'not_evaluated', 'reason': str(error)}]
+
+
+def conclusion(checks):
+    states = {slot['result'] for slot in checks}
+    if 'fail' in states:
+        return 'fail'
+    return 'not_evaluated' if 'not_evaluated' in states else 'pass'

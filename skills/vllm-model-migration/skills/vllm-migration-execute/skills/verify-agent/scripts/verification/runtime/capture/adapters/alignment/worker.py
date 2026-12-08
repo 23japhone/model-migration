@@ -89,7 +89,11 @@ def select_target(rec, frame, request):
         if rec.runner.vllm_config.cache_config.enable_prefix_caching:
             raise ValueError('定点验收需要关闭前缀复用，以观察本次请求全部真实写入')
         begin(rec)
-    return target_forward(rec.target_plan, frame, request)
+    selected = target_forward(rec.target_plan, frame, request)
+    if selected and rec.target_plan.get('w8a8_mode'):
+        from ..diagnostic.w8a8 import check_runner
+        check_runner(rec.runner)
+    return selected
 
 
 def versions_match(plan, expected, actual):

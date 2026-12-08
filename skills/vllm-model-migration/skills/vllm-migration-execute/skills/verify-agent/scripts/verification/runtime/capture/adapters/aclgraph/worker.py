@@ -39,6 +39,8 @@ class GraphRecorder(Recorder):
             from .diagnostic import GraphDiagnostic
             self.diagnostic = GraphDiagnostic(model, self.architecture, self.rank,
                 max_bytes=self.options.get('graph_diagnostic_bytes', 512 * 1024**2),
+                tp_size=self.world_size,
+                capture_w8a8=(self.world_size in (1, 2) and getattr(runner.model_config,'quantization',None) == 'compressed-tensors'),
                 capture_sizes=runner.compilation_config.cudagraph_capture_sizes)
         self.observer = None
         capability = {}

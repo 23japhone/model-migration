@@ -18,9 +18,29 @@ def target_key(item):
 
 def validate(plan):
     validate_context(plan)
+    if 'w8a8_mode' in plan:
+        validate_w8a8(plan)
     items = plan['targets']
     if plan['level'] not in ('L0','L1') or not isinstance(items,list) or bool(items) != (plan['level']=='L1'):
         raise ValueError('L0 无目标，L1 必须选中已失败模块')
     keys = [target_key(item) for item in items]
     if len(keys) != len(set(keys)) or any(k[0] >= plan['topology']['npu']['tp_size'] for k in keys):
         raise ValueError('模块选择重复或 rank 超出范围')
+    if 'w8a8_peers' in plan:
+        validate_peers(plan)
+
+
+def validate_w8a8(plan):
+    if plan['w8a8_mode'] not in ('static','dynamic'):
+        raise ValueError('W8A8 数值采集需要有效的静态或动态配方')
+    if plan.get('original_graph_trace') and plan['topology']['npu']['tp_size'] not in (1, 2):
+        raise ValueError('首版 W8A8 图诊断需要单机 TP1 或 TP2')
+
+
+def validate_peers(plan):
+    if (plan['level'] != 'L1' or not plan.get('w8a8_mode') or not plan['w8a8_peers']
+            or plan['topology']['npu']['tp_size'] < 2):
+        raise ValueError('W8A8 通信同伴仅用于 L1')
+    keys = [target_key(item) for item in plan['w8a8_peers']]
+    if len(keys) != len(set(keys)) or any(k[0] >= plan['topology']['npu']['tp_size'] for k in keys):
+        raise ValueError('W8A8 通信同伴选择重复或 rank 超出范围')

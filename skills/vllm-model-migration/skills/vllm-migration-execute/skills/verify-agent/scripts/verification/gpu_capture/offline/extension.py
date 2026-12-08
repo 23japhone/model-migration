@@ -7,6 +7,7 @@ from ..graph.config import worker_mode
 from ..runtime import verify_weights
 from .worker import Recording
 from .request import file_backed_loader
+from .w8a8 import profile
 
 
 def cuda_uuid(device):
@@ -34,7 +35,7 @@ def worker_rank(runner, options):
     return rank
 
 
-def gpu_engine(runner, plan):
+def gpu_engine(runner, plan, model_identity=None):
     file_backed_loader(runner.load_config.load_format)
     import torch
     from vllm.model_executor.model_loader import get_model_loader
@@ -51,8 +52,9 @@ def gpu_engine(runner, plan):
         actual['attention_backends'] = sorted({group.backend.get_name() for groups in runner.attn_groups for group in groups})
         actual['compilation_config'] = {'cudagraph_mode':compilation.cudagraph_mode.name,
                                         'cudagraph_capture_sizes':list(compilation.cudagraph_capture_sizes)}
-    if plan and 'gpu_engine' in plan and plan['gpu_engine'] != actual:
-        raise ValueError('实际 GPU 权重加载方式、精度、量化、seed 或版本与第二遍不同')
+    w8a8 = profile(runner)
+    if w8a8 is not None and (not plan or 'w8a8' in plan.get('gpu_engine', {})):
+        actual['w8a8'] = {**w8a8, 'model_identity':model_identity}
     return actual
 
 
@@ -60,7 +62,7 @@ class CaptureExtension:
     def gpu_capture_arm(self, options):
         runner = self.model_runner
         rank = worker_rank(runner, options)
-        actual = gpu_engine(runner, options.get('plan'))
+        actual = gpu_engine(runner, options.get('plan'), options['model_identity'])
         if getattr(self,'_gpu_recording',None):
             raise ValueError('GPU worker 已绑定另一次采集')
         if getattr(self,'_gpu_model_binding',None) != options['model_identity']:
