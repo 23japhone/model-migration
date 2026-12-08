@@ -50,7 +50,7 @@
 GSM8K 派生目录生成默认 main 配置并将 README 纳入摘要，default/main 选择绑定同一测试文件；原始数据和历史回执保留，原生加载证明范围见[布局验证](TESTING.md#2026-11-03-gsm8k-本地子集布局兼容)。物理卡、载体逻辑卡和进程索引分别记录。部署、精度复核与配置导出消费同一映射证据，Atlas A3 双 Chip 的映射已在 Qwen3-4B 独占 TP1 上核验。[设备映射记录](DEVICE_MAPPING_IMPLEMENTATION.md) · [A3 验收](TESTING.md#atlas-a3-单次客户入口验收)
 
 - 客户输入保留 model、environment、accuracy 三组；组内按字段支持缺失、null、整数 -1。模型名、容器名、设备候选池和数据选择按证据解析、冻结；明确 prompt 先于默认值合成，数据集保持名称序列并逐字段补值。
-- EvalScope GSM8K 的 `/data/gsm8k` 缺失且已有有效评测观察时，客户总入口可使用内置配方。显式 preparation 优先，已确认的 default_local 由准备脚本先核验复用。评测和续接绑定准备回执，下载与复用覆盖范围为离线回归。详见[客户观察契约](../skills/vllm-model-migration/references/customer-observations.md#原生数据集目录)。
+- EvalScope GSM8K 的 `/data/gsm8k` 缺失且已有有效评测观察时，客户总入口可使用内置配方。具体条件、复用顺序和实测范围见[客户观察契约](../skills/vllm-model-migration/references/customer-observations.md#原生数据集目录)及[离线验证记录](TESTING.md#缺省-gsm8k-内置配方)。
 - 客户 EvalScope 首次正式准备或显式升级时调用原版安装脚本，默认在独立 CPU 评测镜像内使用 /data/evalscope-venv；续接继承基础 Python/venv，成功后固定实际 EvalScope 版本，操作开关每次明确指定。配置冲突和实际漂移在安装前核验。AISBench 与资产 SDK 保持各自准备流程。
 - 客户新部署通过公开只读观察生成原生模板输入，按模板能力关闭 thinking，功能与普通精度测试共用 `accuracy.max_output_tokens` 指定的输出预算，默认 8192。部署容量纳入两者最大输入长度。三种功能接口须完整结束、真实输入用量一致。固定算术题逐条匹配预设完整答案，未命中的回答交给 Agent 复核。见[功能输入契约](../skills/vllm-model-migration/references/customer-observations.md#功能输入与生成预算)。
 - 完整 EvalScope 流程要求部署功能、全部必需精度项及三个 JSON 的独立 `ready` 回执。msProbe 包装启动后，使用归档证据导出三个 JSON 已通过[离线验证](TESTING.md#msprobe-包装启动后的三文件交付)。性能启动前用 `check_evalscope_handoff.py` 核验环境，容器模式返回同一镜像的启动 argv。A3 的独立消费者已实际读取导出的性能计划并写回，正式压测及下游 Manager 集成待验收。[交接契约](../skills/vllm-model-migration/references/evalscope-installation.md#性能启动前只读核验) · [A3 验收](TESTING.md#atlas-a3-单次客户入口验收)
