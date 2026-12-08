@@ -125,3 +125,15 @@ def ordinary_evidence(req):
             raise ValueError('普通精度来源不唯一或不匹配')
         refs['receipt'] = ref
     return measured.value, refs
+
+
+def json_text(value):
+    # 保留原生十进制数，包括接近阈值时无法用二进制浮点精确表达的有效位。
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, list):
+        return "[" + ",".join(json_text(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ",".join(json.dumps(key, ensure_ascii=False) + ":" + json_text(item)
+                              for key, item in value.items()) + "}"
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)

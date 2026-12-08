@@ -58,7 +58,7 @@ def api_results(row, modules):
 
 
 def project(row, request):
-    detail = {**fields(row, ('result', 'target_status', 'reason', 'diagnostic_request', 'reproduction')),
+    detail = {**fields(row, ('result', 'target_status', 'reason', 'diagnostic_request', 'reproduction', 'cpu_status', 'capture_receipt', 'capture')),
               'tolerance': request['tensor_tolerances']}
     if not row.get('module_report'):
         require(row['result'] in ('awaiting_collection', 'not_reproduced', 'insufficient_evidence'),
@@ -66,6 +66,9 @@ def project(row, request):
         return detail
     l0 = load_report(row['module_report'], 'module-cpu', diagnostic_request=row['diagnostic_request'], capture=row['capture'])
     require(l0['result'] == row['result'] and l0['failed_modules'] == row['failed_modules'], '模块结果与逐题回执不同')
+    if row.get('cpu_status') == 'completed' or 'execution' in l0:
+        from migration_contracts.l0_execution import verify
+        detail['execution'] = verify(l0, sources.bound, row['capture_receipt'])
     captured = sources.bound(row['capture'])
     require(captured['case'] == request['case'] and captured['position'] == request['position'], 'L0 采集题目或位置不符')
     findings = api_results(row, l0['failed_modules'])

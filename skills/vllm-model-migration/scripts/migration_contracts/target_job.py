@@ -71,7 +71,7 @@ def interrupted(signum, frame):
     raise KeyboardInterrupt('目标任务被取消')
 
 
-def execute(path, marker, argv):
+def execute(path, marker, argv, timeout=900):
     subreaper()
     signal.signal(signal.SIGTERM, interrupted)
     meta = {**record(os.getpid()), 'status': 'running'}
@@ -82,7 +82,7 @@ def execute(path, marker, argv):
         data = sys.stdin.buffer.read()
         if marker.exists():raise KeyboardInterrupt('目标启动前已取消')
         child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        stdout, stderr = child.communicate(data, timeout=900)
+        stdout, stderr = child.communicate(data, timeout=timeout)
         code = child.returncode
         meta['status'] = 'completed' if code == 0 else 'failed'
     except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:
@@ -127,8 +127,8 @@ def main():
     marker = path.with_suffix('.cancel')
     if mode == 'cancel':
         print(json.dumps(cancel(path, marker)));return 0
-    if mode != 'run':raise ValueError('目标任务操作无效')
-    return execute(path, marker, sys.argv[3:])
+    if mode not in ('run', 'module-cpu'):raise ValueError('目标任务操作无效')
+    return execute(path, marker, sys.argv[3:], 13800 if mode == 'module-cpu' else 900)
 
 
 if __name__ == '__main__':raise SystemExit(main())

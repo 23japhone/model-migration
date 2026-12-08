@@ -30,18 +30,7 @@ python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision
 
 用固定 prompt 专项复核 40 层 attention 和真实分页缓存时，使用 [attention-replay 的采集与比较入口](../../verify-agent-plus/references/attention-replay.md)。
 
-已有同一目标步的 L0 采集包时，可以单独执行 CPU 比较。将逐题诊断请求和采集包各自的文件引用填入 `REQUEST` 指向的 JSON，把 `REPORT` 指向一个新的输出文件。
-
-```json
-{
-  "diagnostic_request": {"path": "/artifacts/npu-cpu-diagnostic-request.json", "sha256": "<诊断请求文件的 SHA256>"},
-  "capture": {"path": "/artifacts/npu-cpu-capture.json", "sha256": "<L0 采集包文件的 SHA256>"}
-}
-```
-
-```bash
-python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py" --action module-cpu --request "$REQUEST" --output "$REPORT"
-```
+使用已签发的单题诊断请求执行 `precision.py --action tensor`。阶段重新采集并核对 NPU 前向，使用部署回执绑定的容器和 Python 执行模块级 CPU 前向。归档的模块报告可用于回看已有数值。入口命令与跨机器验收步骤见[目标机器验收 L0](../../../references/tensor.md#在目标机器验收-l0)。
 
 在报告中，`coverage.observed_module_calls` 是采集包里的模块调用条数，`coverage.compared_module_calls` 是得到 `pass` 或 `fail` 的调用条数。若后者为 0，先查 `uncovered[].reason`，再核对采集记录的 `reference_hint.kind`。若旧包全部标为 `unresolved` 且没有可用的重算描述，需要用新版 worker 重采该目标步。已有数值超限的调用见 `failed_modules`，可通过 `modules[].slots` 查看各输出槽位的比较结果。[目标步重采与续接](../../../references/tensor.md#客户任务与独立入口)
 

@@ -44,8 +44,6 @@ def input_digest(args, kwargs):
 @unittest.skipUnless(torch, '需要本地 CPU PyTorch')
 class ModuleCPU(unittest.TestCase):
     def setUp(self):
-        from comparison.npu_cpu import l0
-        self.run_stage = l0.run
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
@@ -54,6 +52,12 @@ class ModuleCPU(unittest.TestCase):
         self.rows = []
         self.gaps = []
         self.overrides = {}
+
+    def run_stage(self, request, request_ref):
+        from comparison.npu_cpu import l0
+        capture, size, thresholds = l0.validated(request)
+        report = l0.numeric_report(capture, size, thresholds, torch)
+        return {**report, **request, 'evidence': {'request': request_ref}}
 
     def tensor(self, value):
         tensor = torch.as_tensor(value).detach().contiguous().clone()
@@ -241,7 +245,7 @@ class ModuleCPU(unittest.TestCase):
         self.assertEqual(out['result'], 'mismatch')
         json.dumps(out)
 
-    def test_public_cli_replays_tensors_under_new_frozen_tolerance(self):
+    def test_public_cli_refuses_disk_only_capture_under_new_tolerance(self):
         import subprocess
         self.linear('m', [[8.]])
         self.assertEqual(self.compare()['result'], 'mismatch')
@@ -253,10 +257,9 @@ class ModuleCPU(unittest.TestCase):
         out = self.root / 'out.json'
         run = subprocess.run([sys.executable, '-B', str(SKILL / 'scripts/compare.py'), '--action', 'module-cpu',
                               '--request', request['path'], '--output', str(out)], capture_output=True, text=True)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        report = json.loads(out.read_text())
-        self.assertEqual((report['operation'], report['result']), ('module-cpu', 'aligned'))
-        self.assertEqual(report['capture'], ref(self.root / 'l0.json'))
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn('precision.py', run.stderr)
+        self.assertFalse(out.exists())
 
     def test_native_forward_dtype_is_part_of_output_boundary(self):
         row = self.linear('native', [[7.]])
@@ -351,3 +354,16 @@ class ModuleCPU(unittest.TestCase):
         self.assertEqual(result['modules'][0]['slots'][0]['tolerances'], {'atol': 2**-9, 'rtol': 0.125})
         self.overrides = {'atol': 0., 'rtol': 0.}
         self.assertEqual(self.compare()['result'], 'mismatch')
+
+
+class ContainerMounts(unittest.TestCase):
+    def test_unique_bind_and_shadowed_destination(self):
+        from comparison.npu_cpu.container.execution import transport
+        source = Path('/host/capture/rank0/x.pt')
+        base = {'Type': 'bind', 'Source': '/host/capture', 'Destination': '/worker'}
+        self.assertEqual(transport.mapped(source, [base]), '/worker/rank0/x.pt')
+        overlapping = {'Type': 'bind', 'Source': '/host/capture/rank0', 'Destination': '/other'}
+        shadow = {'Type': 'volume', 'Source': '/volume', 'Destination': '/worker/rank0'}
+        for mounts in ([], [base, overlapping], [base, shadow]):
+            with self.subTest(mounts=mounts), self.assertRaises(ValueError):
+                transport.mapped(source, mounts)

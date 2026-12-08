@@ -20,12 +20,12 @@ def terminate(process):
             return '','自有CLI管道未关闭；资源交接需复核',True
 
 
-def call(argv,timeout,attempt,label):
+def call(argv,timeout,attempt,label, *, input_text=None):
     process=None;failure=None;uncertain=False;stdout=stderr='';cancelled=False
     try:
-        process=subprocess.Popen(argv,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,
+        process=subprocess.Popen(argv,stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,
             cwd=attempt,start_new_session=os.name=='posix',env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'})
-        try:stdout,stderr=process.communicate(timeout=timeout)
+        try:stdout,stderr=process.communicate(input=input_text,timeout=timeout)
         except (subprocess.TimeoutExpired,KeyboardInterrupt) as error:
             failure=type(error).__name__;cancelled=isinstance(error,KeyboardInterrupt)
             previous={sig:signal.signal(sig,signal.SIG_IGN) for sig in (signal.SIGINT,signal.SIGTERM)}

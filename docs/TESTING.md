@@ -2,6 +2,10 @@
 
 以下命令从仓库根执行，控制解释器为 `python3`（要求 3.10+；本次观察为 3.12.12）。`-B` 避免写入源码字节码缓存。每块命令独立执行并记录结果，不能因上一块失败漏掉无依赖检查。不安装缺失工具，不把文档检查扩大为下载、服务启动或 NPU 任务。
 
+## L0 容器内 CPU 复算
+
+离线客户入口回归覆盖宿主禁止导入 PyTorch、独立 CPU 子进程与不同挂载路径、Qwen3 prefill/decode、容差变更后重新取证、容器重启、张量损坏和预测未复现。该测试用替身模拟 NPU 与 Docker CLI。真机复核步骤见[在目标机器验收 L0](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#在目标机器验收-l0)。
+
 ## 当前验证基准
 
 ### 已声明量化模型的部署验收

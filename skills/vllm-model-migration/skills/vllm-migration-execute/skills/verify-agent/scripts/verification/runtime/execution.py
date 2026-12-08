@@ -4,6 +4,7 @@ import uuid
 
 from . import command
 from device_contract import SELECTORS
+from migration_contracts import target_job
 
 
 def docker_prefix(resource, environment, flags=()):
@@ -18,7 +19,7 @@ def prefix(request, resource):
     start = []
     if request['runtime']['kind'] == 'docker':
         start = docker_prefix(resource, request['runtime']['env'], ('-i',))
-    code = Path(__file__).with_name('job.py').read_text()
+    code = Path(target_job.__file__).read_text()
     absent = [key for key in SELECTORS if key not in request['runtime']['env']]
     code = 'import os\nfor key in ' + repr(absent) + ': os.environ.pop(key, None)\n' + code
     return [*start, python, '-B', '-c', code, 'run', uuid.uuid4().hex, python]

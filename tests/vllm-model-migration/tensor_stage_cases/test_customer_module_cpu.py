@@ -1,12 +1,14 @@
-"""从客户入口补交 L0，实算 CPU Linear，再调容差复用同一份实物。"""
+"""从客户入口重采 L0，在模拟容器的独立进程实算 CPU，验证续跑及调容差的边界。"""
 from importlib.util import find_spec
 from pathlib import Path
 import sys
+import os
+from unittest.mock import patch
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tensor_alignment'))
-import test_customer_verdicts as customer
+from l0_fixture import runtime
 import test_module_cpu as cpu
 from build_tensor_stage_fixture import get, put, token_bundle
 
@@ -33,9 +35,7 @@ class CustomerModuleCPU(unittest.TestCase):
         from qwen3_fixture import captured
         for phase in ('prefill', 'decode'):
             with self.subTest(phase=phase):
-                flow = customer.CustomerVerdicts()
-                flow.setUp()
-                self.addCleanup(flow.doCleanups)
+                flow = runtime.flow(self)
                 first = flow.invoke([])
                 predictions = predictions_for_phase(flow.root, first['task_quality'][0]['report'], phase)
                 second = flow.invoke(predictions, previous=first, tensor_only=True)
@@ -52,7 +52,8 @@ class CustomerModuleCPU(unittest.TestCase):
                     'diagnostic_request':diagnostic, 'evidence_kind':'synthetic', 'targets':[], 'uncovered':gaps,
                     'modules':rows, 'topology':{'tp_size':1, 'devices':['0']}, 'reproduction':{'status':'reproduced',
                     'original':diag['predictions']['npu'], 'position':diag['position']}})
-                result = flow.invoke([*predictions, capture], previous=second, tensor_only=True)
+                with runtime.enabled(flow, capture):
+                    result = flow.invoke([*predictions, capture], previous=second, tensor_only=True)
                 case, = result['alignment_summary']['operator_tensor']['cases']
                 self.assertEqual(case['result'], 'aligned', case)
                 report = get(case['module_report'])
@@ -78,7 +79,8 @@ class CustomerModuleCPU(unittest.TestCase):
         target = next(r for r in payload['modules'] if r['module_path'].endswith('.mlp'))
         target['output'] = material.tensor(cpu.torch.full(target['output']['shape'], 100., dtype=cpu.torch.bfloat16))
         bad = put(flow.root/'bad-mlp.json', payload)
-        result = flow.invoke([*predictions, bad], previous=previous, tensor_only=True)
+        with runtime.enabled(flow, bad):
+            result = flow.invoke([*predictions, bad], previous=previous, tensor_only=True)
         case, = result['alignment_summary']['operator_tensor']['cases']
         identity = {k: target[k] for k in ('module_path', 'occurrence', 'rank', 'input_sha256')}
         self.assertEqual(case['result'], 'mismatch')
@@ -90,9 +92,7 @@ class CustomerModuleCPU(unittest.TestCase):
         self.assertFalse(report['uncovered'])
 
     def test_failed_occurrence_only_and_recompare_on_tolerance_change(self):
-        flow = customer.CustomerVerdicts()
-        flow.setUp()
-        self.addCleanup(flow.doCleanups)
+        flow = runtime.flow(self)
         first = flow.invoke([])
         quality = first['task_quality'][0]['report']
         predictions = [token_bundle(flow.root, quality, side) for side in ('npu', 'gpu')]
@@ -110,7 +110,8 @@ class CustomerModuleCPU(unittest.TestCase):
             'diagnostic_request': diagnostic, 'evidence_kind': 'synthetic', 'targets': [], 'uncovered': [],
             'modules': material.rows, 'topology': {'tp_size': 1, 'devices': ['0']},
             'reproduction': {'status': 'reproduced', 'original': diag['predictions']['npu'], 'position': diag['position']}})
-        third = flow.invoke([*predictions, capture], previous=second, tensor_only=True)
+        with runtime.enabled(flow, capture):
+            third = flow.invoke([*predictions, capture], previous=second, tensor_only=True)
         case, = third['alignment_summary']['operator_tensor']['cases']
         self.assertEqual(case['result'], 'mismatch', case)
         self.assertEqual(third['alignment_summary']['operator_tensor']['result'], 'mismatch')
@@ -119,24 +120,48 @@ class CustomerModuleCPU(unittest.TestCase):
         self.assertEqual(only['target'], case['failed_modules'][0])
         self.assertTrue(only['reason'])
         self.assertEqual(case['failed_apis'], [])
-        target = only['target']
-        api_name = 'NPU.npu_fusion_attention.0.forward'
-        dump = put(flow.root/'scoped-dump.json', {'framework': 'pytorch', 'task': 'tensor', 'level': 'L1',
-            'dump_data_dir': 'dump_tensor_data', 'data': {api_name: {
-                'input_args': [{'type': 'int', 'value': 1}], 'input_kwargs': {}, 'output': [{'type': 'int', 'value': 1}]}}})
-        selected = {**target, 'ordinal': 1, 'module_type': changed['module_type'], 'forward_id': 'retry-forward',
-                    'dump_json': dump, 'dump_files': [], 'api_names': [api_name]}
-        api_capture = put(flow.root/'apis.json', {**get(capture), 'level': 'L1', 'targets': [target], 'modules': [selected]})
-        observed = flow.invoke([*predictions, capture, api_capture], previous=third, tensor_only=True)
-        measured, = observed['alignment_summary']['operator_tensor']['cases']
-        self.assertEqual((measured['result'], measured['failed_apis'], measured['uncovered_apis']), ('mismatch', [], []))
-        api, = measured['l1']
-        native = get(api['api_report'])
-        self.assertEqual(native['uncovered'][0]['status'], 'missing_evidence')
-        self.assertEqual(native['uncovered'][0]['api'], api_name)
+        self.assertEqual(case['execution']['device'], 'cpu')
+        self.assertEqual(case['execution']['identity'], runtime.IDENTITY)
         flow.raw['accuracy']['tensor_alignment'] = {'atol': 2, 'rtol': 0}
-        fourth = flow.invoke(predictions, previous=observed, tensor_only=True)
+        with runtime.enabled(flow, capture):
+            fourth = flow.invoke(predictions, previous=third, tensor_only=True)
         current, = fourth['alignment_summary']['operator_tensor']['cases']
-        self.assertEqual((current['capture'], current['result'], current['l1']), (capture, 'aligned', []))
+        self.assertEqual((current['result'], current['l1']), ('aligned', []))
+        self.assertNotEqual(case['capture'], current['capture'])
+        for key in ('trace_id', 'forward_id', 'attempt_id'):
+            self.assertNotEqual(case['execution'][key], current['execution'][key])
         self.assertEqual(fourth['task_quality_conclusion'], third['task_quality_conclusion'])
         self.assertEqual(fourth['token_alignment'], third['token_alignment'])
+
+    def test_resume_rechecks_forward_container_and_mapped_bytes(self):
+        flow = runtime.flow(self)
+        first = flow.invoke([])
+        predictions = predictions_for_phase(flow.root, first['task_quality'][0]['report'], 'decode')
+        material = cpu.ModuleCPU()
+        material.setUp()
+        self.addCleanup(material.doCleanups)
+        material.linear('linear', [[7.]])
+        template = put(flow.root/'template-input.json', {'modules': material.rows, 'uncovered': [],
+                       'topology': {'tp_size': 1, 'devices': ['0']}})
+        previous = first
+        for mode, expected in [('ok', 'aligned'), ('restart', 'insufficient_evidence'),
+                               ('corrupt', 'insufficient_evidence'), ('no_forward', 'not_reproduced')]:
+            with self.subTest(mode=mode), runtime.enabled(flow, template), patch.dict(os.environ, {
+                    'FIXTURE_MODE':mode, 'NO_REPRO':str(int(mode=='no_forward'))}):
+                receipt = flow.invoke(predictions, previous=previous, tensor_only=True)
+                case, = receipt['alignment_summary']['operator_tensor']['cases']
+                self.assertEqual(case['result'], expected, case)
+                self.assertFalse(case.get('l1'))
+                if mode == 'restart':
+                    self.assertEqual(case['cpu_status'], 'blocked')
+                    self.assertIn('启动身份变化', case['reason'])
+                    self.assertNotIn('module_report', case)
+                if mode == 'corrupt':
+                    self.assertEqual(case['cpu_status'], 'completed')
+                    report = get(case['module_report'])
+                    self.assertEqual(report['coverage']['compared_module_calls'], 0)
+                    self.assertIn(str(flow.root/'target'), report['uncovered'][0]['reason'])
+                if mode == 'no_forward':
+                    self.assertNotIn('cpu_status', case)
+                    self.assertEqual(case['reproduction']['status'], 'not_reproduced')
+                previous = receipt
