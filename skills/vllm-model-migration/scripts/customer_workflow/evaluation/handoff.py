@@ -21,8 +21,9 @@ def environment(value, row):
     recovered = history.recovered(value, row)
     options = recovered['options']
     if 'evalscope_install_selection' in value:
-        selected = history.recorded(value)['options']
-        if any(selected[key] != options[key] for key in ('python', 'venv')):
+        selected = history.recorded(value)
+        if (any(selected['options'][key] != options[key] for key in ('python', 'venv'))
+                or selected.get('container') != recovered.get('container')):
             raise ValueError('初始安装选择与成功请求不一致，要求新 run-id')
     if any(installation['install'].get(flag) for flag in ('help', 'dry_run')):
         raise ValueError('帮助或预览请求不能交接环境')
@@ -31,18 +32,27 @@ def environment(value, row):
 
 def result_identity(result, options):
     cli = result.get('evalscope_executable')
-    scripts = Path(history.runtime_python(options['venv'])).parent
+    scripts = Path(history.runtime_python(options['venv'], 'runtime' in result)).parent
     if cli not in [str(scripts / name) for name in ('evalscope', 'evalscope.exe')]:
         raise ValueError('安装 CLI 与已绑定 venv 不一致')
     expected = {'benchmark_python': result['python'], 'venv': result['venv'],
                 'evalscope_executable': cli, 'evalscope_version': result['evalscope_version']}
     original = result.get('performance_handoff')
-    fields(original, ('benchmark_python', 'evalscope_executable', 'evalscope_version', 'env'), ('venv',))
+    fields(original, ('benchmark_python', 'evalscope_executable', 'evalscope_version', 'env'), ('venv', 'runtime'))
+    if 'runtime' in result or 'runtime' in original:
+        from evalscope_container import validate
+        runtime = result.get('runtime')
+        validate(runtime)
+        if original.get('runtime') != runtime:
+            raise ValueError('性能交接镜像与安装回执不一致')
+        expected['runtime'] = runtime
     if any(original[key] != expected[key] for key in expected if key in original):
         raise ValueError('性能交接字段与成功安装结果不一致')
     fields(original['env'], ('PATH',))
     if not isinstance(original['env']['PATH'], str) or '\0' in original['env']['PATH']:
         raise ValueError('历史交接 PATH 无效')
+    if 'runtime' in expected:
+        expected['env'] = original['env']
     return expected
 
 
@@ -78,5 +88,9 @@ def load(value, run_id):
         sources.bound(ref)
     protected = sources.paths(manifest, Path(value['customer_manifest']['path']).parent)
     protected.extend(Path(ref['path']) for ref in refs.values())
-    protected.append(Path(result['venv']))
+    if 'runtime' in result:
+        from .handoff_container import inputs
+        result['read_mounts'] = inputs(manifest)
+    else:
+        protected.append(Path(result['venv']))
     return result, refs, protected

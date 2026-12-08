@@ -1,5 +1,7 @@
 """联合子集质量测量复用普通评测的 HTTP 记录和图回查。"""
-from ..evidence import load, write
+from urllib.parse import urlsplit
+
+from ..evidence import load, sha256, write
 from ..runtime.capture import recording
 from ..runtime.evalscope import graph
 from ..runtime.evalscope.completion import validate_response
@@ -18,6 +20,32 @@ def run(measurement, attempt, tasks, native):
         path = attempt / 'graph-proxy-config.json'
         write(path, {**value, 'api_url': endpoint + '/v1'})
         return native(measurement, attempt, path)
+
+
+def execution_files(root, tasks):
+    if not tasks or 'graph_scope' not in tasks[0]:
+        return {}
+    paths = (root/'graph-proxy-config.json', root/'scope/http-capture/index.json')
+    return {str(path): sha256(path) for path in paths}
+
+
+def execution_suffix(root, files, config, tasks):
+    proof = execution_files(root, tasks)
+    if not proof:
+        return ['run', str(root/'effective-config.json')]
+    if any(files.get(path) != digest for path, digest in proof.items()):
+        raise ValueError('图模式质量测量缺少原始代理配置或 HTTP 索引的摘要绑定')
+    capture = load(root/'scope/http-capture/index.json')
+    proxy = capture['proxy_url']
+    upstream = capture['upstream_url']
+    if (proxy != 'http://127.0.0.1:' + str(urlsplit(proxy).port)
+            or config['api_url'].rstrip('/') != upstream.rstrip('/') + '/v1'
+            or any(task['endpoint'] != upstream for task in tasks)):
+        raise ValueError('图模式 HTTP 记录器与原始服务或回环代理不一致')
+    path = root/'graph-proxy-config.json'
+    if load(path) != {**config, 'api_url': proxy + '/v1'}:
+        raise ValueError('图模式执行配置与原始配置、代理地址不一致')
+    return ['run', str(path), 'graph']
 
 
 def ledger(root, tasks):

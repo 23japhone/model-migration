@@ -33,6 +33,21 @@ RAW = """+----------------------------------------------------------------------
 | No running processes found in NPU 2                                                            |
 +===========================+===============+====================================================+
 """
+A3 = """| npu-smi 26.1.1 Version: 26.1.1 |
+| NPU Name | Health | Power(W) Temp(C) Hugepages-Usage(page) |
+| Chip Phy-ID | Bus-Id | AICore(%) Memory-Usage(MB) HBM-Usage(MB) |
+| 1 Ascend910 | OK | 213.7 60 0 / 0 |
+| 0 2 | 0000:99:00.0 | 0 0 / 0 3134 / 65536 |
+| 1 Ascend910 | OK | - 61 0 / 0 |
+| 1 3 | 0000:9B:00.0 | 100 0 / 0 29672 / 65536 |
+| 4 Ascend910 | OK | 200 61 0 / 0 |
+| 0 8 | 0000:8D:00.0 | 0 0 / 0 3173 / 65536 |
+| 4 Ascend910 | OK | - 61 0 / 0 |
+| 1 9 | 0000:8F:00.0 | 0 0 / 0 2883 / 65536 |
+| NPU Chip | Process id | Process name | Process memory(MB) | Process id in container |
+| 1 1 | 4321 | python | 13450 | NA |
+| No running processes found in NPU 4 |
+"""
 SPEC = {'weight_bytes': 1000, 'kv_bytes_per_token': 2, 'context_tokens': 100,
         'runtime_bytes_per_device': 100, 'allowed_tp': [1, 2], 'memory_fraction': .9}
 IDENTITY = {'hostname': 'synthetic-host', 'boot_id': 'synthetic-boot'}
@@ -46,6 +61,24 @@ class CapacityTableTests(unittest.TestCase):
                 self.assertEqual(parse(raw), [
                     {'id': 1, 'total_bytes': 65536 * 1048576, 'free_bytes': 44003 * 1048576, 'occupied': True},
                     {'id': 2, 'total_bytes': 65536 * 1048576, 'free_bytes': 62118 * 1048576, 'occupied': False}])
+
+    def test_a3_maps_busy_chip_and_empty_group_to_physical_ids(self):
+        from verification.devices.capacity_table import parse
+        devices = parse(A3)
+        self.assertEqual([(row['id'], row['occupied']) for row in devices],
+                         [(2, False), (3, True), (8, False), (9, False)])
+        self.assertEqual(devices[-1]['free_bytes'], (65536 - 2883) * 1048576)
+
+    def test_a3_rejects_incomplete_or_conflicting_process_and_capacity(self):
+        from verification.devices.capacity_table import parse
+        invalid = [A3.replace('| No running processes found in NPU 4 |\n', ''),
+                   A3 + '| No running processes found in NPU 1 |\n',
+                   A3.replace('| 1 1 | 4321', '| 1 2 | 4321'),
+                   A3.replace('| 1 9 | 0000:8F:00.0 | 0 0 / 0 2883 / 65536 |\n', ''),
+                   A3.replace('| 1 9', '| 0 9'), A3.replace('| 1 9', '| 1 8')]
+        for raw in invalid:
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                parse(raw)
 
     def test_unknown_incomplete_and_contradictory_tables_are_rejected(self):
         from verification.devices.capacity_table import parse

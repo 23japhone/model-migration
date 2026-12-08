@@ -44,6 +44,56 @@ class StageSummaryTests(unittest.TestCase):
                 conclusions=decisions, baseline_requested=True, targets_requested=True)
         summary.collect_result(raw, self.stage, 'eval-1', source)
 
+    def reuse(self):
+        self.evaluation()
+        row = self.stage['tasks']['evaluations']['eval-1']
+        original = evidence.bound(row['receipt'])
+        original.update(run_id='prior-stage', report_path=row['receipt']['path'])
+        source = self.file('evaluation.json', original)
+        item = self.request['evaluations'][0]
+        item['result'] = source
+        row.update(receipt=source, mode='reuse')
+        check_dir = self.attempt/'children/evaluations/eval-1-reuse-check/run-1/verify-agent-plus/attempt'
+        check_dir.mkdir(parents=True)
+        path = check_dir/'precision-manifest.json'
+        checked = {**original, 'operation': 'analyze', 'run_id': 'run-1', 'inputs': {'source': source},
+                   'report_path': str(path), 'evidence': {'source': source['path']},
+                   'conclusions': {'evaluation_validity': 'pass', 'precision_target': 'not_evaluated',
+                                   'comparability': 'not_evaluated'}}
+        evidence.write(path, checked)
+        row['revalidation'] = evidence.ref(path)
+        summary.collect_result(original, self.stage, 'eval-1', source)
+        return row, checked
+
+    def test_current_entry_accepts_analyzed_result_from_an_earlier_stage_id(self):
+        self.reuse()
+        self.finish(0)
+
+    def test_entry_rejects_replaced_reuse_declaration_or_wrong_analysis(self):
+        row, checked = self.reuse()
+        item = self.request['evaluations'][0]
+        source = item['result']
+        for changes in ({'run_id': 'prior-stage'}, {'operation': 'run'}, {'inputs': {'source': item['request']}},
+                        {'evidence': {'source': item['request']['path']}}, {'success': False},
+                        {'detailed_report': {'measurements': [{'valid': True, 'metrics': {'accuracy': 0.1}}]}}):
+            with self.subTest(changes=changes):
+                path = Path(checked['report_path'])
+                evidence.write(path, {**checked, **changes})
+                row['revalidation'] = evidence.ref(path)
+                with self.assertRaises(ValueError):
+                    self.finish(0)
+        evidence.write(path, checked)
+        row['revalidation'] = evidence.ref(path)
+        item['result'] = item['request']
+        with self.assertRaises(ValueError):
+            self.finish(0)
+        item.pop('result')
+        row.pop('revalidation')
+        row.pop('mode')
+        self.assertEqual(row['receipt'], source)
+        with self.assertRaisesRegex(ValueError, 'run 身份'):
+            self.finish(0)
+
     def automatic(self):
         runner.auto_diagnoses(self.request, self.root, self.attempt, self.stage, 10, 'run')
 

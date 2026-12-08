@@ -56,7 +56,7 @@ def measurement_settings(baseline, source, context):
     # GPU 提供比较范围，本端原生工具和推理参数来自本端配置。
     settings = {key: baseline[key] for key in ('dataset', 'scores', 'subset_list') if key in baseline}
     settings.update(evaluator='evalscope')
-    environment = source.get('evaluator_environment') or context.get('evaluator') or {}
+    environment = source.get('evaluator_environment') or context.get('evaluators', {}).get('evalscope') or context.get('evaluator') or {}
     if environment.get('version') not in (None, 'latest'):
         settings['evaluator_version'] = environment['version']
     for key in ('prompt_config', 'generation_config', 'scoring_config'):

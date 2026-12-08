@@ -7,7 +7,7 @@ import signal
 import subprocess
 
 from migration_prepare.results import output_parent, write_json, safe_text
-from evalscope_installation import normalize, protect, legacy
+from evalscope_installation import legacy
 from . import environment, evaluator, image
 
 
@@ -19,13 +19,13 @@ def validate(value, parent):
     if not isinstance(value, dict):
         raise ValueError('客户准备请求必须是对象')
     allowed = {'environment': {'operation', 'packages', 'versions'},
-               'evalscope_environment': {'operation', 'install'},
+               'evalscope_environment': {'operation', 'install', 'container'},
                'image': {'operation', 'reference', 'platform'}}
     operation = value.get('operation')
     if operation not in allowed or value.keys() - allowed[operation]:
         raise ValueError('未知客户准备操作或字段')
     if operation == 'evalscope_environment':
-        protect(normalize(value.get('install', {})), [parent.parent.parent])
+        evaluator.install_options(value, [parent.parent.parent])
         legacy(parent)
     return operation
 
@@ -61,7 +61,7 @@ def main():
         operation = validate(value, parent)
         source = args.request.resolve()
         if operation == 'evalscope_environment':
-            protect(normalize(value.get('install', {})), [source])
+            evaluator.install_options(value, [source])
         if source.is_relative_to(parent) or parent.is_relative_to(source):
             raise ValueError('准备输出与请求来源重叠')
         if args.plan:

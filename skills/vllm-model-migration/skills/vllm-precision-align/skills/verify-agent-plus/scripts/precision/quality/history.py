@@ -7,6 +7,7 @@ from ..evidence import begin, bound, finish, load, record, verify_files
 from ..history import process_succeeded
 from ..inputs import deployment
 from ..runtime.evalscope.configuration import load_config, validate
+from ..runtime.evalscope.jobs import read_expected_config
 from . import runtime
 from .native import measure
 from .protocol import check_assets, check_config, ref, stable_ids, subset_assets
@@ -33,11 +34,11 @@ def semantic_config(raw):
     return result
 
 
-def expected_context(request, original_raw):
+def expected_context(request, original_raw, original_config_sha=None):
     ev = request['measurement']['evaluator']
     if ref(ev['config']['path']) != ev['config']:
         raise ValueError('期望配置已变化')
-    raw = load_config(ev['config']['path'])
+    raw = original_raw if original_config_sha == ev['config']['sha256'] else read_expected_config(ev)
     if semantic_config(raw) != semantic_config(original_raw):
         raise ValueError('既有测量的有效任务、样本或生成配置不匹配')
     _, _, handoff = deployment(request['measurement']['deployment'])
@@ -67,8 +68,9 @@ def source_integrity(root, files):
     if config.get('collect_perf') is not False or config.get('debug') is not False:
         raise ValueError('历史质量测量未固定纯评分配置')
     process = load(root/'process-scope/process.json')
-    if (not process_succeeded(process)
-            or process.get('argv', [])[-2:] != ['run', str(root/'effective-config.json')]):
+    from .graph import execution_suffix
+    suffix = execution_suffix(root, files, config, load(root/'quality-index.json')['tasks'])
+    if not process_succeeded(process) or process.get('argv', [])[-len(suffix):] != suffix:
         raise ValueError('原生测量进程及实际配置未完成绑定')
 
 
@@ -78,7 +80,7 @@ def check_original_coverage(original, expected):
     source_integrity(root, details['files'])
     if expected:
         raw = load(root/'original-config.json')
-        current = expected_context(expected, raw)
+        current = expected_context(expected, raw, original['inputs']['measurement']['evaluator']['config']['sha256'])
         env = load(root/'environment.json')
         check_historical_config(expected, raw, load(root/'effective-config.json'), env)
         if current != details['stable_samples']:
@@ -135,6 +137,9 @@ def original_config(original, files):
     if len(candidates) != 1:
         raise ValueError('缺少唯一的已固定原配置')
     verify_files({str(candidates[0]): files[str(candidates[0])]})
+    parsed = str(folder / 'parsed-source-config.json')
+    if parsed in files:
+        return bound({'path': parsed, 'sha256': files[parsed]})
     return load_config(candidates[0])
 
 
@@ -152,7 +157,7 @@ def ordinary_conditions(original, expected):
     p = expected['protocol']
     check_version(conditions, p)
     raw = original_config(original, details['files'])
-    stable = expected_context(expected, raw)
+    stable = expected_context(expected, raw, original['inputs']['evaluator']['config']['sha256'])
     tasks = details['tasks']
     if [t['subset'] for t in tasks] != p['subsets'] or {t['benchmark'] for t in tasks} != {p['dataset']}:
         raise ValueError('历史测量未覆盖指定范围')

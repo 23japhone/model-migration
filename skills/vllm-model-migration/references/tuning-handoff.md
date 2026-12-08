@@ -9,7 +9,7 @@
 
 ## 共用评测环境交接
 
-环境信息通过客户内部 environment 回执与独立核验结果传递，不增加三个 JSON 的字段。性能启动前，Agent 必须调用 [check_evalscope_handoff.py](../scripts/check_evalscope_handoff.py)，只在 ready 后采用本次返回的 benchmark_python、venv、CLI、版本及进程 env；不直接重放安装回执中的旧 PATH。将 Python 填入性能侧已有 benchmark_python，以 argv 列表和子进程 env 传递，保存实际性能解释器及 EvalScope 命令路径并逐项核对。核验失败阻塞性能启动，不改写历史基线，也不安装修复。接口、失败分类及串行约定见[启动前核验契约](evalscope-installation.md#性能启动前只读核验)。
+环境信息通过客户内部 environment 回执与独立核验结果传递，不增加三个 JSON 的字段。性能启动前，Agent 必须调用 [check_evalscope_handoff.py](../scripts/check_evalscope_handoff.py)，取得 ready 后，将性能命令参数追加到 `performance_handoff.launch.evalscope_argv`。需要运行 Python 时使用 `launch.python_argv`。两个前缀都绑定相同的镜像、容器内 PATH 和只读输入。历史宿主机安装回执继续使用已核验的 benchmark_python 和进程 env。保存实际进程的解释器、CLI、版本和退出状态。接口、失败分类及串行约定见[启动前核验契约](evalscope-installation.md#性能启动前只读核验)。
 
 本仓不运行性能任务或自动修改性能插件。核验 ready 仅表示环境交接就绪；缺两端实际运行证据时不能报告共用成功。EvalScope 版本绑定不代表全部依赖锁定。
 

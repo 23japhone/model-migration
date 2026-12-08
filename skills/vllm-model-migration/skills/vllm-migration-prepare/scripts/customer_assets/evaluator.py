@@ -5,7 +5,8 @@ from pathlib import Path
 import sys
 import shutil
 
-from evalscope_installation import arguments, normalize, protect
+from evalscope_installation import arguments, normalize, protect, validate_container
+from evalscope_container.build import build
 from skill_paths import plugin_root
 from . import environment
 
@@ -47,8 +48,7 @@ def ready(result, options):
     package = 'evalscope[perf]' + ('==' + options['version'] if 'version' in options else '')
     if result.get('package') != package:
         raise ValueError('安装返回的软件包与请求不一致')
-    return {**result, 'method': 'install_evalscope', 'versions': {'evalscope': version},
-            'performance_handoff': performance_handoff(result)}
+    return {**result, 'method': 'install_evalscope', 'versions': {'evalscope': version}}
 
 
 def performance_handoff(result):
@@ -61,9 +61,37 @@ def performance_handoff(result):
             'evalscope_executable': resolved, 'evalscope_version': result['evalscope_version']}
 
 
+def install_options(value, roots):
+    docker = 'container' in value
+    if docker:
+        validate_container(value['container'])
+    options = normalize(value.get('install', {}), container=docker)
+    protect(options, roots, container=docker)
+    return options
+
+
+def container_install(value, options, attempt):
+    if options.get('dry_run'):
+        from install_evalscope import build_install_command
+        python = options['venv'] + '/bin/python'
+        argv = build_install_command(python, options.get('version'), options.get('upgrade', False))
+        plan = {'status': 'planned', 'python': python, 'venv': options['venv'], 'command': argv}
+        return {'status': 'not_run', 'mode': 'dry_run', 'plan': plan, 'container': value['container']}
+    runtime, output = build(value['container'], options, attempt, environment.command)
+    result = trailing_json(output['installer_stdout'])
+    checked = ready(result, options)
+    directory = str(Path(checked['evalscope_executable']).parent)
+    path = directory + ':' + output['image_path']
+    handoff = {'benchmark_python': result['python'], 'venv': result['venv'], 'env': {'PATH': path},
+               'evalscope_executable': result['evalscope_executable'],
+               'evalscope_version': result['evalscope_version'], 'runtime': runtime}
+    return {**checked, 'runtime': runtime, 'performance_handoff': handoff}
+
+
 def install(value, attempt):
-    options = normalize(value.get('install', {}))
-    protect(options, [attempt])
+    options = install_options(value, [attempt])
+    if 'container' in value and not options.get('help'):
+        return container_install(value, options, attempt)
     argv = [sys.executable, '-B', str(plugin_root() / 'scripts/install_evalscope.py'), *arguments(options)]
     run = environment.logged_call(argv, attempt, 'evalscope-install', 1800)
     if run.returncode:
@@ -76,4 +104,4 @@ def install(value, attempt):
         if result.get('status') != 'planned':
             raise ValueError('安装预览未返回 planned')
         return {'status': 'not_run', 'mode': 'dry_run', 'plan': result}
-    return ready(result, options)
+    return {**ready(result, options), 'performance_handoff': performance_handoff(result)}

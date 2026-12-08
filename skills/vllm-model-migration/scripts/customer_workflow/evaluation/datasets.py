@@ -54,7 +54,9 @@ def bind_prepared(session, task, job, prepared, observations, work_root):
         return values
     request = catalog_request(task, job, reference, observations)
     evaluator = environment(observations, 'evalscope')
+    if 'runtime' in evaluator:
+        request.update(runtime=evaluator['runtime'], evaluator_python=evaluator['python'])
     result = effects.operation(session, job['id'] + '-catalog', 'verify-agent-plus', request, work_root,
-                               python=evaluator['python'], entry='catalog.py')
+                               python=None if 'runtime' in evaluator else evaluator['python'], entry='catalog.py')
     values['subset'] = bound_subset(result, request, job, prepared, evaluator)
     return values

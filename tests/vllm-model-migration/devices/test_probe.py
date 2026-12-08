@@ -116,6 +116,21 @@ MAP_910B2_CAPTURE = (
 
 
 class InventoryTests(unittest.TestCase):
+    def test_a3_mapping_distinguishes_board_and_physical_device_ids(self):
+        raw = """NPU ID Chip ID Chip Logic ID Chip Phy-ID Chip Name
+4 0 2 8 Ascend910
+4 1 3 9 Ascend910
+4 2 - - Mcu
+"""
+        observed = inventory.mapping(raw)
+        self.assertEqual(observed, {(4, 0): {'physical_id': 8, 'host_logical_id': 2},
+                                    (4, 1): {'physical_id': 9, 'host_logical_id': 3}})
+        rows = "| NPU Chip | Process id | Process name | Process memory(MB) | Process id in container |\n" \
+               "| 4 1 | 111 | python | 1000 | NA |\n"
+        self.assertEqual(inventory.processes(rows, observed)[0]['device'], 9)
+        with self.assertRaises(ValueError):
+            inventory.mapping(raw.replace('3 9', '3 8'))
+
     def test_retains_chip_and_normalizes_physical_id(self):
         result = inventory.processes(PROCESSES, inventory.mapping(MAP))
         self.assertEqual([(r['device'], r['chip_id'], r['pid']) for r in result], [(4, 0, 111), (7, 0, 222)])

@@ -5,6 +5,7 @@ from ...evidence import load, write
 from ..capture import recording
 from ..process import execute as run_process
 from .completion import validate_response
+from .jobs import native_job, probe_job
 
 
 def prepare(request, inputs, attempt):
@@ -13,8 +14,10 @@ def prepare(request, inputs, attempt):
                     'identity': inputs['identity'], 'service_snapshot': inputs['service_snapshot'],
                     'attempt': str(attempt)})
     output = attempt / 'config-index.json'
-    run_process([request['evaluator']['python'], '-I', '-B', str(Path(__file__).with_name('entry.py')),
-                 'probe', str(payload), str(output)], attempt / 'configuration', 60)
+    argv = [request['evaluator']['python'], '-I', '-B', str(Path(__file__).with_name('entry.py')),
+            'probe', str(payload), str(output)]
+    with probe_job(request, argv, inputs, attempt) as command:
+        run_process(command, attempt / 'configuration', 60)
     return load(output)
 
 
@@ -28,7 +31,8 @@ def execute(request, task, attempt):
         argv = [request['evaluator']['python'], '-I', '-B', str(Path(__file__).with_name('entry.py')), 'run', str(path)]
         if 'graph_scope' in task:
             argv.append('graph')
-        process = run_process(argv, attempt / ('process-' + task['dataset']), timeout, check=False)
+        with native_job(request, argv, path, root / 'evalscope', attempt / 'dataset-cache') as command:
+            process = run_process(command, attempt / ('process-' + task['dataset']), timeout, check=False)
     if 'graph_scope' in task:
         from .graph import archive
         task['graph_report'] = archive(task)

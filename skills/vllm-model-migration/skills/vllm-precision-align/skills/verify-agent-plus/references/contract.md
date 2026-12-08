@@ -2,6 +2,10 @@
 
 公开入口 `scripts/validator.py` 使用 Python 3.10+ 标准库，评测解释器独立指定。通过 `--request`、`--work-root` 和 `--run-id` 传入请求与输出位置，可加 `--plan` 做静态检查。`--action` 支持普通测评的 `run`（默认）、`analyze`、`preflight`，任务质量的 `quality-run`、`quality-analyze`，以及按题定向复测的 `token-run` 与 `tensor-run`。运行前检查 JSON 重复键、未知字段、非有限数字、非法路径及输出边界。路径采用执行主机上的规范绝对路径，`{path,sha256}` 固定原始文件字节。
 
+直接调用 `validator.py` 时，EvalScope 请求可带 `evaluator.runtime`，其中 `kind` 为 `docker`，`image_id` 为不可变的 `sha256:<64位小写十六进制>`，`platform` 记录镜像平台，例如 `linux/arm64`。`evaluator.python` 是该镜像内的解释器绝对路径。省略 `runtime` 时沿用已指定的主机解释器。请求预检、配置探测、原生运行、逐题重放及冻结 GPU 输入都复用同一镜像；服务身份观察和 HTTP 留证由执行主机完成。评测后重新在镜像内校验 EvalScope 源码清单，并将摘要与校验回执写入尝试目录。
+
+`scripts/catalog.py` 的容器请求使用顶层 `runtime` 和 `evaluator_python`，取值分别与上面两个评测字段相同。用主机 Python 运行公开 CLI，可在准备数据前传 `metadata_only=true`，也可在准备后传 `dataset_manifest` 核对实际子集和最大提示长度。目录结果在 `inputs` 中保留所用镜像身份，在 `adapter_source` 中引用本次尝试归档的原生 adapter 源码。
+
 ## 无推理数据预检
 
 `--action preflight` 接受同一 run 请求，本轮仅支持 EvalScope。读取部署文件交接但不探测模型服务、不读取权重、不推理、不评分、不安装。数据清单及配置重新核验，在指定解释器使用原生 loader、record_to_sample 和 prompt 逐条检查科目、split、数量、顺序和内容；缓存写入独立尝试。显式版本检查实际安装；省略版本/latest 仅记录当前安装版本并标记 latest_checked=false，正式 run 的版本策略不变。预检不会执行 baseline.request 或判定 targets。

@@ -31,12 +31,22 @@ def environment(observations, backend):
     return observations['evaluator']
 
 
-def functional_python(observations):
+def functional_environment(observations, *, container_required=False):
     import sys
-    if observations.get('tokenizer_python'):
-        return observations['tokenizer_python']
-    for name in ('evalscope', 'aisbench'):
-        actual = observations.get('evaluators', {}).get(name)
-        if actual:
-            return actual['python']
-    return observations.get('evaluator', {}).get('python') or sys.executable
+    evaluators = observations.get('evaluators', {})
+    actual = evaluators.get('evalscope') or evaluators.get('aisbench') or observations.get('evaluator', {})
+    override = observations.get('tokenizer_python')
+    if 'runtime' in actual and override and override != actual['python']:
+        raise ValueError('功能 tokenizer_python 与已绑定容器解释器不同')
+    if container_required and 'runtime' not in actual:
+        raise ValueError('功能输入模板观察等待评测环境准备完成')
+    if override:
+        return {**actual, 'python': override}
+    return actual or {'python': sys.executable}
+
+
+def observation(result, package):
+    observed = {'python': result['python'], 'version': result['versions'][package]}
+    if 'runtime' in result:
+        observed['runtime'] = result['runtime']
+    return observed

@@ -59,6 +59,19 @@ def model_conditions(resolved):
     return {key: resolved.get(key) for key in keys}
 
 
+def archive_config(source, raw, evaluator, attempt):
+    archived = attempt / ('source-config' + source.suffix)
+    archived.write_bytes(source.read_bytes())
+    files = {str(archived): sha256(archived)}
+    if 'runtime' in evaluator and source.suffix != '.json':
+        parsed = attempt / 'parsed-source-config.json'
+        write(parsed, raw)
+        files[str(parsed)] = sha256(parsed)
+    if files[str(archived)] != evaluator['config']['sha256']:
+        raise ValueError('归档时原始配置的内容身份发生变化')
+    return files
+
+
 def freeze(payload, output):
     request = payload['request']; source = Path(request['evaluator']['config']['path'])
     version_check = inspect_environment('evalscope', request['evaluator'], payload['attempt'])
@@ -67,8 +80,7 @@ def freeze(payload, output):
     raw = load_config(source); validate(raw, request['tasks'], payload['handoff'])
     attempt = Path(payload['attempt'])
     files = {str(path): sha256(path) for path in attempt.glob('evaluator-*.json')}
-    archive = attempt / ('source-config' + source.suffix); archive.write_bytes(source.read_bytes())
-    files[str(archive)] = sha256(archive)
+    files.update(archive_config(source, raw, request['evaluator'], attempt))
     environment, validation = environment_identity()
     prepared = []; datasets = []; resolved = None
     for task in request['tasks']:

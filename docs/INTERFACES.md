@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [vllm-model-migration](../skills/vllm-model-migration/references/contract.md) | `scripts/migrate.py` | `--action run/analyze`；scope 为 prepare、deployment、deployment_precision、precision |
 | [三文件交付](../skills/vllm-model-migration/references/tuning-handoff.md) | `scripts/export_handoff.py` | 独立核验并发布三个 JSON，--layout legacy/flat |
-| [EvalScope 启动前核验](../skills/vllm-model-migration/references/evalscope-installation.md#性能启动前只读核验) | 总入口 `scripts/check_evalscope_handoff.py` | 同 run-id 的 customer_manifest 摘要引用；只读探测并输出本次 Python/venv/CLI/PATH，--plan 不读引用或写目录 |
+| [EvalScope 启动前核验](../skills/vllm-model-migration/references/evalscope-installation.md#性能启动前只读核验) | 总入口 `scripts/check_evalscope_handoff.py` | 同 run-id 的 customer_manifest 摘要引用；核对镜像、解释器、CLI 和 PATH，容器回执附可执行的 Docker 命令及输出目录，--plan 不读引用或写目录 |
 | [vllm-migration-prepare](../skills/vllm-model-migration/skills/vllm-migration-prepare/references/contract.md) | `scripts/prepare.py` | 准备阶段 |
 | [客户输入及 Agent 发现](../skills/vllm-model-migration/references/customer-observations.md) | 准备阶段 `scripts/customer.py`；模型任务 `scripts/resolve.py`；verify-agent `scripts/customer.py`；verify-agent-plus `scripts/catalog.py` | 隔离环境/镜像解析、模型身份复核后复用、部署观察/精确替换、只读原生功能输入观察（functional_inputs）、原生数据目录；通过公开 CLI 委托 |
 | [新部署容量观察与分配](../skills/vllm-model-migration/references/customer-observations.md#空闲优先与共享部署) | verify-agent `scripts/customer.py` | observe capacity=true 生成本次证据；allocate 可选 idle_first_shared，客户自动指定且必须绑定观察。verify 可选 npu.allocation 绑定预算及共享权限；无策略请求保持旧独占行为，独立无 observation 仅表示离线计算 |

@@ -225,7 +225,7 @@ flowchart TD
 
 ### 6.1 精度工具边界
 
-新评测默认 EvalScope；显式 AISBench 与旧 Python 配置按原契约处理。客户 EvalScope 首次正式准备默认使用共享目录 /data/evalscope-venv。已有成功回执的普通续接只读核验绑定的解释器、venv、版本和 CLI。首次准备、需重新执行准备或显式升级时调用随包的 install_evalscope.py。可选 context.evalscope_install 传递原脚本六个参数；续接省略环境字段继承原选择，成功后固定实际版本，操作开关仅本次有效。customer_workflow/evaluation 分别拥有选择证据恢复、参数合成、30 秒只读前检及绑定生命周期；context 与执行消费同一安装计划。安装选项写在 Agent context 中。安装回执保留日志、实际 Python/版本/CLI 与性能环境交接；help/dry_run 独立记录并停止业务，正式环境失败不阻止独立资产步骤。显式换配置在安装前拒绝且不修改原绑定；确认实际变化则永久失效。旧原版安装回执仅凭一致请求/结果/绑定恢复，证据不足或更早 selection 须新任务。资产 SDK 单独准备，本地模型不以评测环境为前提。旧 --request 的 latest 规则不变；完整依赖与行为见[安装契约](../skills/vllm-model-migration/references/evalscope-installation.md)。
+新评测默认 EvalScope；显式 AISBench 与旧 Python 配置按原契约处理。客户 EvalScope 首次正式准备默认使用独立 CPU 镜像内的 /data/evalscope-venv。已有成功回执的普通续接只读核验绑定的解释器、venv、版本和 CLI。首次准备、需重新执行准备或显式升级时调用随包的 install_evalscope.py。可选 context.evalscope_install 传递原脚本六个参数；续接省略环境字段继承原选择，成功后固定实际版本，操作开关仅本次有效。customer_workflow/evaluation 分别拥有选择证据恢复、参数合成、30 秒只读前检及绑定生命周期；context 与执行消费同一安装计划。安装选项写在 Agent context 中。安装回执保留日志、实际 Python/版本/CLI 与性能环境交接；help/dry_run 独立记录并停止业务，正式环境失败不阻止独立资产步骤。显式换配置在安装前拒绝且不修改原绑定；确认实际变化则永久失效。旧原版安装回执仅凭一致请求/结果/绑定恢复，证据不足或更早 selection 须新任务。资产 SDK 单独准备，本地模型不以评测环境为前提。旧 --request 的 latest 规则不变；完整依赖与行为见[安装契约](../skills/vllm-model-migration/references/evalscope-installation.md)。
 
 精度任务使用已有独立评测环境和原生配置、模板及评分。当前契约描述的服务测量范围是 EvalScope Native/openai_api 与 AISBench、同执行主机 HTTP（含运行时核验的本机其他 IP）、非流式和单次生成；不扩写成任意认证方式、多模态或远程评测协议已经验证。详细边界见[精度任务契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/contract.md)。
 
@@ -237,7 +237,7 @@ flowchart TD
 
 历史 `analyze` 按原报告或 native 来源身份处理，不查询当前最新版本、不导入评测 SDK、不产生新推理或重新评分；缺失的历史来源不能用新默认值补齐。
 
-性能启动前，Agent 通过独立 check_evalscope_handoff.py 核验客户环境回执和当前 Python/venv/CLI/版本，再使用返回环境调用性能入口。实现归属 customer_workflow/evaluation，保留原始回执并输出独立证据；不自动执行性能任务或修改性能插件。契约见[只读核验](../skills/vllm-model-migration/references/evalscope-installation.md#性能启动前只读核验)。
+新客户任务的 EvalScope 运行层由总 Skill 的 scripts/evalscope_container 提供。宿主 Python 负责调用 Docker、管理证据文件和采集 HTTP。评测容器负责目录与 tokenizer 预检、原生评测和源码核验，按镜像 ID 与平台运行；推理与 L0 CPU 模块复算使用部署或采集容器。性能启动前，Agent 通过独立 check_evalscope_handoff.py 核验同一镜像的 Python、venv、CLI 和版本，取得 Docker 启动 argv 和可写输出目录。实现归属 customer_workflow/evaluation，保留原始回执并输出独立证据；不自动执行性能任务或修改性能插件。契约见[只读核验](../skills/vllm-model-migration/references/evalscope-installation.md#性能启动前只读核验)。
 
 #### 运行时张量与算子诊断
 

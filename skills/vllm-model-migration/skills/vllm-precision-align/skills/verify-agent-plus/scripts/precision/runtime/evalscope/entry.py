@@ -1,4 +1,5 @@
 """独立评测解释器入口；分析和计划不加载本入口。"""
+import json
 from pathlib import Path
 import sys
 
@@ -8,7 +9,16 @@ if __package__ in (None, ''):
 
 def main(argv):
     from precision.evidence import load
-    if argv[0] == 'preflight':
+    if argv[0] in ('catalog', 'catalog-missing-data'):
+        from precision.runtime.evalscope.catalog import archive
+        archive(argv[1], argv[2], missing_data=argv[0] == 'catalog-missing-data')
+    elif argv[0] == 'read-config':
+        from precision.runtime.evalscope.configuration import load_config
+        print(json.dumps(load_config(argv[1]), ensure_ascii=False, allow_nan=False))
+    elif argv[0] == 'verify-sources':
+        from precision.evidence import verify_files
+        verify_files(load(argv[1]))
+    elif argv[0] == 'preflight':
         from precision.runtime.evalscope.data import inspect
         inspect(load(argv[1]), argv[2])
     elif argv[0] == 'probe':

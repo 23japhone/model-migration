@@ -1,9 +1,11 @@
 """EvalScope 安装参数的共享内部契约；供客户编排与准备 CLI 使用。"""
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import sys
 
 from skill_paths import plugin_root
 
+DEFAULT_IMAGE = 'python:3.12-slim-bookworm'
 STRINGS = ('python', 'venv', 'version')
 FLAGS = {'upgrade': '--upgrade', 'dry_run': '--dry-run', 'help': '--help'}
 
@@ -22,7 +24,33 @@ def validate(value):
     return dict(value)
 
 
-def normalize(value):
+def validate_container(value):
+    if not isinstance(value, dict) or set(value) - {'image'}:
+        raise ValueError('evalscope_container 只接受可选的基础镜像 image')
+    if 'image' in value:
+        image = value['image']
+        if (not isinstance(image, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,511}', image)
+                or '//' in image or '..' in image or image.endswith(('/', ':', '@'))):
+            raise ValueError('EvalScope 基础镜像引用无效')
+    return dict(value)
+
+
+def image_path(value):
+    path = PurePosixPath(value)
+    if not path.is_absolute() or str(path) != value or '..' in path.parts or value.startswith('//'):
+        raise ValueError('容器路径必须为规范绝对路径')
+    return path
+
+
+def normalize(value, *, container=False):
+    if container:
+        result = {'python': '/usr/local/bin/python3', 'venv': '/data/evalscope-venv', **validate(value)}
+        if '/' in result['python']:
+            image_path(result['python'])
+        path = image_path(result['venv'])
+        if path == PurePosixPath('/'):
+            raise ValueError('容器 venv 不能覆盖根目录')
+        return result
     result = {'python': sys.executable, 'venv': '/data/evalscope-venv', **validate(value)}
     result['venv'] = str(Path(result['venv']).expanduser().resolve())
     return result
@@ -39,8 +67,8 @@ def preview(options):
     return options.get('help', False) or options.get('dry_run', False)
 
 
-def protect(options, roots):
-    target = Path(options['venv']).resolve()
+def protect(options, roots, *, container=False):
+    target = image_path(options['venv']) if container else Path(options['venv']).resolve()
     for root in [plugin_root(), *roots]:
         root = Path(root).resolve()
         if target.is_relative_to(root) or root.is_relative_to(target):

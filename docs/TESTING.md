@@ -4,6 +4,30 @@
 
 ## 当前验证基准
 
+### 独立 EvalScope 容器
+
+2026-12-08，在 Linux/arm64 Atlas A2 上，以全新宿主机控制 venv 运行客户准备与公开评测入口。该 venv 以 --without-pip 创建，隔离系统和用户包目录。运行前后分别检查，EvalScope、Transformers、PyTorch 三个模块均不可见。机器上的其他 Python 环境保留原状。评测镜像以 Python 3.12 为底，基础镜像预置按 PyTorch 官方 SHA256 核过的 ARM64 CPU wheel，原版安装器在镜像内安装 EvalScope 1.15.1。
+
+| 验证项 | 现场证据 |
+| --- | --- |
+| 部署前数据和 tokenizer | Qwen3-4B 的 GSM8K 预检返回 1 条样本、92 个输入 token，功能模板渲染完成。NPU 4 的驱动报告设备已被其他容器占用。 |
+| 复用服务的正式评测 | 复核现有 Qwen2.5-7B-Instruct 的部署回执与当前容器身份后，重新做数据和 tokenizer 预检。GSM8K 输入为 109 tokens，功能提示为 43 tokens。通过公开部署加精度入口，实际 HTTP 响应、原生报告和结果回执均覆盖 1 条样本；accuracy 为 1.0。首次用旧指标 acc 的尝试被汇总核验拒绝，修正后评测同一道题。 |
+| 三文件交付 | 由此次完成的 entry 与真实服务容量生成候选，公开导出入口在独立输出根发布 deployment.json、accuracy_plan.json 和 benchmark_plan.json，回执为 ready。 |
+| 同一任务续接 | 环境探测在原镜像内成功。总入口校验原始评分回执和本次 analyze 子回执后返回 completed；续接前后 HTTP 取证索引摘要一致，新增推理请求为 0。 |
+| 独立性能消费者 | 公开交接核验返回 ready。另一进程按交接 argv 启动同一镜像，执行 perf --help，读取放入工作目录的已导出 benchmark_plan.json，将结果写回宿主机可见的输出目录。已发布三文件的客户回执直接生成只读挂载的分支由离线回归覆盖。 |
+
+新建服务和复用既有部署分两次运行。复用通过公开的阶段请求完成；既有服务的部署、启动与停止遵循其原所有者的生命周期。此次单题数据用于验收运行环境与证据流转。性能验收到 CLI 启动、计划读取和结果写回为止。未运行吞吐或延迟压测，也未设置 GPU 对比基线或精度目标。
+
+Python 3.12.12 全量离线回归执行 1348 项，1343 项通过，5 项因可选 msProbe 或 MindIE Debugger 缺失跳过。可从仓库根执行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -v`。结构审计为 0 个错误、597 条软提示。[结构审查决定](CODE_QUALITY.md#机器策略基线与当前审查决定)
+
+### Atlas A3 单次客户入口验收
+
+2026-12-08，在 Atlas A3 的物理 ID 9 以独占 TP1 启动 Qwen3-4B。此机器的 npu-smi 26.1.1 使用双 Chip 布局，旧解析器在 HBM 表头拒绝现场数据。补齐 Phy-ID 与 NPU/Chip 进程关联后，81 项设备专项全部通过。随后全量离线回归执行 1351 项，1346 项通过，5 项因可选调试工具缺失跳过。
+
+全新宿主控制 venv 使用 Python 3.14.7，EvalScope、Transformers 和 PyTorch 在控制解释器中均不可见。构建网络无法解析包源，验收用单独 CPU 容器生成 wheelhouse，再用镜像内原版安装脚本离线准备 EvalScope 1.15.1。客户入口开始后同一次 `migrate.py --task` 完成模型资产及数据准备、原生 tokenizer 预检、新服务部署、text/chat/stream 功能检查、GSM8K 单题评测和三份 JSON 导出。单题只发出一次正式评分请求，HTTP 200，原生 accuracy 1.0，1/1。三个文件的摘要与独立 ready 导出回执一致。性能交接核验返回 ready，独立进程按返回的 Docker argv 以只读挂载读取实际 benchmark_plan.json，将结果写入交接输出目录。
+
+验收结束后通过 verify-agent 停止本次 owned 服务。等待设备读数稳定后，物理 ID 9 的 HBM 可用量恢复到启动前数值，计算进程与设备文件打开者均为空。原 13 个运行容器的 ID、镜像、PID、启动时间和重启计数核对一致。验收期间另一服务启动于物理 ID 4、5，未用到本次测试卡。
+
 ### L0 容器内 CPU 复算
 
 2026-12-08，功能提交 `043931f5` 的全量离线回归运行 1310 项，1305 项通过、5 项跳过。离线客户入口回归覆盖宿主禁止导入 PyTorch、独立 CPU 子进程与不同挂载路径、Qwen3 prefill/decode、容差变更后重新取证、容器重启、张量损坏和预测未复现。该测试用替身模拟 NPU 与 Docker CLI。真机复核步骤见[在目标机器验收 L0](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#在目标机器验收-l0)。
