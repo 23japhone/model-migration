@@ -4,7 +4,7 @@
 
 Codex 的开发与 Git 规则见 [AGENTS.md](../AGENTS.md)，完整治理文档从 [PROJECT_BRIEF.md](PROJECT_BRIEF.md) 导航。当前检查结果见 [TESTING.md](TESTING.md#当前验证基准)，后续缺口顺序见 [ROADMAP.md](ROADMAP.md)；这些文件不另行定义需求，也不把本文的需求描述转化为自动实施授权。
 
-当前有 14 个嵌套 Skill。精度阶段可比较任务成绩，并对明确未达标的样本做 Token 预测对齐。客户输入、精度续接和三文件交付沿用原有入口。[任务质量与预测采集契约](../skills/vllm-model-migration/references/task-quality.md)
+当前有 14 个嵌套 Skill。精度阶段可比较汇总和逐题成绩，并从已确认的逐题差异及失败范围选题开展 Token 预测对齐。客户输入、精度续接和三文件交付沿用原有入口。[任务质量与预测采集契约](../skills/vllm-model-migration/references/task-quality.md)
 
 ## 1. 需求背景与文档用途
 
@@ -22,7 +22,7 @@ Codex 的开发与 Git 规则见 [AGENTS.md](../AGENTS.md)，完整治理文档�
 
 本套 Skills 面向昇腾环境中的 vLLM / vLLM-Ascend，覆盖资产准备、支持度预检、按需模型实现适配、框架注册、部署功能验收、精度测试及三文件交接。用户可以请求完整流程，也可以直接使用独立阶段或任务。
 
-精度阶段已纳入“精度测试”，以及“精度比较”中的 EvalScope 任务质量对齐。普通精度阶段已接入服务链路三步定界，也支持单独提交异常请求。已可从质量未达标分项定界到首个异常 Token，再重放该位置的 NPU 模块，用同输入 CPU 前向及 acc_check 定位可复测调用的偏差。[第三遍取证与复算](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md) · [专项进度及验收要求](#432-精度对齐专项开发规划)
+精度阶段已纳入“精度测试”，以及“精度比较”中的 EvalScope 任务质量对齐。普通精度阶段已接入服务链路三步定界，也支持单独提交异常请求。质量报告交付已确认的逐题差异及失败范围，Token 阶段据此选题并查找同前文首差。定位后重放该位置的 NPU 模块，用同输入 CPU 前向及 acc_check 检查调用的偏差。[第三遍取证与复算](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md) · [专项进度及验收要求](#432-精度对齐专项开发规划)
 
 SGLang 迁移与注册、框架自动选择、完整的运行异常分类诊断体系、自动修复重试、性能优化与正式压测均不属于当前范围。原规划中对应条目在第 6 节保留，不因此成为必须补齐的依赖。重新量化、训练、多机调度和 Agent 宿主插件发布也不纳入本仓交付。已声明量化的原始权重可在部署阶段进行逐请求验收。
 
@@ -109,7 +109,7 @@ SGLang 迁移与注册、框架自动选择、完整的运行异常分类诊断�
 | 准备工作 | 对比基线准备 | — | 已有基础，待扩展 | 核验开源任务分数的版本和设备来源，接入客户 GPU 成绩与预测。第三层用 NPU 采集实参计算 CPU 参考。独立双端张量比较另收集 GPU 张量。 | 逐层列出基线来源、可用数据范围、缺项和比较标准。任务分数注明指标、单位、方向和精度目标，数值比较注明适用的误差指标及阈值。 | 1 |
 | 精度测试 | 数据集评测 | — | 已有基础，待扩展 | 按迁移任务指定的 benchmark、数据集及配置取得 NPU 成绩。若本次指定的就是开源基线的评测任务，沿用其评测条件。 | 已有 NPU 结果满足本次评测条件时可复用，否则运行本次指定的 benchmark，交付原生分数、实际样本范围及评分依据。客户任务质量对齐复用本次普通 EvalScope 的有效结果。 | 1 |
 | 精度测试 | 运行数据采集 | — | 独立采集工具、单卡及单机纯 TP 的 Token 与张量定向重跑已实现 | V1 同步 Eager 可按输出 Token 或实际前向查询 msProbe 张量及可选的缓存状态。单卡 Eager 文本批次也支持显式异步调度，按请求分别查询。普通注意力和 GDN 的单机采集按实际 TP 卡数工作，单卡、双卡已有实测；四卡、八卡目前为离线验证。MLA 已验收单卡。同步 ACLGraph 文本请求已在整图与分段图的单机 TP1、TP2 上验收。双卡 Eager 的单图与流式采集另有分项验收。 | 单卡 Token 重跑已有 NPU 同题评分和预测。整图与分段图的 TP1、TP2 预测及目标步实测见[图模式记录](TESTING.md#整图和分段图的精度流程)。Eager 各项实测见[三层对齐记录](TESTING.md#单卡与单机纯-tp-的三层对齐)。[独立工具分项验收](MSPROBE_RUNTIME_CAPTURE.md) | 1 |
-| 精度对齐 | 精度比较 | 任务质量对齐 | 已实现 EvalScope | 复核普通 NPU 成绩，与客户 GPU 成绩取交集。零可比项时列出缺项并记录未评估。 | 按总分、分项和可选逐题评分分别报告有效性、可比性、目标和变化。后续诊断针对明确未达标的范围重跑并采集运行数据。 | 1 |
+| 精度对齐 | 精度比较 | 任务质量对齐 | 已实现 EvalScope | 复核普通 NPU 成绩，与客户 GPU 成绩取交集。零可比项时列出缺项并记录未评估。 | 按总分、分项和可选逐题评分分别报告有效性、可比性、目标和变化。按已确认的逐题差异和失败范围选题，缺可靠题号的范围记为待定界。 | 1 |
 | 精度对齐 | 精度比较 | Token 预测对齐 | 单卡 NPU 单题已用合成 GPU 对照。TP 已离线验证 | 在相同题目和前文下，逐步比较全词表原始 logits、选词前的归一化概率及实际接受的 Token ID。定位到同前文首差时将该题及位置交给 NPU/CPU 诊断。 | 任一组数值的最大绝对差超过该组容差、实际选词不同或一端提前停止时，报告该题首个异常输出位置（从 1 计数）。输出相同而停因不同时报告结束边界。记录、覆盖范围及缺项见[单题比较契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/references/token.md)。 | 1 |
 | 精度对齐 | 精度比较 | 张量与算子对齐 | 客户 L0 模块比较和 L1 API 复测已接入，离线验证通过，实机待验收。 | 用 NPU 首差现场的实参、权重和属性在 CPU 重算模块。仅对超限模块调用采集 L1，分别记录 acc_check 确认超限的 API 和缺少 CPU 对照的调用。 | 按约定的误差指标和阈值报告已比较的调用、超限位置及对应的输入输出张量。列出漏采、截断或无法匹配的调用，使读者能复查结论覆盖了哪些计算。 | 1 |
 | 精度问题分析 | 问题定位 | 服务链路的问题定界 | 已接入普通精度阶段，离线通过，真实服务待验收 | 以原评测的异常请求和响应建案，检查请求、渲染后的模型输入，再对照诊断重放得到的原始生成与 Chat 返回。 | 用各环节的记录指出最早可定位的差异，区分原请求现场与独立重放。若记录不全，标出已核实的环节以及仍需补取的证据。 | 2 |
@@ -121,7 +121,7 @@ SGLang 迁移与注册、框架自动选择、完整的运行异常分类诊断�
 
 客户声明的 GPU 总分、分项和逐题得分直接作为基线。NPU 成绩来自本次普通 EvalScope 评测。没有客户基线时记录缺项。独立阶段请求可以显式选择复测。
 
-任务质量报告按匹配的指标及范围列出 GPU、NPU 分数、指标方向、退化量、阈值及来源。阈值优先取显式值，缺省时非负比例尺度按 GPU 分数的 1%，零基线或任意零点指标取 0。缺少有效分数的分项保留缺项；已确认失败的分项进入选题。
+任务质量报告按匹配的指标及范围列出 GPU、NPU 分数、指标方向、退化量、阈值及来源。聚合分差与逐题一致性分别判定，逐题覆盖不足时记录缺项及其对判定的影响。[任务质量阈值与逐题契约](../skills/vllm-model-migration/references/task-quality.md)
 
 ##### 复用范围与开发顺序
 
@@ -224,7 +224,7 @@ skills/vllm-model-migration/skills/
 | 2 | 对比基线准备 | 精度阶段 `alignment/`，沿用第 1 项核对记录 | 按任务、Token、张量登记基线来源、设备、可用范围、阈值和缺项，绑定 GPU 记录及适用的 CPU 高精度参考。 |
 | 3 | 数据集评测 | `verify-agent-plus`，按需复用 `vllm-dataset-prepare` | 本次迁移任务指定 benchmark 的有效 NPU 原生结果、实际样本范围和评分依据。 |
 | 4 | 运行数据采集 | `verify-agent` 的 `runtime/capture/` 采集 worker 数据；`verify-agent-plus` 的 `precision/token_run/` 关联复测样本与预测 | 从评分和 Token 回执可追到单题第三遍的前向、调用、张量文件和覆盖缺项。每遍分别保留本次请求及证据。 |
-| 5 | 任务质量对齐 | 客户入口选择 GPU 基线，`quality_stage/` 选择 NPU 测量来源，`verify-agent-plus` 取得或核验原生成绩，`vllm-precision-compare` 比较 | 复核普通 EvalScope 成绩，按可比总分、分项和共同题得分判定。失败项交给 Token 选题。 |
+| 5 | 任务质量对齐 | 客户入口选择 GPU 基线，`quality_stage/` 选择 NPU 测量来源，`verify-agent-plus` 取得或核验原生成绩，`vllm-precision-compare` 比较 | 复核普通 EvalScope 成绩，报告聚合分差、逐题一致性及 `next_action.diagnostic_scopes`。 |
 | 6 | Token 预测对齐 | `comparison/token.py`，可复用 `logprobs-diff` 的候选排序 | 比较同一前文下 GPU/NPU 的原始 logits、处理后概率和实际选词。同前文预测首差可触发 L0，提前停止和停止原因差异单列。 |
 | 7 | 张量与算子对齐 | `tensor_stage/npu_cpu/` 调度采集和比较，`comparison/npu_cpu/` 生成 CPU 模块参考并执行 API 复测 | 交付逐题模块对照和超限调用下的 L1 报告，分别列出已超限 API、缺少 CPU 对照的调用与其他缺项。独立双端比较见 `comparison/tensor/`。 |
 | 8 | 服务链路的问题定界 | `diagnosis/service.py`，接入 `three-step-demarcation` | 从原始请求和渲染 Token ID 追到两次独立的 Completion、Chat 重放，交付最早可定位的环节及证据限制。 |
@@ -316,7 +316,7 @@ Eager 在每次前向中调用模块和 API。图重放则一次提交已经捕�
 | [模块调用前后对照](https://github.com/mindie-agent/debugger/blob/831e03d64de24bda35a90f88e7b7dc8fe531e014/mindie_debugger/precision/lockstep_diff.py#L1) | 在模块调用前后记录输入、输出和可达状态，按模块、调用序号和 rank 对照基线 | 快照读取会同步设备。启用 healing 会用基线状态或输出替换现场值，适用于独立诊断 |
 | [单次算子或函数调用](https://github.com/mindie-agent/debugger/blob/831e03d64de24bda35a90f88e7b7dc8fe531e014/mindie_debugger/precision/call_repro.py#L94) | 包装选定调用，保存实参、返回值、可达状态的前后快照及 RNG 信息，供复现 | 采集粒度由调用边界决定。融合 kernel 内部中间值需要单独的可观察点 |
 
-首轮任务质量评测直接请求服务。对选中题目执行 Token 定向重跑时，HTTP 记录器将本题的 `X-Precision-Trace` 加入实际推理请求。调用方按序登记采集、执行原生评测、封存预测，再用同一请求的响应核对评分。[定向复测实现](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/measurement.py)
+普通 EvalScope 评测直接请求服务，客户首轮任务质量对齐只读复核本次成绩。对选中题目执行 Token 定向重跑时，HTTP 记录器将本题的 `X-Precision-Trace` 加入实际推理请求。调用方按序登记采集、执行原生评测、封存预测，再用同一请求的响应核对评分。[定向复测实现](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/measurement.py)
 
 全量采集的验收应先列明预期样本、rank、步和采集点，再逐项核对张量文件是否落盘，记录跳过、截断、覆盖和写入失败。固定 NPU Eager 请求已有模块/API 覆盖、逐 Token 关联及采集开关输出一致性的实测；GPU 侧、其他执行模式、逐层张量的评测样本归属及延迟/设备内存开销仍须独立验证。后续若使用环形缓冲区，还需在槽位复用前导出快照。
 

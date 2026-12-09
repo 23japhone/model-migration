@@ -4,7 +4,7 @@
 
 ## 第二遍 GPU 预测
 
-把完整的 `vllm-model-migration` Skill 和精度阶段回执中的 `gpu_request` 文件复制到 GPU 主机。原始请求中包含首轮报告摘要、原模型文件摘要、退化题号、已应用原 Chat 模板的输入 Token ID，以及该题实际生成参数。使用与原 GPU 评测一致的模型、dtype 和量化。下列变量由本次任务给定。单卡时 `GPU_IDS` 只含一个编号，多卡时使用逗号分隔，例如 `4,7`。
+把完整的 `vllm-model-migration` Skill 和精度阶段回执中的 `gpu_request` 文件复制到 GPU 主机。原始请求中包含首轮报告摘要、原模型文件摘要、选中的题号、已应用原 Chat 模板的输入 Token ID，以及该题实际生成参数。使用与原 GPU 评测一致的模型、dtype 和量化。下列变量由本次任务给定。单卡时 `GPU_IDS` 只含一个编号，多卡时使用逗号分隔，例如 `4,7`。
 
 ```bash
 GPU_CLI="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent/scripts/gpu_collect.py"
