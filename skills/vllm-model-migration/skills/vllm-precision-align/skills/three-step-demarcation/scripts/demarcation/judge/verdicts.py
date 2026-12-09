@@ -13,7 +13,7 @@ VERDICTS = tuple(PRIORITY)
 
 
 def load_profile():
-    """读取 references/profiles.json 的建议话术与乱码阈值；失败即报错。"""
+    """读取 references/profiles.json 中各定界结论的后续建议。"""
     path = SKILL_ROOT / 'references' / 'profiles.json'
     value = json.loads(path.read_text(encoding='utf-8'))
     if value.get('schema_version') != '1.0':

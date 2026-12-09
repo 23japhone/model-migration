@@ -113,7 +113,7 @@ three-step-demarcation/
 │   ├── step2-render-verify.md
 │   ├── step3-raw-parse.md
 │   ├── decision-tree.md
-│   └── profiles.json             # 建议话术与乱码阈值
+│   └── profiles.json             # 定界结论的后续建议
 ├── assets/request.example.json
 └── scripts/
     ├── demarcation.py            # 公开入口
