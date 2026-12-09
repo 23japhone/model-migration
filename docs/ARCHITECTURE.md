@@ -108,7 +108,7 @@ model_migration/
 | 迁移任务 | [verify-agent](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/SKILL.md) | 部署或核验已有服务、最终载体注册复验、真实权重功能验证及服务生命周期 | `scripts/verify.py` |
 | 精度任务 | [verify-agent-plus](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/SKILL.md) | 执行原生测量或复核已有结果，记录有效性、可比性和目标结论。定向复测时关联原生评分与同一请求的预测，按张量计划采集 NPU 证据 | `scripts/validator.py` |
 | 精度任务 | [vllm-precision-compare](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/SKILL.md) | 比较 GPU 与 NPU 的总分、分项和可选逐题评分。按相同前文定位首个异常 Token，用同输入 CPU 前向对照 NPU 模块和异常模块内可复测的 API | `scripts/compare.py` |
-| 精度任务 | [three-step-demarcation](../skills/vllm-model-migration/skills/vllm-precision-align/skills/three-step-demarcation/SKILL.md) | 接收普通精度阶段的异常请求并逐题定界，也可独立调用 | `scripts/demarcation.py` |
+| 精度任务 | [three-step-demarcation](../skills/vllm-model-migration/skills/vllm-precision-align/skills/three-step-demarcation/SKILL.md) | 由普通精度阶段按预算委托，也支持独立提交单题请求 | `scripts/demarcation.py` |
 
 独立任务可以直接调用；这不表示把单个子目录复制出去就足够，跨技能定位、公共 Schema 和注册复验等依赖仍须一并满足。
 

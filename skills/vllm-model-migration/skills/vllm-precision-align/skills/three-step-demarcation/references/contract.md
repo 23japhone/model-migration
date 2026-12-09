@@ -72,7 +72,7 @@
 ## 结论与证据要求
 
 定界标签、判定口径与证据要求见 `references/decision-tree.md`、`step1-request-check.md`、
-`step2-render-verify.md`、`step3-raw-parse.md`；建议话术与乱码阈值见 `references/profiles.json`。
+`step2-render-verify.md`、`step3-raw-parse.md`。各定界结论的后续建议见 [profiles.json](profiles.json)，文本异常判定见[输出异常预筛和只读复筛](../../verify-agent-plus/references/contract.md#输出异常预筛和只读复筛)。
 
 ### 图服务逐请求证据
 
