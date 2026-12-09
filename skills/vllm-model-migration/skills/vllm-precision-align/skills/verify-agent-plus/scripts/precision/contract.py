@@ -5,6 +5,7 @@ from pathlib import Path as _ReleasePath
 _release_sys.dont_write_bytecode = True
 _release_sys.path.insert(0, str(_ReleasePath(__file__).resolve().parents[6] / "scripts"))
 from skill_paths import plugin_root as release_root, skill_root as release_skill, owned_files, registration_bundle
+from alignment_contract.sample_agreement import subset_name
 import math
 from pathlib import Path
 import re
@@ -65,7 +66,7 @@ def task(value, backend='aisbench'):
     task_metrics(value['metrics'],backend)
     if 'source_columns' in value:source_columns(value['source_columns'])
     if backend=='evalscope':
-        name(value.get('benchmark'));name(value.get('subset'))
+        name(value.get('benchmark'));subset_name(value.get('subset'))
 
 
 def task_metrics(metrics,backend):

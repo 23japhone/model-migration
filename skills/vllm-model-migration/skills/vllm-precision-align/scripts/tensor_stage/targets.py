@@ -2,13 +2,13 @@
 from .topology import freeze
 from alignment.evidence import bound
 from alignment.request import reference
+from alignment_contract.quality_diagnosis import checked_scopes, checked_trigger, scope_index
 from token_stage.native import ordinary_requests, read_npu
 from token_stage.selection import case_key, failing_rows
 
 
 def upstream(request):
     quality = bound(request['quality_report'])
-    failed = failing_rows(quality)
     token = bound(request['token_report'])
     if (token.get('task_id'), token.get('operation'), token.get('quality_report')) != (
             'vllm-precision-align', 'token', request['quality_report']):
@@ -19,13 +19,27 @@ def upstream(request):
             request['quality_report'], dataset, 'token-case-selection-v1'):
         raise ValueError('Token 选题清单和首轮评测不一致')
     selected = index(selection['cases'])
-    scopes = {(score['subset'], score['metric'], score['direction']) for score in failed}
-    for (subset, _), item in selected.items():
-        validate_triggers(item['triggers'], subset, scopes)
+    validate_selection(quality, selected)
     rows = index(token['cases'])
-    if rows.keys() != selected.keys() or (rows and not failed):
-        raise ValueError('Token 阶段逐题覆盖与失败范围不一致')
+    if rows.keys() != selected.keys():
+        raise ValueError('Token 阶段逐题覆盖与选题范围不一致')
     return quality, token, selected
+
+
+def validate_selection(quality, selected):
+    declared = checked_scopes(quality)
+    if declared is None:
+        failed = failing_rows(quality)
+        scopes = {(score['subset'], score['metric'], score['direction']) for score in failed}
+        for (subset, _), item in selected.items():
+            validate_triggers(item['triggers'], subset, scopes)
+        return
+    scopes = scope_index(declared)
+    for item in selected.values():
+        if not isinstance(item['triggers'], list) or not item['triggers']:
+            raise ValueError('冻结样本缺少诊断依据')
+        for trigger in item['triggers']:
+            checked_trigger(item, trigger, scopes)
 
 
 def validate_triggers(triggers, subset, scopes):

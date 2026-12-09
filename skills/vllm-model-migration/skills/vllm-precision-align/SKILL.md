@@ -5,7 +5,7 @@ description: 根据部署和数据交接编排 vLLM/vLLM-Ascend 精度测试、�
 
 # 精度测试阶段
 
-先核验本次范围的服务、数据及评测输入，再通过公开CLI调用 `verify-agent-plus`，汇总实际测量、有效性、可比性、目标和资源交接。原生评测由评测任务执行，部署与下载分别归属原有任务；Token 预测比较按已确认的质量失败范围定向评测。
+先核验本次范围的服务、数据及评测输入，再通过公开CLI调用 `verify-agent-plus`，汇总实际测量、有效性、可比性、目标和资源交接。原生评测由评测任务执行，部署与下载分别归属原有任务。Token 预测比较按质量报告的诊断范围定向评测。
 
 ## 工作步骤
 
@@ -40,6 +40,6 @@ python3 /完整资源/skills/vllm-model-migration/skills/vllm-precision-align/sc
 
 客户声明 GPU 基线后，阶段通过 `--action quality` 复核本次普通 EvalScope 回执，比较双方已有的总分、子集或逐题交集。零可比项时报告未评估，第一层新增正式推理请求数为零。[任务质量请求与报告](references/contract.md#任务质量对齐)
 
-任务质量报告含已确认未达标项时，客户流程自动调用 `--action token`。根据退化题或失败学科的名册，比较 GPU 与 NPU 的同题同前文预测，报告首差和证据缺口。[Token 请求与回执](references/contract.md#token-预测对齐)
+任务质量报告给出逐题诊断或待定界范围时，客户流程自动调用 `--action token`。对已核验的诊断题比较 GPU 与 NPU 的同题同前文预测，报告首差和证据缺口。[Token 请求与回执](references/contract.md#token-预测对齐)
 
 同前文首差触发 `--action tensor` 的客户 NPU/CPU 诊断交接。阶段消费该请求，用 msProbe 采集模块并计算同输入 CPU 参考，只对超限调用采集 L1 并执行 acc_check。独立张量比较工具可处理已有的 GPU/NPU 采集包。[张量交接与独立比较](references/tensor.md)

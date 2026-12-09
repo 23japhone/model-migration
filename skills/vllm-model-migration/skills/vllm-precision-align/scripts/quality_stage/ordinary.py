@@ -1,6 +1,7 @@
 """只读普通评测回执，按客户 GPU 声明生成交集报告。"""
 from alignment.evidence import bound, ref, safe, write
 from alignment.request import fields, name, reference
+from alignment_contract.sample_agreement import subset_name
 
 
 def validate(request):
@@ -15,7 +16,7 @@ def validate(request):
     if not isinstance(request['ordinary_sources'], dict) or not request['ordinary_sources']:
         raise ValueError('缺少本次普通评测结果')
     for subset, source in request['ordinary_sources'].items():
-        name(subset)
+        subset_name(subset)
         reference(source)
     if not isinstance(request.get('uncovered', []), list) or not all(isinstance(s, str) for s in request.get('uncovered', [])):
         raise ValueError('缺项说明必须为字符串数组')

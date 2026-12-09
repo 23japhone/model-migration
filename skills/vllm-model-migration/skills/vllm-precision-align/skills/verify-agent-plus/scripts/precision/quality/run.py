@@ -10,15 +10,17 @@ from ..runtime.process import execute
 from ..runtime.evalscope.jobs import native_job, probe_job, verify_sources
 from . import runtime
 from .native import measure
-from .protocol import check_assets, ref, stable_ids, subset_assets
+from .protocol import check_assets, ref, sample_index, stable_ids, subset_assets
 
 ERRORS = (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError)
 
 
-def project(attempt, manifest, protocol, result):
+def project(attempt, manifest, protocol, result, tasks):
     path = attempt / 'quality-evidence.json'
     value = {'format': 'task-quality-native-v1', 'hardware': 'npu', 'protocol': protocol, 'scores': result['scores'],
              'static_conditions': result.get('static_conditions')}
+    stable = manifest['detailed_report']['stable_samples']
+    value['sample_indexes'] = {task['subset']:sample_index(protocol, task, stable[task['subset']]) for task in tasks}
     if 'graph_execution' in result:
         value['graph_execution'] = result['graph_execution']
     if result.get('topology'):
@@ -110,7 +112,7 @@ def run(request, parent, run_id):
         measured.update(graph.archive(attempt, index['tasks'], details))
         measured['static_conditions'] = static
         measured['topology'] = tp_topology.observed(before, inputs['identity'].get('server_command'))
-        project(attempt, manifest, request['protocol'], measured)
+        project(attempt, manifest, request['protocol'], measured, index['tasks'])
         return finish(manifest, 'completed')
     except (*ERRORS, KeyboardInterrupt) as error:
         return fail(manifest, error, 'failed')

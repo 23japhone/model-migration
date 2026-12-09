@@ -18,7 +18,7 @@
         "kind": "source"
       },
       "skills/vllm-model-migration/scripts/alignment_contract": {
-        "files": 2,
+        "files": 4,
         "kind": "source"
       },
       "skills/vllm-model-migration/scripts/coordination": {
@@ -394,7 +394,7 @@
         "kind": "source"
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison": {
-        "files": 9,
+        "files": 13,
         "kind": "source"
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/npu_cpu": {
@@ -426,7 +426,7 @@
         "kind": "source"
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary": {
-        "files": 3,
+        "files": 2,
         "kind": "source"
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor": {
@@ -583,6 +583,14 @@
         "kind": "source",
         "lines": 153
       },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py": {
+        "kind": "source",
+        "lines": 97
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py": {
+        "kind": "source",
+        "lines": 173
+      },
       "skills/vllm-model-migration/scripts/allocation_contract.py": {
         "kind": "source",
         "lines": 148
@@ -673,7 +681,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py": {
         "kind": "source",
-        "lines": 105
+        "lines": 106
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/evidence.py": {
         "kind": "source",
@@ -877,7 +885,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py": {
         "kind": "source",
-        "lines": 197
+        "lines": 275
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/discover.py": {
         "kind": "source",
@@ -889,7 +897,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py": {
         "kind": "source",
-        "lines": 95
+        "lines": 102
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/resolution.py": {
         "kind": "source",
@@ -897,7 +905,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py": {
         "kind": "source",
-        "lines": 112
+        "lines": 118
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/selection.py": {
         "kind": "source",
@@ -953,7 +961,7 @@
       },
       "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py": {
         "kind": "source",
-        "lines": 60
+        "lines": 69
       },
       "skills/vllm-model-migration/scripts/device_contract.py": {
         "kind": "source",
@@ -1061,7 +1069,7 @@
       },
       "skills/vllm-model-migration/scripts/skill_paths.py": {
         "kind": "source",
-        "lines": 226
+        "lines": 227
       },
       "skills/vllm-model-migration/scripts/task_assets/__init__.py": {
         "kind": "source",
@@ -2645,7 +2653,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/quality_stage/ordinary.py": {
         "kind": "source",
-        "lines": 44
+        "lines": 45
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/quality_stage/runner.py": {
         "kind": "source",
@@ -2697,7 +2705,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py": {
         "kind": "source",
-        "lines": 109
+        "lines": 123
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/topology.py": {
         "kind": "source",
@@ -2713,7 +2721,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py": {
         "kind": "source",
-        "lines": 116
+        "lines": 126
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/comparison.py": {
         "kind": "source",
@@ -2753,11 +2761,11 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/runner.py": {
         "kind": "source",
-        "lines": 98
+        "lines": 105
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py": {
         "kind": "source",
-        "lines": 98
+        "lines": 146
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/transfer.py": {
         "kind": "source",
@@ -2897,7 +2905,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py": {
         "kind": "source",
-        "lines": 172
+        "lines": 173
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/diagnostic_capture/__init__.py": {
         "kind": "source",
@@ -2973,11 +2981,11 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py": {
         "kind": "source",
-        "lines": 75
+        "lines": 77
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py": {
         "kind": "source",
-        "lines": 165
+        "lines": 174
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/probe.py": {
         "kind": "source",
@@ -2985,15 +2993,15 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/projection.py": {
         "kind": "source",
-        "lines": 65
+        "lines": 68
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py": {
         "kind": "source",
-        "lines": 101
+        "lines": 110
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py": {
         "kind": "source",
-        "lines": 116
+        "lines": 118
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/runtime.py": {
         "kind": "source",
@@ -3129,7 +3137,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py": {
         "kind": "source",
-        "lines": 190
+        "lines": 203
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/tensor.py": {
         "kind": "source",
@@ -3145,7 +3153,11 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py": {
         "kind": "source",
-        "lines": 221
+        "lines": 235
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/__init__.py": {
+        "kind": "source",
+        "lines": 5
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/archive.py": {
         "kind": "source",
@@ -3313,15 +3325,11 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py": {
         "kind": "source",
-        "lines": 193
+        "lines": 218
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/aggregation.py": {
         "kind": "source",
         "lines": 150
-      },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py": {
-        "kind": "source",
-        "lines": 83
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/published_targets.py": {
         "kind": "source",
@@ -3329,11 +3337,19 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py": {
         "kind": "source",
-        "lines": 150
+        "lines": 188
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_identity.py": {
+        "kind": "source",
+        "lines": 36
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py": {
+        "kind": "source",
+        "lines": 56
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/samples.py": {
         "kind": "source",
-        "lines": 117
+        "lines": 124
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/tensor/artifacts.py": {
         "kind": "source",
@@ -3406,6 +3422,10 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token_vectors.py": {
         "kind": "source",
         "lines": 83
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py": {
+        "kind": "source",
+        "lines": 84
       },
       "tests/vllm-model-migration/debug_tools/__init__.py": {
         "kind": "test",
@@ -3737,15 +3757,15 @@
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py": {
         "kind": "test",
-        "lines": 259
+        "lines": 302
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py": {
         "kind": "test",
-        "lines": 103
+        "lines": 136
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py": {
         "kind": "test",
-        "lines": 75
+        "lines": 143
       },
       "tests/vllm-model-migration/task_quality/test_baseline_qualification.py": {
         "kind": "test",
@@ -3761,7 +3781,7 @@
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py": {
         "kind": "test",
-        "lines": 231
+        "lines": 240
       },
       "tests/vllm-model-migration/task_quality/test_delivery.py": {
         "kind": "test",
@@ -3785,7 +3805,7 @@
       },
       "tests/vllm-model-migration/task_quality/test_native_evidence.py": {
         "kind": "test",
-        "lines": 169
+        "lines": 170
       },
       "tests/vllm-model-migration/task_quality/test_native_protocol.py": {
         "kind": "test",
@@ -4037,7 +4057,7 @@
       },
       "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py": {
         "kind": "test",
-        "lines": 87
+        "lines": 104
       },
       "tests/vllm-model-migration/token_alignment/test_stage_token.py": {
         "kind": "test",
@@ -4841,6 +4861,174 @@
         "line": 149,
         "path": "skills/vllm-model-migration/scripts/alignment_contract/output_anomaly.py",
         "statements": 3
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::build_scopes": {
+        "branches": 2,
+        "complexity": 3,
+        "line": 27,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 5
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::checked_scopes": {
+        "branches": 3,
+        "complexity": 12,
+        "line": 64,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 10
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::checked_trigger": {
+        "branches": 3,
+        "complexity": 9,
+        "line": 86,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 11
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::next_action": {
+        "branches": 1,
+        "complexity": 5,
+        "line": 53,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 6
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::pending_reason": {
+        "branches": 3,
+        "complexity": 6,
+        "line": 47,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 3
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::sample_key": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 13,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 1
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::scope_for": {
+        "branches": 1,
+        "complexity": 10,
+        "line": 36,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 8
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::scope_index": {
+        "branches": 0,
+        "complexity": 3,
+        "line": 81,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 1
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::scope_key": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 9,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 1
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py::selected_pairs": {
+        "branches": 3,
+        "complexity": 7,
+        "line": 17,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/quality_diagnosis.py",
+        "statements": 6
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::agreement_target": {
+        "branches": 10,
+        "complexity": 13,
+        "line": 98,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 13
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::check_agreement": {
+        "branches": 8,
+        "complexity": 12,
+        "line": 114,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 20
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::check_binary_change": {
+        "branches": 1,
+        "complexity": 4,
+        "line": 158,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 4
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::check_changes": {
+        "branches": 4,
+        "complexity": 5,
+        "line": 145,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 9
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::check_coverage": {
+        "branches": 1,
+        "complexity": 5,
+        "line": 137,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 3
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::check_numeric_change": {
+        "branches": 8,
+        "complexity": 10,
+        "line": 166,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 7
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::decimal": {
+        "branches": 2,
+        "complexity": 4,
+        "line": 11,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 6
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::report_target": {
+        "branches": 1,
+        "complexity": 6,
+        "line": 70,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 4
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::sample_agreement": {
+        "branches": 15,
+        "complexity": 10,
+        "line": 79,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 15
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::subset_name": {
+        "branches": 1,
+        "complexity": 7,
+        "line": 38,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 2
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::validate_identity": {
+        "branches": 3,
+        "complexity": 12,
+        "line": 44,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 6
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::validate_policy": {
+        "branches": 7,
+        "complexity": 9,
+        "line": 20,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 12
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::verdict": {
+        "branches": 0,
+        "complexity": 3,
+        "line": 55,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 2
+      },
+      "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py::with_required_samples": {
+        "branches": 2,
+        "complexity": 6,
+        "line": 60,
+        "path": "skills/vllm-model-migration/scripts/alignment_contract/sample_agreement.py",
+        "statements": 6
       },
       "skills/vllm-model-migration/scripts/allocation_contract.py::CapacityBlocked.__init__": {
         "branches": 0,
@@ -6028,37 +6216,37 @@
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py::inactive": {
         "branches": 5,
         "complexity": 5,
-        "line": 56,
+        "line": 57,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py",
         "statements": 7
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py::summarize": {
         "branches": 4,
         "complexity": 9,
-        "line": 84,
+        "line": 85,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py",
         "statements": 19
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py::tensor_scopes": {
         "branches": 8,
         "complexity": 9,
-        "line": 33,
+        "line": 34,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py",
         "statements": 17
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py::tensor_target": {
         "branches": 6,
         "complexity": 11,
-        "line": 66,
+        "line": 67,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py",
         "statements": 13
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py::token_scopes": {
         "branches": 8,
-        "complexity": 11,
+        "complexity": 13,
         "line": 7,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/__init__.py",
-        "statements": 22
+        "statements": 23
       },
       "skills/vllm-model-migration/scripts/customer_workflow/alignment_summary/evidence.py::case_key": {
         "branches": 0,
@@ -8121,107 +8309,142 @@
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::amount": {
         "branches": 5,
         "complexity": 4,
-        "line": 110,
+        "line": 147,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 4
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::check_differences": {
         "branches": 5,
         "complexity": 9,
-        "line": 88,
+        "line": 104,
+        "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
+        "statements": 9
+      },
+      "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::check_outcome": {
+        "branches": 4,
+        "complexity": 11,
+        "line": 49,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 8
+      },
+      "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::check_sample_basis": {
+        "branches": 5,
+        "complexity": 9,
+        "line": 117,
+        "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
+        "statements": 13
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::check_sample_decisions": {
         "branches": 4,
         "complexity": 8,
-        "line": 79,
+        "line": 95,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 6
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::checked_report": {
         "branches": 2,
         "complexity": 6,
-        "line": 14,
+        "line": 17,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 7
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::complete_entries": {
         "branches": 3,
         "complexity": 6,
-        "line": 174,
+        "line": 242,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 9
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::describe": {
-        "branches": 2,
+        "branches": 3,
         "complexity": 5,
-        "line": 117,
+        "line": 154,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
-        "statements": 11
+        "statements": 13
+      },
+      "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::describe_agreement": {
+        "branches": 5,
+        "complexity": 7,
+        "line": 172,
+        "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
+        "statements": 12
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::describe_value": {
         "branches": 9,
         "complexity": 11,
-        "line": 131,
+        "line": 188,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 19
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::measurements": {
-        "branches": 7,
-        "complexity": 13,
-        "line": 24,
+        "branches": 6,
+        "complexity": 9,
+        "line": 27,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 18
+      },
+      "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::needs_review": {
+        "branches": 2,
+        "complexity": 7,
+        "line": 233,
+        "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
+        "statements": 6
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::only_differences": {
         "branches": 0,
         "complexity": 5,
-        "line": 153,
+        "line": 210,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 1
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::project": {
-        "branches": 5,
-        "complexity": 7,
-        "line": 61,
+        "branches": 6,
+        "complexity": 9,
+        "line": 75,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
-        "statements": 13
+        "statements": 15
+      },
+      "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::project_entries": {
+        "branches": 3,
+        "complexity": 6,
+        "line": 268,
+        "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
+        "statements": 6
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::project_score": {
-        "branches": 2,
-        "complexity": 6,
-        "line": 100,
+        "branches": 3,
+        "complexity": 7,
+        "line": 135,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
-        "statements": 7
+        "statements": 9
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::reasons": {
         "branches": 1,
         "complexity": 4,
-        "line": 46,
+        "line": 60,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 3
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::report_dataset": {
         "branches": 2,
         "complexity": 5,
-        "line": 52,
+        "line": 66,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 6
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::summarize": {
         "branches": 3,
-        "complexity": 7,
-        "line": 188,
+        "complexity": 6,
+        "line": 256,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
         "statements": 9
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py::verdict": {
-        "branches": 7,
-        "complexity": 9,
-        "line": 158,
+        "branches": 8,
+        "complexity": 10,
+        "line": 215,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/conclusion.py",
-        "statements": 13
+        "statements": 15
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/discover.py::inspect": {
         "branches": 1,
@@ -8254,63 +8477,63 @@
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::fields": {
         "branches": 4,
         "complexity": 8,
-        "line": 14,
+        "line": 15,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::items": {
         "branches": 1,
         "complexity": 3,
-        "line": 22,
+        "line": 23,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
         "statements": 3
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::name": {
         "branches": 1,
         "complexity": 4,
-        "line": 8,
+        "line": 9,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
         "statements": 3
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::normalize_baseline": {
-        "branches": 1,
-        "complexity": 5,
-        "line": 86,
+        "branches": 2,
+        "complexity": 6,
+        "line": 91,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
-        "statements": 9
+        "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::number": {
         "branches": 4,
         "complexity": 7,
-        "line": 28,
+        "line": 29,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
         "statements": 9
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::optional": {
         "branches": 2,
         "complexity": 3,
-        "line": 41,
+        "line": 42,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
         "statements": 3
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::sample": {
         "branches": 4,
         "complexity": 6,
-        "line": 53,
+        "line": 54,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
         "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::score": {
-        "branches": 6,
-        "complexity": 10,
-        "line": 67,
+        "branches": 8,
+        "complexity": 12,
+        "line": 68,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
-        "statements": 16
+        "statements": 20
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py::unique": {
         "branches": 1,
         "complexity": 2,
-        "line": 47,
+        "line": 48,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/inputs.py",
         "statements": 3
       },
@@ -8394,35 +8617,42 @@
       "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py::artifacts": {
         "branches": 10,
         "complexity": 14,
-        "line": 25,
+        "line": 26,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py",
         "statements": 23
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py::frozen": {
         "branches": 6,
         "complexity": 8,
-        "line": 77,
+        "line": 83,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py",
         "statements": 17
+      },
+      "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py::has_diagnosis": {
+        "branches": 2,
+        "complexity": 2,
+        "line": 78,
+        "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py",
+        "statements": 2
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py::previous": {
         "branches": 4,
         "complexity": 9,
-        "line": 6,
+        "line": 7,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py",
         "statements": 13
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py::prior_candidate": {
         "branches": 4,
         "complexity": 7,
-        "line": 99,
+        "line": 105,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py",
         "statements": 11
       },
       "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py::same_measurement": {
         "branches": 5,
         "complexity": 12,
-        "line": 56,
+        "line": 57,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/quality/resume.py",
         "statements": 15
       },
@@ -9045,23 +9275,30 @@
       "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py::bundles": {
         "branches": 4,
         "complexity": 6,
-        "line": 8,
+        "line": 9,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py",
         "statements": 10
       },
       "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py::compare_all": {
         "branches": 3,
         "complexity": 4,
-        "line": 50,
+        "line": 59,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py",
         "statements": 9
       },
       "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py::compare_one": {
         "branches": 5,
-        "complexity": 12,
-        "line": 24,
+        "complexity": 9,
+        "line": 25,
         "path": "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py",
         "statements": 18
+      },
+      "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py::should_compare": {
+        "branches": 2,
+        "complexity": 5,
+        "line": 49,
+        "path": "skills/vllm-model-migration/scripts/customer_workflow/token_alignment/stage.py",
+        "statements": 6
       },
       "skills/vllm-model-migration/scripts/device_contract.py::effective_runtime": {
         "branches": 0,
@@ -9906,140 +10143,140 @@
       "skills/vllm-model-migration/scripts/skill_paths.py::_check_children": {
         "branches": 4,
         "complexity": 7,
-        "line": 164,
+        "line": 165,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 8
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::_definitions": {
         "branches": 5,
         "complexity": 8,
-        "line": 110,
+        "line": 111,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 10
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::_direct_resources": {
         "branches": 6,
         "complexity": 9,
-        "line": 128,
+        "line": 129,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 15
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::_kind": {
         "branches": 3,
         "complexity": 4,
-        "line": 84,
+        "line": 85,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 8
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::_require_file": {
         "branches": 1,
         "complexity": 2,
-        "line": 123,
+        "line": 124,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 2
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::_walk_resources": {
         "branches": 5,
         "complexity": 7,
-        "line": 95,
+        "line": 96,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 11
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::bundle_files": {
         "branches": 4,
         "complexity": 5,
-        "line": 175,
+        "line": 176,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 11
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::contained": {
         "branches": 3,
         "complexity": 4,
-        "line": 60,
+        "line": 61,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::owned_files": {
         "branches": 3,
         "complexity": 8,
-        "line": 146,
+        "line": 147,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 14
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::plugin_root": {
         "branches": 0,
         "complexity": 1,
-        "line": 31,
+        "line": 32,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 1
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::read_index": {
         "branches": 0,
         "complexity": 1,
-        "line": 53,
+        "line": 54,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 2
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::read_index.invalid": {
         "branches": 0,
         "complexity": 1,
-        "line": 54,
+        "line": 55,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 1
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::registration_bundle": {
         "branches": 4,
         "complexity": 5,
-        "line": 215,
+        "line": 216,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 10
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::registration_files": {
         "branches": 1,
         "complexity": 2,
-        "line": 189,
+        "line": 190,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 5
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::relative": {
         "branches": 2,
         "complexity": 9,
-        "line": 35,
+        "line": 36,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 6
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::resource_snapshot": {
         "branches": 3,
         "complexity": 3,
-        "line": 197,
+        "line": 198,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 10
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::shared_resource": {
         "branches": 0,
         "complexity": 1,
-        "line": 79,
+        "line": 80,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 2
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::skill_root": {
         "branches": 4,
         "complexity": 5,
-        "line": 68,
+        "line": 69,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 8
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::unique": {
         "branches": 2,
         "complexity": 3,
-        "line": 44,
+        "line": 45,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 6
       },
       "skills/vllm-model-migration/scripts/skill_paths.py::verify_snapshot": {
         "branches": 1,
         "complexity": 2,
-        "line": 210,
+        "line": 211,
         "path": "skills/vllm-model-migration/scripts/skill_paths.py",
         "statements": 2
       },
@@ -25740,14 +25977,14 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/quality_stage/ordinary.py::compare": {
         "branches": 2,
         "complexity": 4,
-        "line": 25,
+        "line": 26,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/quality_stage/ordinary.py",
         "statements": 14
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/quality_stage/ordinary.py::validate": {
         "branches": 6,
         "complexity": 13,
-        "line": 6,
+        "line": 7,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/quality_stage/ordinary.py",
         "statements": 16
       },
@@ -26237,49 +26474,56 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py::comparison_for": {
         "branches": 1,
         "complexity": 2,
-        "line": 52,
+        "line": 66,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py",
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py::first_round_protocol": {
         "branches": 2,
         "complexity": 4,
-        "line": 63,
+        "line": 77,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py",
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py::index": {
         "branches": 2,
         "complexity": 4,
-        "line": 43,
+        "line": 57,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py",
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py::make_target": {
         "branches": 0,
         "complexity": 1,
-        "line": 106,
+        "line": 120,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py",
         "statements": 3
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py::prediction_target": {
         "branches": 8,
         "complexity": 13,
-        "line": 74,
+        "line": 88,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py",
         "statements": 22
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py::upstream": {
-        "branches": 4,
-        "complexity": 8,
-        "line": 9,
+        "branches": 3,
+        "complexity": 4,
+        "line": 10,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py",
-        "statements": 17
+        "statements": 14
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py::validate_selection": {
+        "branches": 5,
+        "complexity": 8,
+        "line": 29,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py",
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py::validate_triggers": {
         "branches": 4,
         "complexity": 9,
-        "line": 31,
+        "line": 45,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/tensor_stage/targets.py",
         "statements": 9
       },
@@ -26349,35 +26593,42 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py::check_record": {
         "branches": 7,
         "complexity": 12,
-        "line": 23,
+        "line": 24,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py",
         "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py::index_bundles": {
         "branches": 11,
         "complexity": 15,
-        "line": 41,
+        "line": 42,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py",
         "statements": 33
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py::package": {
         "branches": 3,
         "complexity": 5,
-        "line": 11,
+        "line": 12,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py::reproduce": {
-        "branches": 9,
-        "complexity": 9,
-        "line": 96,
+        "branches": 4,
+        "complexity": 7,
+        "line": 97,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py",
-        "statements": 16
+        "statements": 15
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py::reproduction_status": {
+        "branches": 8,
+        "complexity": 7,
+        "line": 118,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py",
+        "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py::review_scores": {
         "branches": 4,
         "complexity": 8,
-        "line": 79,
+        "line": 80,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/bundles.py",
         "statements": 12
       },
@@ -26704,72 +26955,93 @@
         "statements": 14
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/runner.py::run": {
-        "branches": 6,
-        "complexity": 12,
-        "line": 45,
+        "branches": 8,
+        "complexity": 13,
+        "line": 46,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/runner.py",
-        "statements": 39
+        "statements": 44
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/runner.py::run.issued_request": {
         "branches": 0,
         "complexity": 1,
-        "line": 64,
+        "line": 71,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/runner.py",
         "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/runner.py::validate": {
         "branches": 9,
         "complexity": 13,
-        "line": 17,
+        "line": 18,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/runner.py",
         "statements": 25
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::candidates": {
+        "branches": 4,
+        "complexity": 9,
+        "line": 102,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::case_key": {
         "branches": 3,
         "complexity": 6,
-        "line": 5,
+        "line": 6,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::cases_for_score": {
         "branches": 5,
         "complexity": 11,
-        "line": 66,
+        "line": 67,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::checked_failed_rows": {
         "branches": 2,
         "complexity": 11,
-        "line": 33,
+        "line": 34,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
         "statements": 10
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::degraded": {
         "branches": 3,
         "complexity": 5,
-        "line": 47,
+        "line": 48,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
         "statements": 3
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::failing_rows": {
         "branches": 5,
         "complexity": 7,
-        "line": 17,
+        "line": 18,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::reported_pairs": {
         "branches": 3,
         "complexity": 6,
-        "line": 53,
+        "line": 54,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
         "statements": 10
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::scope_coverage": {
+        "branches": 1,
+        "complexity": 3,
+        "line": 121,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
+        "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::select_rows": {
         "branches": 4,
         "complexity": 5,
-        "line": 80,
+        "line": 81,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
+        "statements": 16
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py::select_scopes": {
+        "branches": 6,
+        "complexity": 13,
+        "line": 129,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/scripts/token_stage/selection.py",
         "statements": 16
       },
@@ -27889,112 +28161,112 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::absolute": {
         "branches": 1,
         "complexity": 4,
-        "line": 19,
+        "line": 20,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 3
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::check_output": {
         "branches": 3,
         "complexity": 6,
-        "line": 163,
+        "line": 164,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::evaluator_backend": {
         "branches": 2,
         "complexity": 3,
-        "line": 104,
+        "line": 105,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 10
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::measurement": {
         "branches": 5,
         "complexity": 9,
-        "line": 116,
+        "line": 117,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 16
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::metric": {
         "branches": 3,
         "complexity": 10,
-        "line": 37,
+        "line": 38,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::name": {
         "branches": 1,
         "complexity": 3,
-        "line": 32,
+        "line": 33,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::object_fields": {
         "branches": 1,
         "complexity": 4,
-        "line": 14,
+        "line": 15,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::output_parent": {
         "branches": 0,
         "complexity": 1,
-        "line": 155,
+        "line": 156,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::reference": {
         "branches": 1,
         "complexity": 3,
-        "line": 25,
+        "line": 26,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::selector": {
         "branches": 4,
         "complexity": 6,
-        "line": 48,
+        "line": 49,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::source_columns": {
         "branches": 6,
         "complexity": 10,
-        "line": 81,
+        "line": 82,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::target": {
         "branches": 5,
         "complexity": 9,
-        "line": 89,
+        "line": 90,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::target_links": {
         "branches": 3,
         "complexity": 7,
-        "line": 146,
+        "line": 147,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::task": {
         "branches": 5,
         "complexity": 10,
-        "line": 58,
+        "line": 59,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::task_metrics": {
         "branches": 4,
         "complexity": 9,
-        "line": 71,
+        "line": 72,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py::validate": {
         "branches": 8,
         "complexity": 8,
-        "line": 129,
+        "line": 130,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/contract.py",
         "statements": 20
       },
@@ -28722,35 +28994,35 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py::analyze": {
         "branches": 1,
         "complexity": 7,
-        "line": 61,
+        "line": 63,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py",
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py::collected": {
         "branches": 2,
         "complexity": 3,
-        "line": 24,
+        "line": 25,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py",
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py::projection": {
         "branches": 4,
-        "complexity": 14,
-        "line": 45,
+        "complexity": 15,
+        "line": 46,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py",
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py::shared_fields": {
         "branches": 0,
         "complexity": 4,
-        "line": 40,
+        "line": 41,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py",
         "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py::validate": {
         "branches": 4,
         "complexity": 10,
-        "line": 9,
+        "line": 10,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/__init__.py",
         "statements": 12
       },
@@ -28764,42 +29036,49 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py::native_score": {
         "branches": 10,
         "complexity": 12,
-        "line": 54,
+        "line": 62,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py",
         "statements": 21
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py::native_scores": {
         "branches": 4,
         "complexity": 5,
-        "line": 82,
+        "line": 90,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py",
         "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py::project": {
         "branches": 9,
         "complexity": 13,
-        "line": 125,
+        "line": 133,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py",
         "statements": 34
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py::read_reviews": {
         "branches": 2,
         "complexity": 3,
-        "line": 47,
+        "line": 55,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py",
         "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py::replay": {
         "branches": 0,
         "complexity": 11,
-        "line": 99,
+        "line": 107,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py",
         "statements": 13
       },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py::spec_for": {
-        "branches": 7,
-        "complexity": 9,
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py::sample_kind": {
+        "branches": 4,
+        "complexity": 7,
         "line": 30,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py",
+        "statements": 4
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py::spec_for": {
+        "branches": 5,
+        "complexity": 7,
+        "line": 38,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/ordinary/subset.py",
         "statements": 12
       },
@@ -28820,21 +29099,21 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/projection.py::read_score": {
         "branches": 7,
         "complexity": 9,
-        "line": 42,
+        "line": 45,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/projection.py",
         "statements": 17
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/projection.py::sample_score": {
-        "branches": 3,
-        "complexity": 6,
+        "branches": 6,
+        "complexity": 7,
         "line": 31,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/projection.py",
-        "statements": 8
+        "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/projection.py::scores": {
         "branches": 0,
         "complexity": 2,
-        "line": 64,
+        "line": 67,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/projection.py",
         "statements": 1
       },
@@ -28848,35 +29127,42 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py::check_assets": {
         "branches": 4,
         "complexity": 7,
-        "line": 44,
+        "line": 53,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py::check_config": {
         "branches": 6,
         "complexity": 12,
-        "line": 78,
+        "line": 87,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py",
         "statements": 18
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py::prompt_config": {
         "branches": 2,
         "complexity": 6,
-        "line": 54,
+        "line": 63,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py::ref": {
         "branches": 0,
         "complexity": 1,
-        "line": 100,
+        "line": 109,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py",
         "statements": 1
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py::sample_index": {
+        "branches": 1,
+        "complexity": 3,
+        "line": 44,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py",
+        "statements": 3
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py::score_only": {
         "branches": 6,
         "complexity": 9,
-        "line": 64,
+        "line": 73,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/protocol.py",
         "statements": 11
       },
@@ -28897,35 +29183,35 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py::fail": {
         "branches": 2,
         "complexity": 2,
-        "line": 31,
+        "line": 33,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py",
         "statements": 3
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py::freeze": {
         "branches": 3,
         "complexity": 3,
-        "line": 37,
+        "line": 39,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py",
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py::project": {
         "branches": 2,
-        "complexity": 3,
+        "complexity": 4,
         "line": 18,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py",
-        "statements": 9
+        "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py::run": {
         "branches": 6,
         "complexity": 11,
-        "line": 64,
+        "line": 66,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py",
         "statements": 46
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py::run_native": {
         "branches": 1,
         "complexity": 3,
-        "line": 53,
+        "line": 55,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py",
         "statements": 8
       },
@@ -30192,70 +30478,77 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::capture_case": {
         "branches": 0,
         "complexity": 1,
-        "line": 118,
+        "line": 131,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
         "statements": 10
       },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::check_legacy_trigger": {
+        "branches": 2,
+        "complexity": 6,
+        "line": 104,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
+        "statements": 5
+      },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::checked_rows": {
         "branches": 6,
-        "complexity": 14,
-        "line": 82,
+        "complexity": 10,
+        "line": 88,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
-        "statements": 14
+        "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::collect_cases": {
         "branches": 3,
         "complexity": 4,
-        "line": 132,
+        "line": 145,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::finish_error": {
         "branches": 1,
         "complexity": 2,
-        "line": 185,
+        "line": 198,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::first_measurement": {
         "branches": 2,
         "complexity": 8,
-        "line": 30,
+        "line": 31,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::prepare": {
         "branches": 3,
         "complexity": 9,
-        "line": 100,
+        "line": 113,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
         "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::replay_measurement": {
         "branches": 4,
         "complexity": 7,
-        "line": 45,
+        "line": 46,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
         "statements": 17
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::run": {
         "branches": 12,
         "complexity": 15,
-        "line": 145,
+        "line": 158,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
         "statements": 34
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::selection": {
-        "branches": 2,
-        "complexity": 10,
-        "line": 66,
+        "branches": 4,
+        "complexity": 13,
+        "line": 67,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
-        "statements": 10
+        "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py::validate": {
         "branches": 7,
         "complexity": 8,
-        "line": 15,
+        "line": 16,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/token_run/run.py",
         "statements": 12
       },
@@ -30290,84 +30583,91 @@
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::destination": {
         "branches": 5,
         "complexity": 8,
-        "line": 85,
+        "line": 99,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::inspect_gpu": {
         "branches": 2,
         "complexity": 8,
-        "line": 134,
+        "line": 148,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::main": {
         "branches": 8,
         "complexity": 12,
-        "line": 178,
+        "line": 192,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 37
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::normalize_baseline": {
         "branches": 3,
         "complexity": 8,
-        "line": 68,
+        "line": 82,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 14
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::normalize_score": {
         "branches": 2,
         "complexity": 9,
-        "line": 59,
+        "line": 73,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::omitted": {
         "branches": 0,
         "complexity": 3,
-        "line": 47,
+        "line": 61,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::operation_for": {
         "branches": 9,
         "complexity": 10,
-        "line": 147,
+        "line": 161,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 28
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::ordinary_request": {
         "branches": 3,
         "complexity": 6,
-        "line": 19,
+        "line": 20,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::publish": {
         "branches": 1,
         "complexity": 1,
-        "line": 123,
+        "line": 137,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::request": {
         "branches": 7,
         "complexity": 11,
-        "line": 29,
+        "line": 30,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
-        "statements": 15
+        "statements": 16
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::run": {
         "branches": 4,
         "complexity": 8,
-        "line": 100,
+        "line": 114,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 19
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::sample_options": {
+        "branches": 5,
+        "complexity": 6,
+        "line": 49,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
+        "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py::without_legacy_labels": {
         "branches": 2,
         "complexity": 6,
-        "line": 51,
+        "line": 65,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/compare.py",
         "statements": 5
       },
@@ -32256,80 +32556,94 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::attach_samples": {
         "branches": 1,
-        "complexity": 9,
-        "line": 80,
+        "complexity": 6,
+        "line": 82,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
-        "statements": 8
+        "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::choose_parts": {
         "branches": 2,
         "complexity": 11,
-        "line": 35,
+        "line": 37,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
         "statements": 7
       },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::common_basis": {
+        "branches": 1,
+        "complexity": 2,
+        "line": 126,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
+        "statements": 12
+      },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::compare": {
         "branches": 5,
-        "complexity": 11,
-        "line": 174,
+        "complexity": 9,
+        "line": 201,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
         "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::compare_basis": {
-        "branches": 3,
-        "complexity": 11,
-        "line": 93,
+        "branches": 4,
+        "complexity": 12,
+        "line": 92,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
-        "statements": 19
+        "statements": 25
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::matching_sample_parts": {
         "branches": 2,
         "complexity": 10,
-        "line": 45,
+        "line": 47,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
         "statements": 8
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::parts_for": {
         "branches": 6,
         "complexity": 13,
-        "line": 56,
+        "line": 58,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
         "statements": 17
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::project_basis": {
+        "branches": 1,
+        "complexity": 4,
+        "line": 143,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
+        "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::range_gaps": {
         "branches": 5,
         "complexity": 8,
-        "line": 147,
+        "line": 174,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
         "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::sample_outcome": {
         "branches": 3,
         "complexity": 6,
-        "line": 17,
+        "line": 18,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
-        "statements": 14
+        "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::scope_gaps": {
         "branches": 3,
         "complexity": 10,
-        "line": 161,
+        "line": 188,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::score": {
-        "branches": 10,
-        "complexity": 10,
-        "line": 120,
+        "branches": 6,
+        "complexity": 7,
+        "line": 153,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
-        "statements": 20
+        "statements": 15
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::verdict": {
-        "branches": 3,
-        "complexity": 4,
-        "line": 10,
+        "branches": 0,
+        "complexity": 2,
+        "line": 14,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
-        "statements": 4
+        "statements": 1
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/aggregation.py::aggregate": {
         "branches": 3,
@@ -32408,55 +32722,6 @@
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/aggregation.py",
         "statements": 15
       },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py::declaration": {
-        "branches": 2,
-        "complexity": 6,
-        "line": 48,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py",
-        "statements": 7
-      },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py::drop_limit": {
-        "branches": 4,
-        "complexity": 4,
-        "line": 39,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py",
-        "statements": 6
-      },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py::gpu_sample": {
-        "branches": 1,
-        "complexity": 3,
-        "line": 33,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py",
-        "statements": 3
-      },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py::gpu_value": {
-        "branches": 6,
-        "complexity": 8,
-        "line": 16,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py",
-        "statements": 14
-      },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py::normalized_part": {
-        "branches": 6,
-        "complexity": 8,
-        "line": 68,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py",
-        "statements": 12
-      },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py::percent_literal": {
-        "branches": 2,
-        "complexity": 4,
-        "line": 7,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py",
-        "statements": 5
-      },
-      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py::percent_part": {
-        "branches": 3,
-        "complexity": 7,
-        "line": 58,
-        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/units.py",
-        "statements": 7
-      },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/published_targets.py::annotate": {
         "branches": 7,
         "complexity": 12,
@@ -32478,82 +32743,145 @@
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/published_targets.py",
         "statements": 10
       },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::attach_agreement": {
+        "branches": 2,
+        "complexity": 3,
+        "line": 143,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
+        "statements": 12
+      },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::check_scope": {
         "branches": 3,
         "complexity": 6,
-        "line": 22,
+        "line": 28,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::compare": {
         "branches": 4,
-        "complexity": 8,
-        "line": 133,
+        "complexity": 6,
+        "line": 175,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
         "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::find_score": {
         "branches": 2,
         "complexity": 7,
-        "line": 12,
+        "line": 18,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
         "statements": 6
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::legacy_pairs": {
+        "branches": 1,
+        "complexity": 4,
+        "line": 134,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
+        "statements": 4
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::native_metric": {
         "branches": 3,
         "complexity": 7,
-        "line": 32,
+        "line": 38,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::published_score": {
         "branches": 7,
         "complexity": 10,
-        "line": 54,
+        "line": 60,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
         "statements": 19
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::publisher_scope": {
         "branches": 3,
         "complexity": 4,
-        "line": 44,
+        "line": 50,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::score": {
-        "branches": 4,
-        "complexity": 5,
-        "line": 105,
+        "branches": 2,
+        "complexity": 4,
+        "line": 159,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
-        "statements": 15
+        "statements": 7
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::scored_target": {
+        "branches": 5,
+        "complexity": 6,
+        "line": 111,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
+        "statements": 18
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::target": {
         "branches": 6,
         "complexity": 5,
-        "line": 92,
+        "line": 98,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
         "statements": 9
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::threshold": {
         "branches": 6,
         "complexity": 10,
-        "line": 77,
+        "line": 83,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::verdict": {
-        "branches": 3,
+        "branches": 2,
         "complexity": 4,
-        "line": 126,
+        "line": 170,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
-        "statements": 4
+        "statements": 2
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_identity.py::map_samples": {
+        "branches": 8,
+        "complexity": 8,
+        "line": 19,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_identity.py",
+        "statements": 14
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_identity.py::verified_indexes": {
+        "branches": 3,
+        "complexity": 7,
+        "line": 5,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_identity.py",
+        "statements": 11
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py::assess": {
+        "branches": 6,
+        "complexity": 6,
+        "line": 33,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py",
+        "statements": 14
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py::mark_pair": {
+        "branches": 7,
+        "complexity": 6,
+        "line": 23,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py",
+        "statements": 7
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py::missing_samples": {
+        "branches": 0,
+        "complexity": 2,
+        "line": 51,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py",
+        "statements": 3
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py::sample_limit": {
+        "branches": 8,
+        "complexity": 7,
+        "line": 7,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_targets.py",
+        "statements": 13
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/samples.py::compare_samples": {
         "branches": 8,
-        "complexity": 7,
-        "line": 83,
+        "complexity": 11,
+        "line": 85,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/samples.py",
-        "statements": 17
+        "statements": 19
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/samples.py::key": {
         "branches": 3,
@@ -32584,16 +32912,16 @@
         "statements": 6
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/samples.py::paired": {
-        "branches": 3,
-        "complexity": 3,
+        "branches": 4,
+        "complexity": 4,
         "line": 71,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/samples.py",
-        "statements": 8
+        "statements": 10
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/samples.py::reject_collisions": {
         "branches": 4,
         "complexity": 5,
-        "line": 106,
+        "line": 113,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/samples.py",
         "statements": 9
       },
@@ -33667,6 +33995,55 @@
         "line": 49,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/token_vectors.py",
         "statements": 10
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py::declaration": {
+        "branches": 2,
+        "complexity": 6,
+        "line": 48,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py",
+        "statements": 7
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py::drop_limit": {
+        "branches": 4,
+        "complexity": 4,
+        "line": 39,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py",
+        "statements": 6
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py::gpu_sample": {
+        "branches": 1,
+        "complexity": 3,
+        "line": 33,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py",
+        "statements": 3
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py::gpu_value": {
+        "branches": 6,
+        "complexity": 8,
+        "line": 16,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py",
+        "statements": 14
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py::normalized_part": {
+        "branches": 6,
+        "complexity": 8,
+        "line": 69,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py",
+        "statements": 12
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py::percent_literal": {
+        "branches": 2,
+        "complexity": 4,
+        "line": 7,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py",
+        "statements": 5
+      },
+      "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py::percent_part": {
+        "branches": 3,
+        "complexity": 7,
+        "line": 58,
+        "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/units.py",
+        "statements": 7
       },
       "tests/vllm-model-migration/debug_tools/test_entrypoints.py::Entrypoints.setUp": {
         "branches": 0,
@@ -39556,100 +39933,107 @@
         "statements": 13
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.asset": {
-        "branches": 2,
-        "complexity": 4,
-        "line": 112,
+        "branches": 6,
+        "complexity": 7,
+        "line": 114,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
-        "statements": 7
+        "statements": 12
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.compared": {
         "branches": 0,
         "complexity": 1,
-        "line": 162,
+        "line": 170,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
         "statements": 5
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.ledger": {
         "branches": 2,
         "complexity": 5,
-        "line": 151,
+        "line": 159,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
         "statements": 7
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.make_source": {
-        "branches": 0,
-        "complexity": 2,
-        "line": 124,
+        "branches": 2,
+        "complexity": 3,
+        "line": 131,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
-        "statements": 15
+        "statements": 16
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.setUp": {
         "branches": 0,
         "complexity": 1,
-        "line": 63,
+        "line": 65,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
         "statements": 13
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_changed_sibling_preserves_only_valid_current_ordinary_receipt": {
         "branches": 0,
         "complexity": 2,
-        "line": 241,
+        "line": 283,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
-        "statements": 6
+        "statements": 7
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_duplicate_stable_ids_keep_the_native_mean_and_exclude_roster": {
         "branches": 0,
         "complexity": 2,
-        "line": 202,
+        "line": 242,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
-        "statements": 9
+        "statements": 10
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_explicit_gpu_total_uses_matching_native_scopes_when_available": {
         "branches": 0,
         "complexity": 1,
-        "line": 227,
+        "line": 269,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
         "statements": 5
+      },
+      "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_explicit_native_indexes_require_same_frozen_selection_and_dataset": {
+        "branches": 4,
+        "complexity": 11,
+        "line": 211,
+        "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
+        "statements": 26
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_foreign_candidate_rejected_and_previous_current_receipt_reusable": {
         "branches": 0,
         "complexity": 1,
-        "line": 249,
+        "line": 292,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
         "statements": 10
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_gpu_detail_against_npu_total_without_pairable_ids": {
         "branches": 0,
-        "complexity": 1,
-        "line": 213,
+        "complexity": 2,
+        "line": 254,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
-        "statements": 10
+        "statements": 11
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_invalidated_environment_refuses_old_ordinary_receipts": {
         "branches": 0,
         "complexity": 2,
-        "line": 234,
+        "line": 276,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
         "statements": 4
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_native_projection_and_weighted_intersection_through_public_children": {
         "branches": 1,
         "complexity": 5,
-        "line": 169,
+        "line": 177,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
-        "statements": 17
+        "statements": 18
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_public_entry_reuses_old_native_scores_via_current_analyze_child": {
         "branches": 0,
         "complexity": 1,
-        "line": 82,
+        "line": 84,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
         "statements": 21
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::OrdinaryReceiptComparison.test_ratio_and_percent_receipts_share_units_and_matched_samples": {
         "branches": 0,
         "complexity": 3,
-        "line": 188,
+        "line": 197,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
         "statements": 11
       },
@@ -39661,11 +40045,11 @@
         "statements": 3
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::native_outputs": {
-        "branches": 4,
-        "complexity": 5,
+        "branches": 6,
+        "complexity": 6,
         "line": 33,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py",
-        "statements": 19
+        "statements": 21
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_ordinary_receipts.py::put": {
         "branches": 0,
@@ -39677,56 +40061,77 @@
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_common_mean_can_pass_despite_one_regressed_question": {
         "branches": 0,
         "complexity": 1,
-        "line": 99,
+        "line": 101,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
         "statements": 3
+      },
+      "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_continuous_drop_uses_original_units_and_separate_threshold": {
+        "branches": 3,
+        "complexity": 4,
+        "line": 107,
+        "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
+        "statements": 9
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_disjoint_raw_samples_without_totals_have_no_comparison": {
         "branches": 0,
         "complexity": 1,
-        "line": 79,
+        "line": 80,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
         "statements": 2
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_median_is_reconstructed_from_individual_grades_in_both_directions": {
         "branches": 1,
         "complexity": 2,
-        "line": 92,
+        "line": 93,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
-        "statements": 3
+        "statements": 4
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_missing_denominator_preserves_common_questions": {
         "branches": 0,
         "complexity": 1,
-        "line": 73,
+        "line": 74,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
         "statements": 3
+      },
+      "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_native_index_uses_frozen_order_and_preserves_explicit_id_types": {
+        "branches": 0,
+        "complexity": 3,
+        "line": 126,
+        "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
+        "statements": 8
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_native_total_failure_and_passing_intersection": {
         "branches": 0,
         "complexity": 2,
-        "line": 48,
+        "line": 49,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
         "statements": 3
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_only_npu_total_matches_gpu_details_submitted_under_each_subject": {
         "branches": 1,
         "complexity": 6,
-        "line": 54,
+        "line": 55,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
         "statements": 12
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_raw_native_percent_is_not_interpreted_as_customer_shorthand": {
         "branches": 0,
         "complexity": 2,
-        "line": 84,
+        "line": 85,
+        "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
+        "statements": 4
+      },
+      "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_same_binary_correctness_passes_and_npu_only_is_not_missing": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 119,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
         "statements": 4
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::ScoreScales.test_scores_and_thresholds_use_their_own_units": {
         "branches": 4,
         "complexity": 5,
-        "line": 34,
+        "line": 35,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
         "statements": 11
       },
@@ -39735,7 +40140,7 @@
         "complexity": 1,
         "line": 27,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py",
-        "statements": 5
+        "statements": 6
       },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_score_scales.py::evaluate": {
         "branches": 0,
@@ -39765,6 +40170,13 @@
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py",
         "statements": 9
       },
+      "tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py::OrdinaryToTensorRequest.test_equal_200_scores_surface_both_flip_directions_and_select_only_those_cases": {
+        "branches": 3,
+        "complexity": 8,
+        "line": 77,
+        "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py",
+        "statements": 31
+      },
       "tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py::OrdinaryToTensorRequest.test_ordinary_failure_binds_same_question_and_replay_to_cpu_diagnostic": {
         "branches": 0,
         "complexity": 2,
@@ -39778,6 +40190,13 @@
         "line": 36,
         "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py",
         "statements": 16
+      },
+      "tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py::OrdinaryToTensorRequest.test_review_required_improvement_enters_checked_npu_replay_and_tensor_handoff": {
+        "branches": 0,
+        "complexity": 8,
+        "line": 114,
+        "path": "tests/vllm-model-migration/task_quality/ordinary_cases/test_three_layers.py",
+        "statements": 26
       },
       "tests/vllm-model-migration/task_quality/test_baseline_qualification.py::PublicBaselineQualification.evidence": {
         "branches": 0,
@@ -40307,21 +40726,21 @@
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.deliver": {
         "branches": 3,
         "complexity": 3,
-        "line": 173,
+        "line": 182,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 21
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.deliver.use_upstream": {
         "branches": 1,
         "complexity": 2,
-        "line": 179,
+        "line": 188,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 5
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.invoke": {
         "branches": 0,
         "complexity": 1,
-        "line": 158,
+        "line": 167,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 10
       },
@@ -40363,14 +40782,14 @@
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_cancellation_keeps_completed_report_and_unvisited_baseline": {
         "branches": 0,
         "complexity": 1,
-        "line": 135,
+        "line": 144,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 9
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_cancellation_keeps_completed_report_and_unvisited_baseline.run_once": {
         "branches": 1,
         "complexity": 2,
-        "line": 139,
+        "line": 148,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 5
       },
@@ -40384,7 +40803,7 @@
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_confirmed_performance_only": {
         "branches": 0,
         "complexity": 1,
-        "line": 207,
+        "line": 216,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 3
       },
@@ -40398,21 +40817,21 @@
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_inconsistent_native_pass_cannot_accept_an_unverified_target": {
         "branches": 0,
         "complexity": 1,
-        "line": 129,
+        "line": 138,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 4
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_malformed_report_does_not_hide_failed_peer": {
         "branches": 0,
         "complexity": 2,
-        "line": 120,
+        "line": 129,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 6
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_no_threshold_displays_signed_difference": {
         "branches": 0,
         "complexity": 1,
-        "line": 101,
+        "line": 110,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 9
       },
@@ -40433,28 +40852,35 @@
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_public_customer_cli_delivers_three_files_with_failed_quality": {
         "branches": 0,
         "complexity": 1,
-        "line": 212,
+        "line": 221,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 13
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_public_customer_cli_delivers_three_files_with_failed_quality.quality_stage": {
         "branches": 0,
         "complexity": 1,
-        "line": 222,
+        "line": 231,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 3
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_unavailable_gpu_keeps_measured_npu_score": {
         "branches": 0,
         "complexity": 1,
-        "line": 112,
+        "line": 121,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 5
+      },
+      "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_unavailable_requested_sample_baseline_prevents_peer_only_pass": {
+        "branches": 0,
+        "complexity": 2,
+        "line": 101,
+        "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
+        "statements": 6
       },
       "tests/vllm-model-migration/task_quality/test_customer_conclusion.py::CustomerConclusionTests.test_unknown_intent_is_not_a_performance_only_task": {
         "branches": 0,
         "complexity": 1,
-        "line": 153,
+        "line": 162,
         "path": "tests/vllm-model-migration/task_quality/test_customer_conclusion.py",
         "statements": 3
       },
@@ -40663,7 +41089,7 @@
       },
       "tests/vllm-model-migration/task_quality/test_native_evidence.py::NativeScope.original": {
         "branches": 1,
-        "complexity": 2,
+        "complexity": 3,
         "line": 90,
         "path": "tests/vllm-model-migration/task_quality/test_native_evidence.py",
         "statements": 14
@@ -40692,7 +41118,7 @@
       "tests/vllm-model-migration/task_quality/test_native_evidence.py::NativeScope.test_duplicate_explicit_source_id_fails_before_inference": {
         "branches": 0,
         "complexity": 2,
-        "line": 159,
+        "line": 160,
         "path": "tests/vllm-model-migration/task_quality/test_native_evidence.py",
         "statements": 5
       },
@@ -40713,14 +41139,14 @@
       "tests/vllm-model-migration/task_quality/test_native_evidence.py::NativeScope.test_history_accepts_original_and_rejects_mutated_reviews_without_inference": {
         "branches": 0,
         "complexity": 1,
-        "line": 113,
+        "line": 114,
         "path": "tests/vllm-model-migration/task_quality/test_native_evidence.py",
         "statements": 10
       },
       "tests/vllm-model-migration/task_quality/test_native_evidence.py::NativeScope.test_history_binds_graph_proxy_and_command_to_original_quality_configuration": {
         "branches": 3,
         "complexity": 4,
-        "line": 125,
+        "line": 126,
         "path": "tests/vllm-model-migration/task_quality/test_native_evidence.py",
         "statements": 26
       },
@@ -45674,39 +46100,46 @@
         "statements": 16
       },
       "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py::FrozenQuality.stage": {
-        "branches": 2,
-        "complexity": 2,
+        "branches": 3,
+        "complexity": 3,
         "line": 38,
         "path": "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py",
-        "statements": 6
+        "statements": 9
       },
       "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py::FrozenQuality.test_changed_protocol_or_different_selected_candidate_cannot_reuse": {
         "branches": 0,
         "complexity": 1,
-        "line": 64,
+        "line": 67,
         "path": "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py",
         "statements": 8
       },
       "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py::FrozenQuality.test_changed_verification_or_old_score_cannot_be_used": {
         "branches": 0,
         "complexity": 1,
-        "line": 74,
+        "line": 77,
         "path": "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py",
         "statements": 5
       },
       "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py::FrozenQuality.test_prefer_previous_measurement_after_explicit_candidates": {
         "branches": 0,
         "complexity": 1,
-        "line": 81,
+        "line": 84,
         "path": "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py",
         "statements": 4
       },
       "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py::FrozenQuality.test_preserve_report_digest_after_same_candidate_reverified": {
         "branches": 0,
         "complexity": 1,
-        "line": 55,
+        "line": 58,
         "path": "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py",
         "statements": 7
+      },
+      "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py::FrozenQuality.test_review_diagnosis_keeps_digest_only_for_identical_selection": {
+        "branches": 0,
+        "complexity": 1,
+        "line": 92,
+        "path": "tests/vllm-model-migration/token_alignment/test_stage_resume_quality.py",
+        "statements": 10
       },
       "tests/vllm-model-migration/token_alignment/test_stage_token.py::TokenStage.bundle": {
         "branches": 2,

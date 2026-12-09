@@ -76,7 +76,7 @@ def token_bundle(root, quality, side):
     record = put(root / ('token-'+side+'.json'), prediction)
     review = put(root / ('review-'+side+'.json'), {**case, 'hardware':side,
                  'quality_report_sha256':quality['sha256'], 'record_sha256':record['sha256'],
-                 'metrics':{'accuracy':int(side == 'gpu')}})
+                 'metrics':{'accuracy':selected[side + '_score']}})
     return put(root / ('token-'+side+'-bundle.json'), {'format':'token-prediction-bundle-v1','hardware':side,
                'quality_report_sha256':quality['sha256'],
                'cases':[{**case, 'record':record, 'review':review}]})

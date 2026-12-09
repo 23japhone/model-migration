@@ -2,6 +2,7 @@
 import math
 from decimal import Decimal, InvalidOperation
 
+from alignment_contract.sample_agreement import validate_identity, validate_policy
 from ..defaults.policy import unspecified
 
 
@@ -65,7 +66,7 @@ def sample(row, subset):
 
 
 def score(row):
-    value = fields(row, ('metric',), ('subset', 'gpu_score', 'max_drop', 'sample_results'))
+    value = fields(row, ('metric',), ('subset', 'gpu_score', 'max_drop', 'sample_results', 'sample_policy'))
     name(value['metric'], 'metric')
     optional(value, 'subset', 'max_drop', 'sample_results')
     if 'subset' in value:
@@ -78,18 +79,24 @@ def score(row):
         if not isinstance(value['sample_results'], list):
             raise ValueError('sample_results 须为数组')
         value['sample_results'] = [sample(r, value.get('subset')) for r in value['sample_results']]
+    if 'sample_policy' in value:
+        validate_policy(value['sample_policy'])
+        if not value.get('sample_results'):
+            raise ValueError('sample_policy 需要非空逐题基线')
     if 'gpu_score' not in value and not value.get('sample_results'):
         raise ValueError('成绩至少需要 gpu_score 或非空 sample_results')
     return value
 
 
 def normalize_baseline(raw):
-    value = fields(raw, ('dataset', 'scores'), ('subset_list',))
+    value = fields(raw, ('dataset', 'scores'), ('subset_list', 'sample_identity'))
     name(value['dataset'], 'dataset')
     optional(value, 'subset_list')
     if 'subset_list' in value:
         value['subset_list'] = unique([name(s, 'subset') for s in items(value['subset_list'], 'subset_list')], '子集')
     scores = [score(r) for r in items(value['scores'], 'scores')]
+    if 'sample_identity' in value:
+        validate_identity(value['sample_identity'])
     unique([(s.get('subset'), s['metric']) for s in scores], '指标与分项组合')
     value['scores'] = scores
     return value

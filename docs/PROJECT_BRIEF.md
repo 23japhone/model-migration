@@ -29,7 +29,7 @@
 
 成功标准按所选任务判断：资产身份齐备、支持路线有据、适配/注册进入最终载体、真实权重功能通过、原生评测有效，以及适用的比较与目标结论。完整 `deployment_precision/run` 还需独立导出三个交付 JSON。测量有效但目标未达标时，应交付真实 `fail`，不追求把报告改成通过。
 
-客户任务按数据集指定评测工具，允许混合 EvalScope 与 AISBench。第一层只读本次普通 EvalScope 成绩与客户 GPU 基线，比较交集。失败项进入定向 Token 诊断，同前文首差触发 NPU/CPU 采集请求。第三层消费该请求执行 L0 模块 CPU 对照和异常调用的 L1 acc_check 复测，实机结论以对应采集回执为准。[输入与回执契约](../skills/vllm-model-migration/references/task-quality.md)
+客户任务按数据集指定评测工具，允许混合 EvalScope 与 AISBench。第一层只读本次普通 EvalScope 成绩与客户 GPU 基线，比较交集。已确认的逐题差异和失败范围进入定向 Token 诊断，同前文首差触发 NPU/CPU 采集请求。第三层消费该请求执行 L0 模块 CPU 对照和异常调用的 L1 acc_check 复测，实机结论以对应采集回执为准。[输入与回执契约](../skills/vllm-model-migration/references/task-quality.md)
 
 本仓不承担 SGLang 迁移、框架自动选择、正式性能测试和优化、自动异常修复循环、重新量化、训练、多机调度或宿主插件发布。保留的旧文件契约不改变当前框架范围。
 

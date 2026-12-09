@@ -89,7 +89,8 @@ class NativeScope(unittest.TestCase):
 
     def original(self):
         result = measure(self.root,self.tasks,self.ids,[self.spec])
-        protocol = {'dataset':'demo','subsets':self.rows}
+        protocol = {'dataset':'demo','subsets':self.rows, 'dataset_identity':'c'*64,
+                    'sample_identities':{name:'d'*64 for name in self.rows}}
         manifest = {'task_id':'verify-agent-plus','operation':'quality-run','status':'completed',
                     'conclusions':{'evaluation_validity':'pass'},'evidence':{},
                     'inputs':{'protocol':protocol,'scores':[self.spec]},
@@ -105,7 +106,7 @@ class NativeScope(unittest.TestCase):
         for name, content in bound.items():
             f = self.save(self.run/name,content)
             result['files'][f['path']] = f['sha256']
-        project(self.run,manifest,protocol,result)
+        project(self.run,manifest,protocol,result,self.tasks)
         path = self.run/'precision-manifest.json'
         manifest['report_path'] = str(path)
         return self.save(path,manifest)

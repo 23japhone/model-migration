@@ -4,6 +4,7 @@ from ...evidence import begin, bound, finish, write
 from ..protocol import ref
 from ..run import ERRORS, fail
 from .subset import project
+from alignment_contract.sample_agreement import subset_name
 
 
 def validate(request):
@@ -16,7 +17,7 @@ def validate(request):
     if not isinstance(request['ordinary_sources'], dict) or not request['ordinary_sources']:
         raise ValueError('缺少普通评测子集回执')
     for subset, source in request['ordinary_sources'].items():
-        name(subset)
+        subset_name(subset)
         reference(source)
     return request
 
@@ -52,6 +53,7 @@ def projection(results, gaps, observed):
     graph = {s: r['graph_execution'] for s, r in results.items() if 'graph_execution' in r}
     return {**({'graph_execution': graph} if graph else {}), 'format':'task-quality-native-v1', 'hardware':'npu', 'protocol':shared,
             'scores':[score for row in values for score in row['scores']],
+            'sample_indexes': {s:row.get('sample_index') for s,row in results.items()},
             'static_conditions':shared_fields([row['static'] for row in values]),
             'topology':topology if all(row['topology'] == topology for row in values) else None,
             'ordinary_sources':observed, 'uncovered':gaps,
