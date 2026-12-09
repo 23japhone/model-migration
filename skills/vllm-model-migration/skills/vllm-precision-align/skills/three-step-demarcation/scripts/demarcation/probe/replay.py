@@ -139,3 +139,35 @@ def chat(client, model, req, max_tokens, temperature):
     if not ok or not isinstance(data, dict) or not data.get('choices'):
         return None, None, 'POST /v1/chat/completions 失败: %s' % data
     return data['choices'][0], data, None
+
+
+# 被已保存的 render token_ids 吸收的模板字段，以及不改变生成的响应选项。
+CHAT_REQUEST_FIELDS = frozenset({
+    'model', 'messages', 'tools', 'tool_choice', 'chat_template', 'chat_template_kwargs',
+    'add_generation_prompt', 'continue_final_message', 'max_tokens', 'max_completion_tokens',
+    'temperature', 'n', 'stream', 'stream_options', 'user', 'logprobs', 'top_logprobs',
+    'skip_special_tokens', 'include_stop_str_in_output', 'spaces_between_special_tokens', 'return_token_ids',
+})
+
+
+def _params_match(badcase, raw, chat):
+    for key in (*GENERATION_PARAMS, 'model', 'max_tokens', 'temperature'):
+        if raw.get(key) != chat.get(key) or (key in badcase and badcase[key] != raw.get(key)):
+            return False
+    return badcase.get('max_completion_tokens', raw['max_tokens']) == raw['max_tokens']
+
+
+def comparison_gap(mode, ledger, badcase):
+    """用实际发出的载荷核对可比条件，未知生成开关保持待复核。"""
+    parts = {row['route']: row['payload'] for row in ledger
+             if row['route'] in ('/v1/completions', '/v1/chat/completions') and row.get('status') == 200}
+    raw, chat = parts.get('/v1/completions'), parts.get('/v1/chat/completions')
+    if mode != 'render' or not raw or not chat or not isinstance(raw.get('prompt'), list):
+        return '缺少经服务端 render 绑定的原始生成对照'
+    if (badcase.keys() - CHAT_REQUEST_FIELDS - set(GENERATION_PARAMS)
+            or badcase.get('tools') or badcase.get('tool_choice') not in (None, 'none', 'auto')
+            or badcase.get('stream') or badcase.get('n', 1) != 1):
+        return '请求包含两路无法确认一致的生成约束'
+    if not _params_match(badcase, raw, chat):
+        return '原始请求和两路生成的模型、采样或停止条件不一致'
+    return None

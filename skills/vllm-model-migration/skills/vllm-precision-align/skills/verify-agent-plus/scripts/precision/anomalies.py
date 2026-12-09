@@ -5,6 +5,7 @@
   anomaly_type  str    异常类型，见 references/anomaly-profiles.json
   request       dict   完整原始请求（messages/tools/tool_choice/采样参数）
   service       dict   服务标识 {endpoint, model}
+  observation   dict   可选，新版乱码特征和原始响应引用
 
 异常类型不在此写死，由 anomaly-profiles.json 的 anomalies[].type 决定，
 新增异常类型只需在配置里加一条，无需改动本模块。
@@ -26,7 +27,7 @@ def _service(value):
 
 def validate(value):
     """校验异常样本结构；不合法抛 ValueError，合法则原样返回。"""
-    if not isinstance(value, dict) or set(value) != set(FIELDS):
+    if not isinstance(value, dict) or set(value) - {'observation'} != set(FIELDS):
         raise ValueError('异常样本字段缺失或含未知字段')
     if type(value['sample_id']) is not int or value['sample_id'] < 0:
         raise ValueError('样本 id 须为非负整数')
@@ -35,10 +36,14 @@ def validate(value):
     if not isinstance(value['request'], dict) or not value['request']:
         raise ValueError('原始请求须为非空对象')
     _service(value['service'])
+    if 'observation' in value and not isinstance(value['observation'], dict):
+        raise ValueError('异常观察必须为对象')
     return value
 
 
-def sample(sample_id, anomaly_type, request, service):
+def sample(sample_id, anomaly_type, request, service, *, observation=None):
     """构造一条异常样本记录；字段不合法时抛 ValueError。"""
-    return validate({'sample_id': sample_id, 'anomaly_type': anomaly_type,
-                     'request': request, 'service': service})
+    value = {'sample_id': sample_id, 'anomaly_type': anomaly_type, 'request': request, 'service': service}
+    if observation is not None:
+        value['observation'] = observation
+    return validate(value)

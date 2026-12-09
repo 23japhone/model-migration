@@ -5,10 +5,13 @@ detect(profiles, request, response) -> list[str]：返回命中的异常类型�
   response dict  归一化 chat 响应（content/tool_calls/reasoning_content）
 
 判定口径只做「预筛」：命中后交给 three-step-demarcation 做定界出确定结论。
-乱码指标（char_diversity / dup_ngram_ratio）与三步定界 garbage 口径保持一致。
+低多样性与全局重复率作为辅助统计，重放由可定位的高置信特征触发。
 """
 
 from collections import Counter
+
+from . import contract  # 建立总 Skill 静态资源路径
+from alignment_contract.output_anomaly import analyze, strong_signals
 
 from .anomalies import sample as _anomaly_sample
 from .evidence import load as _load_json
@@ -62,17 +65,18 @@ def _missing_reasoning_content(detect, request, response):
     return has_think and not response.get('reasoning_content')
 
 
+def output_evidence(request, response):
+    evidence = analyze(response.get('content'), response.get('reasoning_content'), request=request)
+    if evidence['signals'] and 'finish_reason' in response:
+        evidence['finish_reason'] = response['finish_reason']
+    return evidence
+
+
 def _garbage_output(detect, request, response):
-    """字符多样性过低或 n-gram 重复过高（阈值来自配置）。"""
-    text = response.get('content') or ''
-    if len(_visible(text)) < 40:
-        return False  # 可见字符过短不判定，交给三步定界
-    thresholds = detect.get('thresholds', {})
-    if _char_diversity(text) < thresholds.get('char_diversity', 0.12):
-        return True
-    if _dup_ngram_ratio(text) > thresholds.get('dup_ngram_ratio', 0.7):
-        return True
-    return False
+    evidence = response.get('output_anomaly')
+    if evidence is None:
+        evidence = output_evidence(request, response)
+    return bool(strong_signals(evidence))
 
 
 def _low_score(detect, request, response):
@@ -101,6 +105,15 @@ def detect(profiles, request, response):
     return hits
 
 
+def _observation(request, response):
+    evidence = response.get('output_anomaly')
+    if evidence is None:
+        evidence = output_evidence(request, response)
+    if 'response_source' not in response:
+        return evidence
+    return {**evidence, 'response': response['response_source'], 'request': response['request_source']}
+
+
 def collect_anomalies(profiles, samples, service):
     """把命中的异常样本整理成清单（评测后写进 manifest.anomalies 用）。
 
@@ -111,5 +124,6 @@ def collect_anomalies(profiles, samples, service):
     result = []
     for sample_id, request, response in samples:
         for anomaly_type in detect(profiles, request, response):
-            result.append(_anomaly_sample(sample_id, anomaly_type, request, service))
+            observation = _observation(request, response) if anomaly_type == 'garbage_output' else None
+            result.append(_anomaly_sample(sample_id, anomaly_type, request, service, observation=observation))
     return result

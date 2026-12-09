@@ -11,13 +11,11 @@ from demarcation.checks import markers  # noqa: E402
 from demarcation.checks import render as render_checks  # noqa: E402
 from demarcation.checks import request as request_check  # noqa: E402
 from demarcation.judge import decide as decide_module  # noqa: E402
-from demarcation.judge import verdicts  # noqa: E402
-
-THRESHOLDS = verdicts.load_profile()['thresholds']['garbage']
+from alignment_contract.output_anomaly import strong_signals  # noqa: E402
 
 
 def _raw(text, **overrides):
-    value = decide_module.analyze_raw(text, THRESHOLDS)
+    value = decide_module.analyze_raw(text)
     value.update(overrides)
     return value
 
@@ -47,8 +45,10 @@ class DecideTests(unittest.TestCase):
         self.assertEqual(primary, 'MODEL_INCOMPLETE')
 
     def test_garbage_is_model_numeric(self):
-        raw = _raw('你好世界' * 60)
-        verdicts_list, primary = decide_module.decide(False, False, True, raw, {}, False)
+        text = '你好世界' * 60
+        raw = _raw(text)
+        chat = {'output_anomaly': garbage.chat_evidence({'message': {'content': text}}, {})}
+        verdicts_list, primary = decide_module.decide(False, False, True, raw, chat, False)
         self.assertEqual(primary, 'MODEL_NUMERIC')
 
     def test_toolcall_text_without_tool_calls_is_tool_parser(self):
@@ -99,19 +99,17 @@ class MarkerTests(unittest.TestCase):
 
 
 class GarbageTests(unittest.TestCase):
-    def test_whitespace_only_is_garbage(self):
-        result = garbage.analyze_garbage('   \n\t  ', THRESHOLDS)
-        self.assertTrue(result['is_garbage'])
+    def test_whitespace_alone_is_not_high_confidence(self):
+        evidence = garbage.raw_evidence(' \n\t' * 60, {})
+        self.assertFalse(strong_signals(evidence))
+        self.assertEqual(evidence['signals'][0]['confidence'], 'review')
 
-    def test_short_text_is_skipped(self):
-        result = garbage.analyze_garbage('短文本', THRESHOLDS)
-        self.assertFalse(result['checked'])
-        self.assertFalse(result['is_garbage'])
+    def test_short_normal_text_has_no_signals(self):
+        self.assertEqual(garbage.raw_evidence('短文本', {})['signals'], [])
 
-    def test_repetition_is_garbage(self):
-        text = '你好世界' * 50
-        result = garbage.analyze_garbage(text, THRESHOLDS)
-        self.assertTrue(result['is_garbage'])
+    def test_short_control_burst_is_high_confidence(self):
+        evidence = garbage.raw_evidence('ok\x01x\x02', {})
+        self.assertIn(('content', 'control_burst', None), strong_signals(evidence))
 
 
 class RenderCheckTests(unittest.TestCase):

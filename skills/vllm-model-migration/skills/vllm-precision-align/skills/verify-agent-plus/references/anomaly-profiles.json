@@ -18,8 +18,8 @@
     {
       "type": "garbage_output",
       "enabled": true,
-      "description": "输出乱码或无意义重复（字符多样性过低 / 重复 n-gram 过高）",
-      "detect": {"thresholds": {"char_diversity": 0.3, "dup_ngram_ratio": 0.5}},
+      "description": "正文或推理出现高置信的相邻重复、控制字符簇或替换字符簇",
+      "detect": {},
       "maps_to": ["MODEL_NUMERIC"]
     },
     {

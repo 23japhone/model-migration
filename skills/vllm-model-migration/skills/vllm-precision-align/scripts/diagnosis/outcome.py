@@ -29,6 +29,7 @@ def report_reference(value, run_root, code):
 
 def record(row, invoke, args, work_root, manifest, timeout):
     row['status'] = 'running'
+    value = {}
     try:
         work_root = Path(work_root).expanduser().absolute()
         code, value = invoke(*args, work_root, manifest['run_id'], timeout)
@@ -38,10 +39,10 @@ def record(row, invoke, args, work_root, manifest, timeout):
         receipt = report_reference(value, work_root / manifest['run_id'], code)
         row.update(status=value['status'], receipt=receipt, conclusions=value['conclusions'],
                    uncovered=value['uncovered'])
-        if value.get('diagnostic'):
-            row['diagnostic'] = value['diagnostic']
     except (ValueError, OSError, TypeError, KeyError) as error:
         reason = safe(error)
         row.update(status='failed', conclusions={'demarcation': 'not_evaluated'}, reason=reason,
                    uncovered=[reason])
+    if value.get('diagnostic'):
+        row['diagnostic'] = value['diagnostic']
     manifest['uncovered'].extend(row['uncovered'])
