@@ -41,6 +41,15 @@ def stable_ids(asset):
     return ids
 
 
+def sample_index(protocol, task, identifiers):
+    if not identifiers:
+        return None
+    return {'dataset_sha256':protocol['dataset_identity'],
+            'selection_sha256':protocol['sample_identities'][task['subset']],
+            'items':[{'native_index':index, 'sample_id':identifier}
+                     for index, identifier in zip(task['sample_ids'], identifiers, strict=True)]}
+
+
 def check_assets(p, model_files, assets):
     if canonical(model_files) != p['model_identity'] or set(assets) != set(p['subsets']):
         raise ValueError('权重、模型配置或子集身份与冻结协议不同')

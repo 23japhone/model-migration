@@ -32,6 +32,8 @@ def lines(path, records):
 
 def native_outputs(root, subset, grades, spec):
     snapshots, predictions, reviews, requests = [], [], [], []
+    native_key = spec['selector']['name']
+    sample_metric = 'acc' if native_key == 'accuracy' else native_key
     for i, grade in enumerate(grades):
         message = [{'role':'user','content':subset + str(i)}]
         answer = 'yes' if grade else 'no'
@@ -40,7 +42,7 @@ def native_outputs(root, subset, grades, spec):
         predictions.append({'index':i,'model':'model','messages':[*message, reply],
                 'model_output':{'choices':[{'stop_reason':'stop','message': reply}]}})
         reviews.append({'index':i,'target':['yes'],'sample_score':{'sample_id':i,
-                'score':{'status':'success','prediction':answer,'value':{'acc':grade}}}})
+                'score':{'status':'success','prediction':answer,'value':{sample_metric:grade}}}})
         pair = {f'{i}/request.bin':{'model':'model','messages':message,'max_tokens':16},
                 f'{i}/response.bin':{'choices':[{'message':reply,'finish_reason':'stop'}],
                                     'usage':{'prompt_tokens':2,'completion_tokens':1,'total_tokens':3}}}
@@ -110,8 +112,13 @@ class OrdinaryReceiptComparison(unittest.TestCase):
                              (result['run_id'], 'analyze', {'source': source}))
 
     def asset(self, subset, grades):
-        file = self.root/'dataset'/subset/'questions.jsonl'
-        source = lines(file,[{'id':subset+str(0 if subset in self.duplicate else i),'question':i} for i in range(len(grades))])
+        file_row_ids = getattr(self, 'file_row_ids', False)
+        file = self.root/'dataset'/subset/('test.jsonl' if file_row_ids else 'questions.jsonl')
+        records = [{'question': i} for i in range(len(grades))]
+        if not file_row_ids:
+            for i, row in enumerate(records):
+                row['id'] = subset + str(0 if subset in self.duplicate else i)
+        source = lines(file, records)
         info = {'path':file.name,'size':file.stat().st_size,'sha256':source['sha256']}
         records = [{'file':file.name,'row_index':i} for i in range(len(grades))]
         asset = {'path':str(file.parent), 'format':'jsonl', 'identity':{'format':'vllm-dataset-file-list-v1',
@@ -124,7 +131,8 @@ class OrdinaryReceiptComparison(unittest.TestCase):
     def make_source(self, subset, grades):
         home = self.root/'original'/subset
         root = home/'task'
-        original = {'dataset':'dataset-'+subset,'model_abbr':'model','sample_ids':list(range(len(grades))),
+        task_id = 'dataset-' + (subset if subset.isascii() else subset.encode().hex())
+        original = {'dataset':task_id,'model_abbr':'model','sample_ids':list(range(len(grades))),
                     'benchmark':'exam','subset':subset,'metrics':{'acc':self.spec}}
         task = {**original,'sample_snapshot':native_outputs(root,subset,grades,self.spec),'output_root':str(root),
                 'capture_required': True,'served_model':'model','max_model_len':128,'backend':'evalscope'}
@@ -159,8 +167,8 @@ class OrdinaryReceiptComparison(unittest.TestCase):
         session.step('entry','completed',receipt=entry)
         session.value['evaluation_jobs'] = {s:{'evaluator':'evalscope','dataset':'exam','subset':s} for s in self.refs}
 
-    def compared(self):
-        row = stage.run_one(self.session, self.task['accuracy']['gpu_baselines'][0], self.work, 0)
+    def compared(self, index=0):
+        row = stage.run_one(self.session, self.task['accuracy']['gpu_baselines'][0], self.work, index)
         self.assertEqual(row.get('status'),'completed',row)
         report = sources.bound(row['quality_report'])
         self.assertEqual(row['formal_requests'], 0)
@@ -168,7 +176,8 @@ class OrdinaryReceiptComparison(unittest.TestCase):
 
     def test_native_projection_and_weighted_intersection_through_public_children(self):
         report = self.compared()
-        self.assertEqual(report['conclusions']['precision_target'], 'pass',report)
+        self.assertEqual(report['conclusions']['precision_target'], 'review_required', report['conclusions'])
+        self.assertEqual(report['scores'][0]['precision_target'], 'pass')
         total, paired, missing = report['scores']
         self.assertAlmostEqual(total['npu_score'], .5)
         self.assertEqual(total['score_source'], 'weighted_native_mean')
@@ -199,12 +208,44 @@ class OrdinaryReceiptComparison(unittest.TestCase):
         self.assertEqual(row['comparisons'][0]['target']['max_drop'], .01)
         self.assertEqual(row['sample_comparison']['matched'], 2)
 
+    def test_explicit_native_indexes_require_same_frozen_selection_and_dataset(self):
+        from customer_workflow.quality.inputs import normalize_baseline
+        self.file_row_ids = True
+        self.spec = {**self.spec, 'selector': {**self.spec['selector'], 'name': 'exact_match'}}
+        self.refs = {name: self.make_source(name, [0, 1]) for name in ('数学', '常识')}
+        self.ledger()
+        proof = {}
+        samples = []
+        for subset, source in self.refs.items():
+            asset = sources.bound(sources.bound(source)['inputs']['dataset'])['asset']
+            proof[subset] = {'dataset_sha256': asset['identity']['sha256'],
+                             'selection_sha256': asset['selection']['sha256']}
+            samples.extend({'subset': subset, 'sample_id': i, 'score': 1-i} for i in range(2))
+        base = {'dataset': 'exam', 'subset_list': list(proof), 'scores': [
+            {'metric': 'exact_match', 'gpu_score': .5, 'sample_results': samples}]}
+        mismatch = {name: {**value, 'selection_sha256':'0' * 64} for name, value in proof.items()}
+        for index, (schemes, expected_count) in enumerate(((None, 0), (proof, 4), (mismatch, 0))):
+            with self.subTest(expected_count=expected_count):
+                declaration = dict(base)
+                if schemes:
+                    declaration['sample_identity'] = {'scheme': 'native_index', 'subsets': schemes}
+                self.task['accuracy']['gpu_baselines'] = [normalize_baseline(declaration)]
+                row, = self.compared(index)['scores']
+                self.assertEqual(row['sample_comparison']['matched'], expected_count)
+                self.assertEqual(row['precision_target'], 'review_required')
+                if expected_count:
+                    agreement = row['sample_agreement']
+                    self.assertEqual((agreement['correct_to_wrong'], agreement['wrong_to_correct']), (2, 2))
+                    self.assertEqual({(p['subset'], p['sample_id']) for p in row['sample_comparison']['items']},
+                                     {(s, f'test.jsonl#{i}') for s in proof for i in range(2)})
+
     def test_duplicate_stable_ids_keep_the_native_mean_and_exclude_roster(self):
         self.duplicate.add('b')
         self.refs['b'] = self.make_source('b', [1,0,0])
         self.ledger()
         report = self.compared()
-        self.assertEqual(report['conclusions']['precision_target'], 'pass', report)
+        self.assertEqual(report['conclusions']['precision_target'], 'review_required', report['conclusions'])
+        self.assertEqual(report['scores'][0]['precision_target'], 'pass')
         self.assertEqual(report['scores'][0]['npu_score'], .5)
         checked = sources.bound(report['evidence']['verification'])
         self.assertEqual(checked['detailed_report']['stable_samples']['b'], [])
@@ -220,7 +261,8 @@ class OrdinaryReceiptComparison(unittest.TestCase):
             {'subset': 'b', 'sample_id': 'gpu1', 'score': '100%'},
             {'subset': 'b', 'sample_id': 'gpu2', 'score': 0}]}]
         row, = self.compared()['scores']
-        self.assertEqual((row['precision_target'], row['gpu_score'], row['npu_score']), ('pass', .5, .5))
+        self.assertEqual((row['precision_target'], row['gpu_score'], row['npu_score']), ('review_required', .5, .5))
+        self.assertEqual([r['precision_target'] for r in row['comparisons']], ['pass', 'not_evaluated'])
         self.assertEqual((row['gpu_sample_count'], row['npu_sample_count']), (2, 4))
         self.assertEqual(row['sample_comparison']['matched'], 0)
 
@@ -242,7 +284,8 @@ class OrdinaryReceiptComparison(unittest.TestCase):
         path = self.root/'original/b/task/evalscope/reviews/model/exam_b.jsonl'
         path.write_text(path.read_text()+'\n')
         report = self.compared()
-        self.assertEqual(report['conclusions']['precision_target'], 'pass',report)
+        self.assertEqual(report['conclusions']['precision_target'], 'review_required', report['conclusions'])
+        self.assertEqual(report['scores'][0]['precision_target'], 'pass')
         self.assertEqual(report['evidence']['ordinary_sources'], {'a':self.refs['a']})
         self.assertTrue(any('b：' in s for s in report['uncovered']))
 

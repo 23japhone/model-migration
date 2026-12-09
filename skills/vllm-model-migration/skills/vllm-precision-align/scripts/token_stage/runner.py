@@ -5,13 +5,14 @@ from uuid import uuid4
 
 from alignment.evidence import bound, now, ref, write
 from alignment.request import fields, output, reference
+from alignment_contract.quality_diagnosis import checked_scopes
 from .bundles import index_bundles
 from .comparison import aggregate, process_case
 from .frozen import offer
 from .transfer import inventories
 from .measurement import collect_measurements
 from .native import NativeScores
-from .selection import case_key, failing_rows, select_rows
+from .selection import case_key, failing_rows, select_rows, select_scopes
 
 
 def validate(request):
@@ -45,9 +46,15 @@ def validate(request):
 def run(request, work_root, run_id, action):
     source = request['quality_report']
     report = bound(source)
-    failures = failing_rows(report)
-    native = NativeScores(report, bool(failures))
-    selected = select_rows(failures, native, source, report['baseline']['dataset'])
+    scopes = checked_scopes(report)
+    dataset = report['baseline']['dataset']
+    if scopes is None:
+        scopes = failing_rows(report)
+        native = NativeScores(report, bool(scopes))
+        selected = select_rows(scopes, native, source, dataset)
+    else:
+        native = NativeScores(report, bool(scopes))
+        selected = select_scopes(scopes, native, source, dataset)
     attempt = output(work_root, run_id) / 'token' / uuid4().hex
     attempt.mkdir(parents=True, exist_ok=False)
     path = attempt / 'token-stage-manifest.json'
@@ -77,7 +84,7 @@ def run(request, work_root, run_id, action):
     manifest.update(handoff)
     rows = [process_case(case, index, indexed, attempt, request)
             for index, case in enumerate(selected['cases'])]
-    state = aggregate(rows, selected) if failures else 'not_triggered'
+    state = aggregate(rows, selected) if scopes else 'not_triggered'
     payload = {'schema_version': '1.0', 'task_id': 'vllm-precision-align', 'operation': action,
                'quality_report': source, 'selection': manifest['selection'], 'alignment_status': state,
                'cases': rows, 'uncovered': uncovered + selected['uncovered'],

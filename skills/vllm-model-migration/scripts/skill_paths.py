@@ -17,6 +17,7 @@ IGNORED_NAMES = {'.git', '.agents', '.codex', '.venv', '__pycache__', '.pytest_c
                  '.mypy_cache', '.ruff_cache', '.DS_Store'}
 IGNORED_SUFFIXES = {'.pyc', '.pyo', '.log'}
 SHARED_REQUIRED = ('scripts/skill_paths.py', 'scripts/device_contract.py', 'references/skill-layout.json',
+                   'scripts/alignment_contract/quality_diagnosis.py', 'scripts/alignment_contract/sample_agreement.py',
                    'scripts/allocation_contract.py', 'scripts/device_evidence.py',
                    'references/task-result.schema.json')
 EXTRA_REQUIRED = {

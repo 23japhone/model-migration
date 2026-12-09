@@ -75,29 +75,36 @@ def paired(identity, declaration, npu_index, kind, gpu_value):
     npu = sample_score(measured.get("score"), kind)
     row = {"subset": matched_key[0], "sample_id": matched_key[1], "gpu_score": gpu, "npu_score": npu,
            "npu_minus_gpu": npu - gpu}
+    if "declared_sample_id" in declaration:
+        row["declared_sample_id"] = declaration["declared_sample_id"]
     if kind == "binary":
         row["change"] = {(1, 0): "correct_to_wrong", (0, 1): "wrong_to_correct"}.get((gpu, npu), "unchanged")
     return row
 
 
-def compare_samples(declared, npu, *, gpu_value=None):
+def compare_samples(declared, npu, *, gpu_value=None, unresolved=()):
     parent = declared.get("subset")
     entries = sample_index(declared["sample_results"], parent)
     npu_index = lookup(npu.get("samples", []), parent)
     rows = []
-    unmatched = []
+    unmatched = list(unresolved)
     for identity, group in entries.items():
+        if len(group) != 1:
+            unmatched.extend({"subset":identity[0], "sample_id":identity[1], "reason":"客户逐题基线含重复记录"}
+                             for _ in group)
+            continue
         try:
-            if len(group) != 1:
-                raise ValueError("客户逐题基线含重复记录")
             rows.append(paired(identity, group[0], npu_index, npu["sample_kind"], gpu_value))
         except ValueError as error:
             unmatched.append({"subset": identity[0], "sample_id": identity[1], "reason": str(error)})
     matched = reject_collisions(rows, unmatched, parent)
-    expected = len(declared["sample_results"])
+    expected = len(declared["sample_results"]) + len(unresolved)
+    used = {(row['subset'], row['sample_id']) for row in matched}
     outcome = {"status": ("not_evaluated" if not matched else "partial" if unmatched else "completed"),
                "expected": expected, "matched": len(matched), "unmatched_count": expected - len(matched),
-               "items": matched, "unmatched": unmatched}
+               "items": matched, "unmatched": unmatched,
+               "npu_only": [{"subset":subset, "sample_id":identifier} for subset, identifier in npu_index[0]
+                            if (subset, identifier) not in used]}
     if not expected:
         outcome["reason"] = "逐题基线为空"
     return outcome

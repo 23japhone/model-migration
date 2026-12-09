@@ -4,6 +4,12 @@
 
 ## 当前验证基准
 
+### 通用逐题精度对齐
+
+2026-12-09，在基于本地 `dev` 提交 `fd0ff4f` 的 `codex/sample-agreement` 工作分支完成离线验证。执行 `python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -v`，共 1420 项，1415 项通过，5 项因本机缺少可选 msProbe 或 MindIE Debugger 跳过。结构审计为 0 错误、640 条软提示，25 个公开入口的 `--help` 检查通过。
+
+公开链路用例复核 200 道题的原生回执，确认等分时仍记录双向翻转，按逐题阈值判定并将四道差异题交给 Token 阶段。其他用例覆盖多子集重号、冻结数据和选样摘要、零及部分配对、连续指标、缺整份数据集回执、待复核场景的重放和续接，以及改善题从有效 Token 首差进入张量诊断。设备上的原生采集和复测需单独验收。 [逐题判定与回执契约](../skills/vllm-model-migration/references/task-quality.md)
+
 ### 输出异常预筛与自动定界
 
 2026-12-09，功能提交 `676e17e` 合入本地 `dev`（`c8fb943`）。Python 3.12.12 执行 `python3 -B -m unittest discover -s tests/vllm-model-migration -q`，共 1412 项，1407 项通过、5 项跳过。结构审计为 0 个错误、632 条软提示。公开入口与搬迁专项 18 项通过。

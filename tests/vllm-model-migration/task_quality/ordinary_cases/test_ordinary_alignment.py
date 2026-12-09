@@ -35,12 +35,12 @@ class OrdinaryAlignment(unittest.TestCase):
             {'metric':'acc','subset':'a','sample_results':[{'sample_id':0,'score':1},{'sample_id':2,'score':1}]},
             {'metric':'missing','gpu_score':1}]}
         report = compare({'baseline':baseline,'source':'reused'},measured,{},[])
-        self.assertEqual(report['conclusions']['precision_target'], 'pass')
+        self.assertEqual(report['conclusions']['precision_target'], 'review_required')
         total, samples, missing = report['scores']
         self.assertEqual(total['npu_score'], Decimal('.5'))
         self.assertEqual(samples['sample_comparison']['matched'],1)
         self.assertEqual(samples['sample_comparison']['unmatched_count'],1)
-        self.assertEqual(samples['precision_target'],'pass')
+        self.assertEqual(samples['precision_target'],'review_required')
         self.assertEqual(missing['precision_target'],'not_evaluated')
 
     def test_native_metric_name_wins_over_unrelated_task_alias(self):

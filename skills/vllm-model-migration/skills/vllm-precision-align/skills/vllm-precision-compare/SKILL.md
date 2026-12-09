@@ -17,7 +17,7 @@ description: 比较 GPU/NPU 总分、分项和逐题评分，核对同前文的 
 
 默认以客户 `baseline.scores[].gpu_score` 为准，报告 `comparison_basis=customer_provided`。NPU 分数须由已完成、测量有效的 `verify-agent-plus` 回执以路径和摘要绑定，并按数据集、指标和可选子集匹配。按客户声明的 `sample_results` 和 NPU 原生逐题成绩配对，缺失或重复的题号进入 `unmatched`。默认只按同一子集的原始题号配对，省略子集时题号须在所选范围内唯一。
 
-客户质量比较按普通 EvalScope 原生报告与客户 GPU 成绩的交集判定，每条成绩的各自范围汇总与共同题分别应用 `max_drop`，任一项失败即保留退化题号并进入 Token 定界。比例换算和双向还原规则见[客户字段](../../../../references/task-quality.md)。客户 Token 比较使用同前文两端预测。
+客户质量比较按普通 EvalScope 原生报告与客户 GPU 成绩判定。各自范围和共同样本的聚合分沿用 `max_drop`，逐题一致性另行记录覆盖、双向翻转和目标。质量报告交付选题依据与待定界范围。比例换算、样本身份和逐题阈值见[客户字段](../../../../references/task-quality.md)。客户 Token 比较使用同前文两端预测。
 
 独立请求仅依赖公开 GPU 分数时填 `baseline_source=publisher` 并提供已核验的 `gpu_evidence`。客户已提供 GPU 分数时，额外材料可用来取得发布者的对应阈值。`target_source` 分别记录显式客户阈值（`customer`）、适用于同一指标和范围的发布阈值（`publisher`）、GPU 基线的 1%（`default_relative`）或保守零阈值（`default_zero`）。显式零有效。比例类指标沿用原生单位，自定义指标可在原生定义中指定 `scale_type`。零基线允许退化量为零，任意零点的分数默认取零。
 

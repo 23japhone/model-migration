@@ -1,7 +1,7 @@
-"""在普通 EvalScope 成绩边界上统一客户写法与原生计量单位。"""
+"""统一客户质量阈值、逐题评分和原生计量单位。"""
 from decimal import Decimal, InvalidOperation
 
-from ..samples import numeric
+from .samples import numeric
 
 
 def percent_literal(value):
@@ -61,7 +61,8 @@ def percent_part(result):
             result[key] = Decimal(str(result[key])) / 100
     samples = [{**s, 'score': numeric(s['score']) / 100} for s in result['samples']]
     result['samples'] = samples
-    if result['selector']['name'].casefold() in ('acc', 'accuracy') and all(s['score'] in (0, 1) for s in samples):
+    if result['selector']['name'].casefold() in ('acc', 'accuracy', 'exact_match') and all(
+            s['score'] in (0, 1) for s in samples):
         result['sample_kind'] = 'binary'
 
 

@@ -147,7 +147,7 @@ flowchart TD
 
 普通精度阶段默认按样本和请求去重后自动定界，优先处理有高置信证据的乱码，阶段预算为 3 次、180 秒。阶段请求可用 `auto_diagnose: false` 关闭自动调用，也可用 `diagnoses[]` 指定异常请求和部署。阶段回执将评测结果写入 `results`，将单题报告引用写入 `tasks.diagnoses`。例如，服务重放得到 `TOOL_PARSER` 时，`conclusions.demarcation` 可以是 `pass`，同一份回执的 `precision_target` 仍可为 `fail`。客户三层精度比较按各层自己的证据启动。[普通精度阶段回执契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/contract.md#结果和退出码)
 
-客户入口按 (evaluator, dataset, subset) 绑定普通评测任务与回执，按工具准备环境和 catalog。质量判断直接消费普通结果。交集内任一分数项未达标即进入 Token 选题。同一题、同一前文的首个预测差异触发 NPU/CPU 诊断。仅全 EvalScope 任务可继续完成三文件交付。
+客户入口按 (evaluator, dataset, subset) 绑定普通评测任务与回执，按工具准备环境和 catalog。质量判断直接消费普通结果。质量报告为已确认的逐题差异和失败分项生成 Token 选题范围，待补身份的题目显式保留。同一题、同一前文的首个预测差异触发 NPU/CPU 诊断。仅全 EvalScope 任务可继续完成三文件交付。
 
 ### 4.2 支持度分流与明确续接
 

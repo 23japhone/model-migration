@@ -49,7 +49,10 @@
                 "score": 0
               }
             ],
-            "max_drop": 0
+            "max_drop": 0,
+            "sample_policy": {
+              "max_regression_rate": 0.01
+            }
           }
         ]
       }

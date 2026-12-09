@@ -73,3 +73,71 @@ class OrdinaryToTensorRequest(unittest.TestCase):
         request = ordinary.sources.bound(case['diagnostic_request'])
         self.assertEqual(request['hardware'], ['npu', 'cpu'])
         self.assertEqual(request['npu_replay']['receipt'], self.fixture.refs['b'])
+
+    def test_equal_200_scores_surface_both_flip_directions_and_select_only_those_cases(self):
+        from customer_workflow.quality.conclusion import summarize
+        from customer_workflow.quality.inputs import normalize_baseline
+        from customer_workflow.token_alignment import stage
+        gpu_failures = {85, 93, 119, 125, 161, 163, 184, 187}
+        npu_failures = {40, 85, 93, 119, 159, 161, 184, 187}
+        self.fixture.file_row_ids = True
+        self.fixture.refs = {'main': self.fixture.make_source('main', [int(i not in npu_failures) for i in range(200)])}
+        self.fixture.ledger()
+        session = self.fixture.session
+        score = {'metric': 'accuracy', 'gpu_score': .96, 'max_drop': 0,
+                 'sample_results': [{'sample_id': f'test.jsonl#{i}', 'score': int(i not in gpu_failures)}
+                                    for i in range(200)]}
+        for index, (policy, expected) in enumerate(((None, 'review_required'), (.009, 'fail'), (.01, 'review_required'))):
+            with self.subTest(policy=policy):
+                row = dict(score)
+                if policy is not None:
+                    row['sample_policy'] = {'max_regression_rate': policy}
+                baseline = normalize_baseline({'dataset': 'exam', 'scores': [row]})
+                quality = ordinary.stage.run_one(session, baseline, self.fixture.work, index)
+                origin = quality['quality_report']
+                report = ordinary.sources.bound(origin)
+                self.assertEqual(report['conclusions']['precision_target'], expected)
+                row, = report['scores']
+                self.assertEqual((row['comparisons'][0]['gpu_score'], row['comparisons'][0]['npu_score']), (.96, .96))
+                stats = row['comparisons'][1]['sample_agreement']
+                self.assertEqual((stats['matched'], stats['unchanged'], stats['correct_to_wrong'],
+                                  stats['wrong_to_correct'], stats['discordant_ratio']), (200, 196, 2, 2, .02))
+                summary = summarize('completed', [{'dataset': 'exam', 'report': origin}], {}, True)
+                self.assertEqual(summary['precision_target'], expected)
+                for i in (40, 125, 159, 163):
+                    self.assertIn(f'test.jsonl#{i}', summary['summary'])
+                token = stage.compare_one(session, {'report': origin}, None, {}, self.fixture.work, f'token-{index}')
+                selected = ordinary.sources.bound(token['selection'])['cases']
+                self.assertEqual({(case['subset'], case['sample_id']) for case in selected},
+                                 {('main', f'test.jsonl#{i}') for i in (40, 125, 159, 163)})
+
+    def test_review_required_improvement_enters_checked_npu_replay_and_tensor_handoff(self):
+        from precision.token_run.run import selection
+        self.fixture.refs['b'] = self.fixture.make_source('b', [1, 0])
+        self.fixture.ledger()
+        baseline = {'dataset':'exam', 'scores':[{'metric':'accuracy', 'subset':'b', 'gpu_score':.5,
+                    'sample_results':[{'sample_id':'b0','score':0}, {'sample_id':'b1','score':1}]}]}
+        approval = ordinary.stage.run_one(self.fixture.session, baseline, self.fixture.work, 0)
+        quality = approval['quality_report']
+        self.assertEqual(ordinary.sources.bound(quality)['conclusions']['precision_target'], 'review_required')
+        native = ordinary.sources.bound(approval['verification'])['detailed_report']['native_requests']['b']
+        bundles = [token_bundle(self.root, quality, side) for side in ('gpu', 'npu')]
+        token = self.invoke('token', quality_report=quality, bundles=bundles,
+                            token_alignment={'raw_logits':{'atol':.05}, 'processed_scores':{'atol':.001}})
+        inputs = {'quality_report':quality, 'selection':token['selection'], 'native_request':native}
+        cases, _ = selection(inputs)
+        improved, = [case for case in cases if case['sample_id'] == 'b0']
+        self.assertEqual(improved['triggers'][0]['change'], 'wrong_to_correct')
+        forged = ordinary.sources.bound(token['selection'])
+        forged['cases'][0]['sample_id'] = 'bogus'
+        with self.assertRaisesRegex(ValueError, '题号'):
+            selection({**inputs, 'selection':ordinary.put(self.root / 'forged-selection.json', forged)})
+        row, = [case for case in ordinary.sources.bound(token['token_report'])['cases'] if case['sample_id'] == 'b0']
+        self.assertEqual(row['quality_reproduction'][0]['status'], 'reproduced')
+        self.assertEqual(row['first_anomalous_token'], 2)
+        tensor = self.invoke('tensor', quality_report=quality, token_report=token['token_report'],
+                             evidence=[], handoff='npu_cpu')
+        rows = ordinary.sources.bound(tensor['tensor_report'])['cases']
+        row, = [case for case in rows if case['sample_id'] == 'b0']
+        self.assertEqual(row['result'], 'awaiting_collection')
+        self.assertEqual(ordinary.sources.bound(row['diagnostic_request'])['npu_replay']['receipt'], self.fixture.refs['b'])

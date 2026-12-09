@@ -35,16 +35,19 @@ class FrozenQuality(unittest.TestCase):
         file.write_text(json.dumps(data))
         return self.sources.ref(file)
 
-    def stage(self, label, source, receipt):
+    def stage(self, label, source, receipt, outcome='fail'):
         req = {'baseline': {'dataset': 'test'}, 'native_request': self.native, 'gpu_evidence': self.gpu}
         verification = receipt if source == 'rerun' else self.put(label+'-verification', {
             'task_id': 'verify-agent-plus', 'operation': 'quality-analyze', 'status': 'completed',
             'conclusions': {'evaluation_validity': 'pass'}, 'inputs': {'source': receipt, 'expected': self.native}})
         report = {'task_id': 'vllm-precision-compare', 'operation': 'run', 'status': 'completed',
                   'baseline': req['baseline'], 'scores': self.scores,
-                  'conclusions': {'evaluation_validity': 'pass', 'precision_target': 'fail'},
+                  'conclusions': {'evaluation_validity': 'pass', 'precision_target': outcome},
                   'evidence': {'receipt': receipt, 'gpu_evidence': self.gpu, 'verification': verification},
                   'source': source}
+        if outcome == 'review_required':
+            from alignment_contract.quality_diagnosis import next_action
+            report['next_action'] = next_action(report)
         report_ref = self.put(label+'-report', report)
         stage = {'task_id': 'vllm-precision-align', 'operation': 'quality', 'status': 'completed',
                  'run_id': 'run', 'inputs': req, 'quality_report': report_ref,
@@ -85,3 +88,17 @@ class FrozenQuality(unittest.TestCase):
         drift = {**self.native, 'protocol': {'dataset':'test', 'model_identity':'new'}}
         self.assertIsNone(self.resume.prior_candidate(self.session, 'quality-0', 'test',
                                                       self.first['inputs']['baseline'], drift, self.gpu))
+
+    def test_review_diagnosis_keeps_digest_only_for_identical_selection(self):
+        item = {'subset':'math', 'sample_id':1, 'diagnostic':True, 'change':'correct_to_wrong'}
+        self.scores = [{'subset':'math', 'metric':'acc', 'direction':'higher', 'precision_target':'review_required',
+                        'comparability':'pass', 'sample_agreement':{'coverage':'complete'},
+                        'sample_comparison':{'items':[item]}}]
+        _, original = self.stage('review-original', 'rerun', self.npu, 'review_required')
+        self.session.previous['task_quality'] = [original]
+        self.session.previous['steps']['quality-0']['receipt'] = original['stage']
+        _, current = self.stage('review-current', 'reused', self.npu, 'review_required')
+        self.assertEqual(self.resume.frozen(self.session, current)['report'], original['report'])
+        item['sample_id'] = 2
+        _, changed = self.stage('review-changed', 'reused', self.npu, 'review_required')
+        self.assertEqual(self.resume.frozen(self.session, changed), changed)

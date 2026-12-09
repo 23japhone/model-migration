@@ -1,5 +1,6 @@
 """把一次不可变的质量比较与其二遍定向预测证据关联。"""
 from coordination.runtime import sources
+from alignment_contract.quality_diagnosis import checked_scopes
 from ..invoke import execute
 from . import resolve
 from .resume import merge, prior_bundles
@@ -24,9 +25,7 @@ def bundles(context, quality_report):
 def compare_one(session, row, policy, context, work_root, key):
     report = row['report']
     quality = sources.bound(report)
-    if (quality.get('conclusions', {}).get('evaluation_validity') != 'pass'
-            or not any(item.get('precision_target') == 'fail' and item.get('comparability') == 'pass'
-                       for item in quality.get('scores', []))):
+    if not should_compare(quality):
         return {'status': 'not_triggered', 'quality_report': report}
     effective, origins = resolve(policy)
     request = {'schema_version': '1.0', 'quality_report': report, 'token_alignment': effective,
@@ -45,6 +44,16 @@ def compare_one(session, row, policy, context, work_root, key):
     outcome = execute(session, key, 'vllm-precision-align', request, work_root, action='token')
     return {**{field: outcome[field] for field in ('status', 'alignment_status', 'selection', 'token_report', 'gpu_request', 'gpu_request_unavailable')
                if field in outcome}, 'quality_report': report, 'stage': session.value['steps'][key]['receipt']}
+
+
+def should_compare(quality):
+    if quality.get('conclusions', {}).get('evaluation_validity') != 'pass':
+        return False
+    scopes = checked_scopes(quality)
+    if scopes is not None:
+        return bool(scopes)
+    return any(item.get('precision_target') == 'fail' and item.get('comparability') == 'pass'
+               for item in quality.get('scores', []))
 
 
 def compare_all(session, policy, context, root, guarded):

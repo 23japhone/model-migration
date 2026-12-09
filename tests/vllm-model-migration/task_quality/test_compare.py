@@ -187,7 +187,7 @@ class QualityComparison(unittest.TestCase):
         self.assertEqual("partial", result["sample_comparison"]["status"])
         self.assertEqual(1, len(result["sample_comparison"]["unmatched"]))
         self.assertEqual("wrong_to_correct", result["sample_comparison"]["items"][0]["change"])
-        self.assertEqual("pass", result["precision_target"])
+        self.assertEqual("review_required", result["precision_target"])
 
     def test_numeric_lower_and_missing_target(self):
         del self.entry["scores"][0]["target"]
@@ -280,7 +280,7 @@ class QualityComparison(unittest.TestCase):
         self.gpu["scores"][1]["samples"] = self.entry["scores"][1]["sample_results"]
         self.npu["scores"][1]["samples"] = [{"sample_id":"original-id", "subset": "a", "score": 0}]
         r = self.invoke(self.external_index())
-        self.assertEqual("pass", r["conclusions"]["precision_target"], r)
+        self.assertEqual("review_required", r["conclusions"]["precision_target"], r)
         self.assertEqual("correct_to_wrong", r["scores"][1]["sample_comparison"]["items"][0]["change"])
 
     def test_external_report_must_match_same_run_not_just_mutable_index(self):
@@ -335,7 +335,7 @@ class QualityComparison(unittest.TestCase):
         self.entry["scores"][0]["sample_results"] = []
         self.entry["scores"][1]["sample_results"] = [{"sample_id": "x", "score": 1}] * 2
         result = self.compare()
-        self.assertEqual("pass", result["conclusions"]["precision_target"])
+        self.assertEqual("review_required", result["conclusions"]["precision_target"])
         first, second = (row["sample_comparison"] for row in result["scores"])
         self.assertEqual(("not_evaluated", 0), (first["status"], first["matched"]))
         self.assertEqual(("not_evaluated", 2), (second["status"], second["unmatched_count"]))

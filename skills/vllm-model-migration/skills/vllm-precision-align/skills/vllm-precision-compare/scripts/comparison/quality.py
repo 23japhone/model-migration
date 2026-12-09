@@ -1,7 +1,13 @@
 """按数据集、原生指标及可选子集判定任务分数。"""
 from decimal import Decimal
+from functools import partial
 
+from alignment_contract.quality_diagnosis import next_action
+from alignment_contract.sample_agreement import report_target, with_required_samples
+from .sample_identity import map_samples
+from .sample_targets import assess, missing_samples
 from .samples import compare_samples, numeric
+from .units import gpu_sample
 
 
 # 这些原生指标的定义具有可比较的比例尺度。其他自定义指标可显式声明。
@@ -102,32 +108,68 @@ def target(row, declared, public, spec, basis):
         row["target_evidence"] = public
 
 
-def score(baseline, declared, measured, historical, basis):
-    row = {"subset": declared.get("subset"), "metric": declared["metric"], "gpu_score": declared["gpu_score"],
-           "npu_score": None, "comparability": "review_required", "precision_target": "not_evaluated", "reasons": []}
+def scored_target(row, baseline, declared, measured, historical, basis):
     try:
         if measured["protocol"].get("dataset") != baseline["dataset"]:
             raise ValueError("NPU 测量没有对应的数据集")
-        check_scope(baseline, declared, measured["protocol"])
         npu, spec = native_metric(measured, declared)
-        row.update(npu_score=numeric(npu["value"]), unit=npu["unit"], direction=npu["direction"],
-                   aggregation=npu["aggregation"])
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        row['reasons'].append(str(error))
+        return None, {}
+    row.update(unit=npu["unit"], direction=npu["direction"], aggregation=npu["aggregation"])
+    try:
+        check_scope(baseline, declared, measured["protocol"])
+        row["npu_score"] = numeric(npu["value"])
         if row["gpu_score"] is None:
             raise ValueError("公开 GPU 来源缺少该范围的有效分数")
         published = published_score(historical, baseline, declared, measured, npu, basis == "publisher")
         target(row, declared, published.get("published_target"), spec, basis)
-        if "sample_results" in declared:
-            row["sample_comparison"] = compare_samples(declared, npu)
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         row["reasons"].append(str(error))
+        if basis == 'publisher':
+            return None, spec
+    return npu, spec
+
+
+def legacy_pairs(mapped, npu, unresolved):
+    if npu['sample_kind'] == 'binary' and npu['unit'] == 'percent':
+        values = [{**s, 'score':numeric(s['score']) / 100} for s in npu.get('samples', [])]
+        return compare_samples(mapped, {**npu, 'samples':values}, unresolved=unresolved,
+                               gpu_value=partial(gpu_sample, spec={'unit':'ratio', 'sample_kind':'binary',
+                                                                  'bounded_ratio':True}))
+    return compare_samples(mapped, npu, unresolved=unresolved)
+
+
+def attach_agreement(row, baseline, declared, measured, npu, spec):
+    try:
+        if npu is None:
+            raise ValueError('缺少有效的原生逐题指标')
+        mapped, unresolved = map_samples(baseline, declared, measured, baseline.get('subset_list'))
+        pairs = legacy_pairs(mapped, npu, unresolved)
+    except (ValueError, KeyError, TypeError) as error:
+        row['reasons'].append(str(error))
+        pairs = missing_samples(declared, str(error))
+    row['sample_comparison'] = pairs
+    agreement = assess(row, declared, pairs, spec)
+    row['sample_agreement'] = agreement
+    row['reported_precision_target'] = row['precision_target']
+    row['precision_target'] = with_required_samples(row['precision_target'], agreement)
+
+
+def score(baseline, declared, measured, historical, basis):
+    row = {"subset": declared.get("subset"), "metric": declared["metric"], "gpu_score": declared["gpu_score"],
+           "npu_score": None, "comparability": "review_required", "precision_target": "not_evaluated", "reasons": []}
+    npu, spec = scored_target(row, baseline, declared, measured, historical, basis)
+    if declared.get('sample_results'):
+        attach_agreement(row, baseline, declared, measured, npu, spec)
+    elif 'sample_results' in declared and npu is not None:
+        row['sample_comparison'] = compare_samples(declared, npu)
     return row
 
 
 def verdict(rows):
-    outcomes = {row["precision_target"] for row in rows}
-    if "fail" in outcomes:
-        return "fail"
-    return "pass" if outcomes == {"pass"} else "not_evaluated"
+    outcome = report_target(rows)
+    return 'not_evaluated' if outcome == 'pass' and any(r['precision_target'] == 'not_evaluated' for r in rows) else outcome
 
 
 def compare(req, measured, historical, refs, issues):
@@ -141,10 +183,6 @@ def compare(req, measured, historical, refs, issues):
               "comparison_basis": basis, "conclusions": conclusions, "evidence": refs, "uncovered": issues}
     if "graph_execution" in measured:
         report["graph_execution"] = measured["graph_execution"]
-    if conclusions["precision_target"] == "fail":
-        report["next_action"] = {"stage": "精度比较", "tasks": ["Token 预测对齐", "张量与算子对齐"],
-                                 "requires_separate_run": True,
-                                 "failed_scores": [{"dataset": baseline["dataset"], "subset": row["subset"],
-                                                    "metric": row["metric"]} for row in rows
-                                                   if row["precision_target"] == "fail"]}
+    if action := next_action(report):
+        report['next_action'] = action
     return report

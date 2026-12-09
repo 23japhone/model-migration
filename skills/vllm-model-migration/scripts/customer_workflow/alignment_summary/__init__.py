@@ -11,9 +11,10 @@ def token_scopes(manifest, layer, policy):
     seen = set()
     for source in quality['reports']:
         origin = fields(source, ('dataset', 'report'))
-        if source['precision_target'] == 'pass':
+        diagnostic = source.get('diagnostic_scopes')
+        if not diagnostic and source['precision_target'] == 'pass':
             continue
-        if source['precision_target'] != 'fail':
+        if not diagnostic and source['precision_target'] != 'fail':
             reason = '、'.join(source.get('missing', [])) or '任务质量判据或可比证据不足'
             layer.gap(origin, reason + '，无法确定诊断范围')
             continue
@@ -82,7 +83,7 @@ def tensor_target(layer, policy):
 
 
 def summarize(manifest, accuracy, *, intent_known):
-    predictions = Layer('Token 预测', '任务质量没有已确认的超限项')
+    predictions = Layer('Token 预测', '任务质量没有待定界的分项或逐题差异')
     tensors = Layer('算子与张量', '没有可定位到同一前文的双端分数或选词异常')
     tensor_requested = (bool(accuracy.get('gpu_baselines')) or 'tensor_alignment' in accuracy
                         or bool(manifest.get('tensor_alignment')))

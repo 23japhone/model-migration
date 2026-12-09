@@ -57,10 +57,12 @@ subset_list 的 -1 不控制题数。limit 为正整数 N 时取 test.jsonl 的�
 | `scores[].subset`、`gpu_score` | 总分只填分数；学科分还需填子集。真实零分填 0。 |
 | `scores[].sample_results` | 每题填 `sample_id`、`score`，跨子集重号时填 `subset`。有汇总分时共同题也参与判定。只有明细时可按原规则还原该端填报范围的成绩。 |
 | `scores[].max_drop` | 可选，裸数沿用原生单位。比例指标可填 "1%" 表示 1 个百分点，边界相等算达标。非负比例型指标的默认值为 GPU 分数的 1%，任意零点分数使用零阈值。 |
+| `scores[].sample_policy` | 可选，需要逐题基线。二元指标填写 `max_regression_rate`，连续指标填写 `max_sample_drop`。 |
+| `gpu_baselines[].sample_identity` | 仅当逐题基线使用原生数字索引时填写。按子集绑定数据与选样摘要，见[逐题身份与判定契约](task-quality.md#每条成绩与明细)。 |
 
 ### Token 预测对齐与张量对齐
 
-第一层有已确认的失败项时自动进入 Token 诊断。未填写 `accuracy.token_alignment` 时使用工程初值 `raw_logits.atol=0.05` 和 `processed_scores.atol=0.001`。两项均可单独覆盖，显式零生效。选题与两端预测包在同一质量报告下绑定。没有可靠题号的总分失败记为待定界。
+第一层已确认的逐题翻转、逐题超容差或汇总失败触发 Token 定界。未填写 `accuracy.token_alignment` 时使用工程初值 `raw_logits.atol=0.05` 和 `processed_scores.atol=0.001`。两项均可单独覆盖，显式零生效。选题与两端预测包在同一质量报告下绑定。没有可靠题号的范围记为待定界。
 
 在同题、同前文确认首个异常后，工作流生成 NPU/CPU 诊断请求。可用 `accuracy.tensor_alignment.atol`、`rtol` 覆盖 L0 的浮点容差。省略的项按采集张量的实际 dtype 取默认值。阶段自动执行同输入 CPU 模块对照，只有超限调用才进入 L1。客户回执记录各模块、API 判定及覆盖缺口。
 

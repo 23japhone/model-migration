@@ -1,5 +1,6 @@
 """从首轮原生协议和选题结果运行二遍测评，分别保留每题的证据。"""
 from .. import contract
+from alignment_contract.quality_diagnosis import checked_scopes, checked_trigger, scope_index
 from ..runtime.evalscope.jobs import verify_sources
 from ..evidence import begin, bound, finish, record, verify_files, write
 from ..inputs import collect
@@ -70,6 +71,11 @@ def selection(request):
     first = replay_measurement(report, request, selected['cases'])
     if selected['quality_report'] != request['quality_report'] or selected['dataset'] != protocol['dataset']:
         raise ValueError('选题不属于当前质量报告与数据集')
+    scopes = checked_scopes(report)
+    if scopes is not None:
+        if report['baseline']['dataset'] != selected['dataset'] or selected.get('format') != 'token-case-selection-v1':
+            raise ValueError('定向重跑清单格式或数据集不同')
+        return checked_rows(selected['cases'], (), scope_index(scopes)), first
     failed = [r for r in report['scores'] if r.get('precision_target') == 'fail']
     if ((report.get('task_id'), report.get('operation'), report.get('status')) != ('vllm-precision-compare', 'run', 'completed')
             or report['conclusions'].get('precision_target') != 'fail'
@@ -79,7 +85,7 @@ def selection(request):
     return checked_rows(selected['cases'], failed), first
 
 
-def checked_rows(rows, failed):
+def checked_rows(rows, failed, scopes=None):
     keys = [(r['subset'], r['sample_id']) for r in rows]
     if not keys or len(keys) != len(set(keys)):
         raise ValueError('定向重跑题号为空或重复')
@@ -88,13 +94,20 @@ def checked_rows(rows, failed):
         if type(row['sample_id']) not in (str, int) or not row['triggers']:
             raise ValueError('定向重跑题号或失败依据无效')
         for trigger in row['triggers']:
-            scope = trigger['subset']
-            if (trigger['metric'], scope, trigger['direction']) not in failed_scopes or scope not in (None, row['subset']):
-                raise ValueError('题目超出未达标评分项范围')
-            if trigger['selection_basis'] != 'regressed_sample' and (
-                    trigger['selection_basis'] != 'failed_subset_roster' or scope is None):
-                raise ValueError('整科重跑必须由该科已核验的失败分项触发')
+            if scopes is None:
+                check_legacy_trigger(row, trigger, failed_scopes)
+            else:
+                checked_trigger(row, trigger, scopes)
     return rows
+
+
+def check_legacy_trigger(row, trigger, failed_scopes):
+    scope = trigger['subset']
+    if (trigger['metric'], scope, trigger['direction']) not in failed_scopes or scope not in (None, row['subset']):
+        raise ValueError('题目超出未达标评分项范围')
+    if trigger['selection_basis'] != 'regressed_sample' and (
+            trigger['selection_basis'] != 'failed_subset_roster' or scope is None):
+        raise ValueError('整科重跑必须由该科已核验的失败分项触发')
 
 
 def prepare(native, inputs, assets, attempt, first):
