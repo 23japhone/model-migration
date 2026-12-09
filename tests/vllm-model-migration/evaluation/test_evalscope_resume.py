@@ -65,7 +65,16 @@ class ResumeInstallationTests(unittest.TestCase):
         return result, operation, inspect
 
     def first(self, **options):
-        return self.install({'venv': str(self.venv), **options})
+        supplied = {'venv': str(self.venv), **options}
+        if not any(options.get(key) for key in ('help', 'dry_run')):
+            # 旧客户请求没有 container，已持久的首次安装选择必须继续走宿主 venv。
+            from evalscope_installation import normalize as normalize_install, STRINGS
+            install = normalize_install(supplied)
+            request = {'operation': 'evalscope_environment', 'install': install}
+            self.session.value['evalscope_install_selection'] = {
+                'options': {k: install[k] for k in STRINGS if k in install},
+                'source': self.session.artifact('legacy-environment-request', request)}
+        return self.install(supplied)
 
     def test_omitted_partial_and_flags_inherit_environment_and_pin_actual_version(self):
         self.first(upgrade=True)
@@ -92,7 +101,8 @@ class ResumeInstallationTests(unittest.TestCase):
         resumed = Session(self.root / 'runs', self.source, self.task, 'resume', self.session.path)
         self.assertEqual(resumed.value['evalscope_install_selection'], self.session.value['evalscope_install_selection'])
         self.session = resumed
-        self.assertEqual(self.plan().options, {'python': sys.executable, 'venv': str(self.venv), 'version': '1.2.3'})
+        self.assertEqual(self.plan().options, {'python': '/usr/local/bin/python3', 'venv': str(self.venv), 'version': '1.2.3'})
+        self.assertEqual(self.plan().container, {})
 
     def test_explicit_target_changes_do_not_install_or_invalidate_binding(self):
         self.first()

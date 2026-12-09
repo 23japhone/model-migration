@@ -1,4 +1,6 @@
 """核验精度阶段公开结果投影和聚合关系；不加载评分器或重算测量。"""
+from pathlib import Path
+
 from .sources import bound
 
 
@@ -14,8 +16,8 @@ def precision(value, check_child):
     expected = {item['id']: item for item in value['inputs']['evaluations']}
     if not expected or set(expected) != set(groups['evaluations']):
         raise ValueError('评测台账与请求范围不一致')
-    for group, skill in [('datasets','vllm-dataset-prepare'), ('deployments','verify-agent'), ('evaluations','verify-agent-plus')]:
-        if group != 'evaluations' and set(groups[group]) != set(value['inputs'].get(group, {})):
+    for group, skill in [('datasets','vllm-dataset-prepare'), ('deployments','verify-agent')]:
+        if set(groups[group]) != set(value['inputs'].get(group, {})):
             raise ValueError('精度依赖台账越出请求范围')
         for row in groups[group].values():
             check_child(row, skill, value['run_id'])
@@ -23,13 +25,63 @@ def precision(value, check_child):
     if not isinstance(results, dict) or set(results) - set(expected):
         raise ValueError('精度结果范围无效')
     for key, item in expected.items():
-        raw = precision_input(item, groups['evaluations'][key], groups, value.get('operation'))
+        row = groups['evaluations'][key]
+        raw = evaluation_receipt(item, row, value, check_child)
+        if raw is not None:
+            precision_input(item, row, groups, value.get('operation'), raw)
         if key in results:
-            projection(results[key], groups['evaluations'][key], raw, 'diagnoses' in groups)
+            projection(results[key], row, raw, 'diagnoses' in groups)
     from .diagnosis_receipts import diagnoses
     diagnoses(value, verdict)
     observations(value)
     conclusions(value)
+
+
+def evaluation_receipt(item, row, stage, check_child):
+    skill = 'verify-agent-plus'
+    original = item.get('result')
+    if original is None or not (row.get('receipt') or row.get('manifest')):
+        if row.get('mode') == 'reuse' or 'revalidation' in row:
+            raise ValueError('复用标记缺少请求声明或原始回执')
+        return check_child(row, skill, stage['run_id'])
+    if (stage.get('operation') != 'run' or row.get('mode') != 'reuse'
+            or row.get('receipt') != original or row.get('status') != 'completed'):
+        raise ValueError('精度复用回执与请求声明的原始结果不符')
+    raw = check_child(row, skill)
+    if raw.get('report_path') != original['path'] or not raw.get('run_id'):
+        raise ValueError('复用的原始报告缺少自己的路径或 run 身份')
+    check_revalidation(item, row, stage, raw)
+    return raw
+
+
+def check_revalidation(item, row, stage, original):
+    from .receipts import common, original_evidence
+    source = item['result']
+    reference = row.get('revalidation')
+    if not reference:
+        raise ValueError('精度复用缺少本次 analyze 复核回执')
+    checked = bound(reference)
+    common(checked, 'verify-agent-plus')
+    folder = Path(stage['evidence']['manifest']).parent / 'children/evaluations' / (item['id'] + '-reuse-check')
+    if (not Path(reference['path']).is_relative_to(folder) or checked.get('report_path') != reference['path']
+            or checked.get('run_id') != stage['run_id'] or checked.get('operation') != 'analyze'
+            or checked['inputs'] != {'source': source} or checked['evidence'].get('source') != source['path']):
+        raise ValueError('历史精度复核未绑定本次阶段、原始报告或 analyze 请求')
+    if (checked['status'] != 'completed' or checked.get('success') is not True
+            or checked['conclusions'].get('evaluation_validity') != 'pass'):
+        raise ValueError('历史精度复核未通过')
+    original_evidence(checked)
+    measurement_details(checked)
+    before, after = original['detailed_report'], checked['detailed_report']
+    identity = ('tasks', 'conditions', 'files')
+    if (any(before.get(key) != after.get(key) for key in identity)
+            or measured_scores(before) != measured_scores(after)):
+        raise ValueError('历史复核与原测量的实际输入、产物或成绩不一致')
+
+
+def measured_scores(details):
+    return [(row.get('dataset'), row.get('model_abbr'), row.get('valid'), row['metrics'])
+            for row in details['measurements']]
 
 
 def observations(value):
@@ -38,10 +90,7 @@ def observations(value):
         raise ValueError('精度资源观察须为对象列表')
 
 
-def precision_input(item, row, groups, action):
-    if not row.get('receipt'):
-        return None
-    raw = bound(row['receipt'])
+def precision_input(item, row, groups, action, raw):
     expected = bound(item['request'])
     for field, group in (('dataset', 'datasets'), ('deployment', 'deployments')):
         if field in item:
@@ -52,7 +101,6 @@ def precision_input(item, row, groups, action):
     declarations(expected, row, raw)
     if row.get('status') == 'completed' and raw['conclusions'].get('evaluation_validity') != 'pass':
         raise ValueError('完成任务缺少有效测量结论')
-    return raw
 
 
 def measurement_details(raw):

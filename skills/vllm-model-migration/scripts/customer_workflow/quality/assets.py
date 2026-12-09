@@ -25,6 +25,43 @@ def load_source(value, name):
     return result
 
 
+def discover(dataset, evaluator, root):
+    from evalscope_container import job
+    attempt = root / 'discovery' / uuid.uuid4().hex
+    attempt.mkdir(parents=True)
+    runtime = evaluator.get('runtime')
+    argv = [evaluator['python'], '-B', str(Path(__file__).with_name('discover.py')), dataset]
+    if runtime is not None:
+        argv.append(str(attempt / 'adapter-source.py'))
+    with job(runtime, argv, write=[attempt], cwd=attempt) as cmd:
+        code, out = call(cmd, 120, attempt, 'native-metadata')
+    if code:
+        raise ValueError('缺少匹配版本的原生质量目录：' + str(attempt / 'native-metadata.stderr.txt'))
+    catalog = sources.parse(out)
+    if runtime is not None:
+        archived = attempt / 'adapter-source.py'
+        digest = sources.ref(archived)['sha256']
+        if digest != catalog['adapter_source']['sha256']:
+            raise ValueError('镜像归档的原生 adapter 内容身份不同')
+        evidence = publish(root / 'adapters' / (digest + '.py'), sources.stable_bytes(archived))
+        catalog.update(runtime=runtime, adapter_evidence=evidence)
+    return catalog
+
+
+def verified_catalog(catalog, dataset, evaluator, root):
+    if 'runtime' in evaluator:
+        current = discover(dataset, evaluator, root)
+        if catalog is not None and any(key not in current or current[key] != value
+                                       for key, value in catalog.items() if key != 'adapter_evidence'):
+            raise ValueError('原生质量目录与当前镜像安装的 adapter 不一致')
+        return current
+    catalog = catalog or discover(dataset, evaluator, root)
+    adapter = catalog['adapter_source']
+    if 'runtime' in catalog or sources.ref(adapter['path']) != adapter:
+        raise ValueError('原生 adapter 来源环境或源码身份发生变化')
+    return catalog
+
+
 def catalog_info(source, dataset, evaluator, root):
     """普通 catalog 在构造时覆盖 few_shot_num=0；质量测量独立读取未覆盖的注册参数。"""
     ref = source.get('catalog')
@@ -36,18 +73,10 @@ def catalog_info(source, dataset, evaluator, root):
             raise ValueError('质量原生目录须绑定原始文件')
         catalog = sources.bound(ref)
     else:
-        attempt = root / 'discovery' / uuid.uuid4().hex
-        attempt.mkdir(parents=True)
-        cmd = [evaluator['python'], '-B', str(Path(__file__).with_name('discover.py')), dataset]
-        code, out = call(cmd, 120, attempt, 'native-metadata')
-        if code:
-            raise ValueError('缺少匹配版本的原生质量目录：' + str(attempt / 'native-metadata.stderr.txt'))
-        catalog = sources.parse(out)
+        catalog = None
+    catalog = verified_catalog(catalog, dataset, evaluator, root)
     if catalog['name'] != dataset or catalog['evaluator_version'] != evaluator['version']:
         raise ValueError('原生目录实际评测版本或 benchmark 不同')
-    adapter = catalog['adapter_source']
-    if sources.ref(adapter['path']) != adapter:
-        raise ValueError('原生 adapter 源码身份发生变化')
     frozen = publish(root / 'catalogs' / (identity(catalog) + '.json'), catalog)
     publish(cached, frozen)
     return catalog

@@ -25,14 +25,14 @@ prompt 对数据集内部补值仍使用 accuracy.datasets 列表：与 JSON 的
 
 1. 理解 prompt，确定完整部署意图及显式条件。部署并精度、部署并性能、部署并精度与性能三种意图都执行完整流程。`model.model_name` 统一作为任务记录、结果标识、展示和 API 服务调用名，由它生成 vLLM `--served-model-name`、功能验证及精度请求的 API `model`。prompt/JSON 冲突集中询问；仓库 ID 与本地路径同时提供时，按来源证据核对身份，一致后复用完整本地权重，冲突时先确认，不自动覆盖或重新下载。
 2. 用 `migrate.py --task ... --plan` 先做无外部效果的 JSON 校验；计划不读取 context、尚未合成 prompt，不能将预览后端当成最终选择。执行时先合成明确 prompt，再应用默认，环境边界与消费者共享同一结果。最终选择 AISBench 须在执行前说明本轮只支持精度执行，不支持三文件交付，不自动切换工具。
-3. Agent 在包外生成 context，绑定 task.json 摘要、意图及实际证据。首次正式准备或显式升级调用原版 install_evalscope.py；首次默认共享 /data/evalscope-venv，续接省略 evalscope_install 时继承环境并固定首次成功版本，操作开关不继承。已有绑定先只读核验，配置变更或实际漂移在安装前拦截，详见[安装契约](references/evalscope-installation.md)。安装帮助/预览独立记录并停止业务执行；正式环境阻塞仍继续独立资产步骤。使用各所有者的公开入口补齐模型、镜像、版本配方、硬件、原生数据与 token 长度，不要求客户补写内部配置。
+3. Agent 在包外生成 context，绑定 task.json 摘要、意图及实际证据。首次正式准备或显式升级调用原版 install_evalscope.py；默认在独立 CPU 评测镜像内使用 /data/evalscope-venv，续接省略 evalscope_install 时继承环境并固定首次成功版本，操作开关不继承。已有绑定先只读核验，配置变更或实际漂移在安装前拦截，详见[安装契约](references/evalscope-installation.md)。安装帮助/预览独立记录并停止业务执行；正式环境阻塞仍继续独立资产步骤。使用各所有者的公开入口补齐模型、镜像、版本配方、硬件、原生数据与 token 长度，不要求客户补写内部配置。
 4. 可先使用 `--task ... --context ... --check-context` 一次查看可静态判定的观察问题，详见[部署检查与重试](references/deployment-checks.md)。运行 `--task ... --context ...`；缺 Agent 观察时继续发现并用 `--resume 上次/customer-manifest.json` 续接。已解析版本、已执行配方和资产身份保持冻结；不重新选 latest。数据和部署的独立就绪步骤继续执行。新部署自动通过公开功能输入观察生成原生模板请求，按真实输入长度与本次输出预算规划上下文；详见[功能输入与生成预算](references/customer-observations.md#功能输入与生成预算)。
 
 客户新部署默认空闲卡优先，逐卡剩余显存满足预算时允许共享占用卡；共享组合每张卡额外预留本次剩余显存的5%。容量不足形成用户更换卡决策，独立准备继续；选卡、两次启动前复核及运行归属规则见[共享部署契约](references/customer-observations.md#空闲优先与共享部署)。
 5. 遇到适配或注册，读对应 Skill，完成公开流程并通过 context 补充交接。客户新部署的固定算术题按请求内预设的完整答案逐条匹配。若迁移回执为 semantic_review_required，Agent 逐条阅读待复核的实际回答，执行 verify review → execute finalize，把最终迁移引用写入 context.migration_result 后续接。复核沿用原始响应与部署交接。
 6. 逐数据集执行 `accuracy.datasets[].evaluator` 指定的普通评测。普通 EvalScope 的有效结果直接与客户 `gpu_baselines` 中的成绩取交集，无额外 NPU 评分请求。缺少基线时列出缺项，出现失败项时自动进入 Token 诊断。有同题同前文首差时生成 NPU/CPU 诊断请求。见[任务质量和 Token 续接](references/task-quality.md)。
 7. 向客户汇报 `alignment_summary` 中的任务质量、Token 首差、模块与 API 诊断结果及采集缺项。任务质量列出可比范围、分差、阈值和单端缺项。全 EvalScope 任务独立核验三文件交付，混合工具任务保留全部已执行的普通评测结果。
-8. 后续性能启动前，调用 [check_evalscope_handoff.py](scripts/check_evalscope_handoff.py) 核验同一客户任务的环境；具体请求与调用约定见[启动前核验](references/evalscope-installation.md#性能启动前只读核验)。仅使用 ready 返回的 benchmark_python 和 env，以 argv 列表及子进程 env 启动获准的性能入口，保存实际解释器和 EvalScope 命令路径。阻塞时不启动性能，也不安装修复；本仓不代跑性能或修改性能插件。两端实际证据齐备才报告共用成功，版本绑定不等于全部依赖锁定。
+8. 后续性能启动前，调用 [check_evalscope_handoff.py](scripts/check_evalscope_handoff.py) 核验同一客户任务的环境；具体请求与调用约定见[启动前核验](references/evalscope-installation.md#性能启动前只读核验)。容器模式使用 ready 返回的 launch.evalscope_argv 或 launch.python_argv 作为命令前缀，历史宿主机回执使用 benchmark_python 和 env，保存实际解释器和 EvalScope 命令路径。阻塞时不启动性能，也不安装修复；本仓不代跑性能或修改性能插件。两端实际证据齐备才报告共用成功，版本绑定不等于全部依赖锁定。
 
 ```bash
 python3 "/实际资源/skills/vllm-model-migration/scripts/migrate.py" \

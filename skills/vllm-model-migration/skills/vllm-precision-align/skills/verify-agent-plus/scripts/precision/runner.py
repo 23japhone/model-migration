@@ -5,12 +5,13 @@ import subprocess
 from .comparison import judge
 from . import backends, preflight
 from .contract import check_output
-from .evidence import begin, bound, finish, record, verify_files, write
+from .evidence import begin, bound, finish, record, write
 from .history import details as history_details, native, reanalyze
 from .inputs import collect
 from .anomaly_extract import from_evaluation
 from .backends import read_task
 from .runtime import aisbench, service
+from .runtime.evalscope.jobs import verify_sources
 
 
 def safe_parent(parent, protected):
@@ -125,7 +126,8 @@ def run(request,parent,run_id,baseline_mode=False):
         bind_outputs(prepared,values,manifest)
         # 1.4 异常判定：从 HTTP 记录提取样本，按口径判定，写进 manifest.anomalies
         manifest['anomalies'] = from_evaluation(prepared, inputs['handoff'])
-        verify_files(prepared.get('validation_files',{}))
+        proof = verify_sources(request['evaluator'], prepared.get('validation_files',{}), attempt)
+        manifest['detailed_report']['files'].update(proof)
         after=service.snapshot(inputs,request,attempt,'after')
         if before!=after:raise ValueError('评测期间服务或 worker 身份变化')
         collect(request,baseline_mode)

@@ -109,7 +109,9 @@ def recording(endpoint,folder,timeout,validator=validate_response,*,trace_id=Non
     server=ThreadingHTTPServer(('127.0.0.1',0),handler(endpoint,folder,index,lock,timeout,connections,validator,trace_id))
     server.daemon_threads=False
     worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
-    try:yield 'http://127.0.0.1:'+str(server.server_port)
+    proxy_url = 'http://127.0.0.1:' + str(server.server_port)
+    index.update(proxy_url=proxy_url, upstream_url=endpoint)
+    try:yield proxy_url
     finally:
         server.shutdown()
         with lock:

@@ -7,7 +7,8 @@ from ..tensor.contract import check_members, natural
 from . import l0_parallel
 from .l0_replay import ModuleReplay
 from .l0_data import DATA_ERRORS
-from .l0_slots import Missing, frozen_policy, slots
+from .l0_slots import Missing, frozen_policy, slots, conclusion
+from .w8a8 import replay as w8a8
 
 
 TARGET = ('module_path', 'occurrence', 'rank', 'input_sha256')
@@ -88,10 +89,8 @@ def groups(capture, size, gaps):
 
 def evaluated(row, meta, prediction, method, thresholds, torch):
     checks = slots(row['output'], prediction, ['output'], thresholds, torch)
-    states = {slot['result'] for slot in checks}
-    status = 'fail' if 'fail' in states else 'not_evaluated' if 'not_evaluated' in states else 'pass'
     source = method if isinstance(method, dict) else {'basis': method}
-    return {**meta, 'result': status, **source, 'slots': checks}
+    return {**meta, 'result': conclusion(checks), **source, 'slots': checks}
 
 
 def peer_results(pending, size, thresholds, torch):
@@ -114,11 +113,18 @@ def peer_results(pending, size, thresholds, torch):
 
 def replay_group(members, size, thresholds, torch, replay):
     ranks = Counter(meta['rank'] for _, meta in members)
+    if size > 1 and max(ranks.values()) == 1 and all(row.get('w8a8') for row,_ in members):
+        from .w8a8.parallel import group
+        yield from group(members, size, thresholds, torch)
+        return
     pending = []
     for row, meta in members:
         try:
             if ranks[meta['rank']] > 1:
                 raise ValueError('同一 rank、模块及调用序号的实物重复')
+            if row['reference_hint']['kind'] == w8a8.KIND:
+                yield w8a8.compare(row, meta, size, thresholds, torch)
+                continue
             if row['reference_hint']['kind'] in (l0_parallel.COLUMN, l0_parallel.ROW, 'graph.linear'):
                 pending.append((row, meta, l0_parallel.contribution(row, size, torch)))
                 continue

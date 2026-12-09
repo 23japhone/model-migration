@@ -15,8 +15,8 @@ from .invoke import execute
 from .defaults import model as default_model, devices as default_devices, state as default_state
 from .defaults import image as default_image
 from .defaults.policy import pending
-from .evaluation.datasets import bind_prepared, reusable_request
-from .evaluation import routing
+from .evaluation.datasets import bind_prepared, check_recipe_destination, reusable_request
+from .evaluation import lifecycle, routing
 
 ERRORS = (ValueError, KeyError, TypeError, OSError, RuntimeError)
 
@@ -75,6 +75,7 @@ def prepare_dataset(session, job, work_root):
             old = None
     value = old
     if value is None:
+        check_recipe_destination(session, job)
         value = execute(session, job['id'], 'vllm-dataset-prepare', job['request'], work_root)
     if job.get('native_data_files'):
         assets.catalog_files(job['dataset']['path'], job['native_data_files'])
@@ -198,29 +199,36 @@ def prepare_evaluators(session, task, observations, work_root, install):
     observations.pop('evaluators', None)
     environments = {}
     backends = routing.backends(task)
+    upgrade_candidate = None
 
     def prepare(backend):
         options = install if backend == 'evalscope' else None
-        result = effects.evaluator(session, backend, work_root, options)
+        try:
+            result = effects.evaluator(session, backend, work_root, options)
+        except lifecycle.UpgradeRequiresNewRun as candidate:
+            return candidate
         package = 'evalscope' if backend == 'evalscope' else 'ais-bench-benchmark'
-        return {'python': result['python'], 'version': result['versions'][package]}
+        return routing.observation(result, package)
 
     for backend in backends:
         observed = guarded(session, routing.environment_step(backend), lambda: prepare(backend))
-        if observed:
+        if isinstance(observed, lifecycle.UpgradeRequiresNewRun):
+            upgrade_candidate = observed
+        elif observed:
             environments[backend] = observed
     if not environments:
-        return
+        return upgrade_candidate
     observations['evaluators'] = environments
     if len(backends) == 1:
         observations['evaluator'] = environments[backends[0]]
     if 'aisbench' in environments:
         observations.setdefault('asset_python', environments['aisbench']['python'])
+    return upgrade_candidate
 
 
 def discover(session, task, observations, work_root, install=None):
     """环境、模型与缺省镜像各记台账，单项失败不阻止其他发现。"""
-    prepare_evaluators(session, task, observations, work_root, install)
+    candidate = prepare_evaluators(session, task, observations, work_root, install)
     if 'model_resolution' not in observations:
         asset_environment = {'python': observations['asset_python']} if observations.get('asset_python') else {}
         resolved = guarded(session, 'model_resolution', lambda: effects.resolve_model(session, task, asset_environment, work_root))
@@ -229,6 +237,7 @@ def discover(session, task, observations, work_root, install=None):
     if observations.get('model_resolution', {}).get('asset_python'):
         observations['asset_python'] = observations['model_resolution']['asset_python']
     guarded(session, default_image.STEP, lambda: default_image.discover(session, task, observations, work_root))
+    return candidate
 
 
 def previous_observations(session, supplied):
@@ -249,7 +258,7 @@ def workflow(session, task, supplied, work_root, install):
     if resumed is not None:
         return resumed
     observations = previous_observations(session, supplied)
-    discover(session, task, observations, work_root, install)
+    upgrade = discover(session, task, observations, work_root, install)
     guarded(session, 'default_model', lambda: default_model.resolve(session, task, observations))
     prepared = guarded(session, 'preparation', lambda: prepare(session, task, observations, work_root))
     if prepared and prepared['status'] == 'completed':
@@ -265,6 +274,9 @@ def workflow(session, task, supplied, work_root, install):
             guarded(session, 'entry', lambda: precision(session, task, observations, jobs, work_root,
                                                        {**recovery.evaluations(session.previous),
                                                         **supplied.get('evaluation_results', {})}))
+    if isinstance(upgrade, lifecycle.UpgradeRequiresNewRun):
+        return session.finish('blocked', next_action={'owner': 'agent', 'instruction': str(upgrade),
+                              'candidate_runtime': session.value['steps']['environment_upgrade']['candidate_runtime']})
     guarded(session, 'task-quality', lambda: compare_all(session, task, observations, supplied, work_root, guarded))
     result = guarded(session, 'delivery', lambda: complete(session, task, observations, supplied, work_root, jobs))
     return result or session.finish('blocked', next_action=context.next_actions(['resolve_failed_steps']))

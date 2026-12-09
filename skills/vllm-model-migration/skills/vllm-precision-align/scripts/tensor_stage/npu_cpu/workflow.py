@@ -16,10 +16,12 @@ def acquire(folder, run_id, source, level, targets, module_report=None, attempt_
     return capture.collect(folder, run_id, source, level, targets, module_report, attempt_id)
 
 
-def api_case(folder, run_id, diagnostic, target, module_report):
-    row = {'target': target, 'localization': 'awaiting_api_evidence'}
+def api_case(folder, run_id, diagnostic, targets, module_report):
+    row = {'target': targets[0], 'localization': 'awaiting_api_evidence'}
+    if len(targets) > 1:
+        row['targets'] = targets
     try:
-        bundle, receipt = acquire(folder, run_id, diagnostic, 'L1', [target], module_report)
+        bundle, receipt = acquire(folder, run_id, diagnostic, 'L1', targets, module_report)
         row.update(capture=bundle, capture_receipt=receipt)
         request = {'diagnostic_request': diagnostic, 'capture': bundle, 'module_report': module_report}
         report, source = compare(folder, 'api', 'api-cpu', request)
@@ -47,6 +49,17 @@ def localization(report):
     return 'unresolved_after_api_checks'
 
 
+def api_targets(report):
+    """Capture an observed W8A8 collective once, with each failed rank still identified."""
+    grouped = {(row['module_path'],row['occurrence']) for row in report['modules']
+               if row.get('result') == 'fail' and 'collective' in row.get('failure_boundaries', ())}
+    batches = {}
+    for pos, target in enumerate(report['failed_modules']):
+        group = (target['module_path'],target['occurrence'])
+        batches.setdefault(group if group in grouped else pos, []).append(target)
+    return batches.values()
+
+
 def diagnose(folder, diagnostic, run_id):
     row = {'result': 'awaiting_collection', 'l1': []}
     try:
@@ -58,10 +71,10 @@ def diagnose(folder, diagnostic, run_id):
                                  live={'secret': secret, 'receipt': receipt})
         row.update(cpu_status='completed', module_report=source, result=report['result'], uncovered=report['uncovered'],
                    failed_modules=report['failed_modules'])
-        for idx, target in enumerate(report['failed_modules']):
+        for idx, targets in enumerate(api_targets(report)):
             attempt = folder / f'l1-{idx}'
             attempt.mkdir()
-            row['l1'].append(api_case(attempt, run_id, diagnostic, target, source))
+            row['l1'].append(api_case(attempt, run_id, diagnostic, targets, source))
         row['collection_pending'] = (bool(report['uncovered']) or row['result'] == 'insufficient_evidence'
                                      or any('reason' in part or part['uncovered'] for part in row['l1']))
     except EvidenceError:

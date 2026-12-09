@@ -76,7 +76,7 @@ python3 "$VERIFY/scripts/verify.py" --request "$REQUEST" --work-root "$WORK" --r
 
 共享分配的算法、5%预留和容量不足用户决策见[共享部署契约](../../../../../references/customer-observations.md#空闲优先与共享部署)。allocation 在 --plan 中只检查引用形状；执行时验证摘要、观察、配方、逐卡预算、选卡和 argv 一致性。创建载体前及启动模型前分别观察最新容量，不改变已确定比例。原全空闲方案出现外部进程须重新规划；驱动或容器共享失败保持原诊断。运行后复核及导出只核验分配证据和服务归属，不把已加载权重后的剩余显存再用作启动门槛。
 
-首版适配单机 Linux、Ascend 910B 整卡及可识别的 npu-smi NPU/Chip 表；其他型号/虚拟设备/未知布局明确阻断，不推算编号。Docker 必须通过当前执行主机的本机 Unix socket 访问；控制入口在服务器宿主侧读取 /proc 与 npu-smi。不能在 macOS 或隔离的 PID 命名空间中用本机观察冒充服务器证据。
+支持单机 Linux 上已识别的 Ascend 910B 整卡和 Atlas A3 双 Chip 布局。A3 依据 npu-smi 的 Chip Phy-ID 绑定物理设备，分别保留板卡号、Chip、宿主机逻辑 ID 和容器可见编号。其他型号、虚拟设备或未知布局阻塞。Docker 必须通过当前执行主机的本机 Unix socket 访问；控制入口在服务器宿主侧读取 /proc 与 npu-smi。不能在 macOS 或隔离的 PID 命名空间中用本机观察冒充服务器证据。
 
 解析映射表时去除 Chip Name 字段两端的格式空白，再判断 MCU 跳过项和计算芯片型号；空格、制表符及 LF/CRLF 换行不改变映射结果。未知型号、非法计算 Chip/逻辑编号、重复映射仍阻断，不通过忽略异常行继续部署。
 

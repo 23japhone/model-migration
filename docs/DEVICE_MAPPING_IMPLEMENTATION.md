@@ -46,7 +46,7 @@ verify 表示业务根内 verify-agent/scripts/verification，precision 表示 v
 
 客户编译器保留物理选卡并设置 ASCEND_VISIBLE_DEVICES；最终载体内两个独立 CANN 探针分别取得基础映射和有效环境映射，才生成逻辑号 ASCEND_RT_VISIBLE_DEVICES。独立调用的显式 RT 不静默改写。Docker 探针、注册与服务启动经 docker exec --env 传递同一有效环境；原始请求和 handoff.runtime 保持原声明。
 
-宿主 npu-smi info -m 保留 NPU/Chip 关系，info 扫描全部设备计算进程。验证完整容器 ID/cgroup 或进程组、PID/启动时间、实际解释器及加载的 CANN 库；选中卡有外部进程、本服务越界用卡、缺少 worker 均阻断。功能请求前后再次取证，并在探针结束后复核进程身份。首版只接受能明确解析的单机 Linux Ascend 910B 整卡；未知布局阻断，不从设备文件名或排序推断映射。
+宿主 npu-smi info -m 保留 NPU/Chip 关系，info 扫描全部设备计算进程。验证完整容器 ID/cgroup 或进程组、PID/启动时间、实际解释器及加载的 CANN 库；选中卡有外部进程、本服务越界用卡、缺少 worker 均阻断。功能请求前后再次取证，并在探针结束后复核进程身份。首版只支持可解析的单机 Linux Ascend 910B 整卡。2026-12-08 的 Atlas A3 验收补齐双 Chip 布局，以 Phy-ID 绑定物理设备，按 NPU/Chip 关联宿主进程。未知布局继续阻断。[现行契约](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/contract.md#设备编号与有效运行环境) · [A3 验收](TESTING.md#atlas-a3-单次客户入口验收)
 
 精度阶段通过公开 inspect-devices 动作复用同一设备校验。只读动作输出独立回执，不停止 borrowed/owned 服务。精度前后比较稳定的映射、环境和进程身份，检查回执位置与原始 stat 计数另存，不把这些必然变化的观察字段当成服务变化。导出验证摘要链与原始请求，只允许经过探针核验的设备变量派生，三个外部 JSON 的结构保持不变。
 

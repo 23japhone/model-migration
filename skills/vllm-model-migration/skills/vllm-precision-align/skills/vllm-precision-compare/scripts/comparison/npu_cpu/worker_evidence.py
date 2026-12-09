@@ -12,6 +12,8 @@ def verified(capture):
         raise ValueError('图轨迹没有绑定原始 worker')
     if worker.get('prediction') != capture.get('prediction'):
         raise ValueError('目标预测未绑定实际 worker')
+    if worker.get('w8a8_mode') != capture.get('w8a8_mode'):
+        raise ValueError('W8A8 配方未绑定实际 worker')
     receipt = bound(capture['source_receipt']).value
     expected = {'tensor_bundle': capture['worker_capture'], 'trace_id': worker['trace_id'],
                 'sample_key': capture['case']['sample_id']}
@@ -20,6 +22,8 @@ def verified(capture):
     plan = bound(receipt['plan']).value
     if any(plan[k] != capture[k] for k in ('level', 'diagnostic_request', 'targets', 'case', 'position')):
         raise ValueError('采集计划未绑定原始工作进程的目标调用')
+    if plan.get('w8a8_mode') != capture.get('w8a8_mode'):
+        raise ValueError('W8A8 配方未绑定原采集计划')
     reproduction = capture['reproduction']
     if (reproduction['status'], reproduction['capture']) != ('reproduced', capture['worker_capture']):
         raise ValueError('目标预测复现回执未绑定原始 worker')

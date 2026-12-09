@@ -33,7 +33,7 @@ prompt_fields 必须为对象，只使用 `model.model_name`、`model.path`、`e
 | 所有者/入口 | 请求 | 返回用途 |
 | --- | --- | --- |
 | 准备 `skills/vllm-migration-prepare/scripts/customer.py` | operation=environment，packages 字符串列表；续接用 versions 映射 | 任务 venv 的 python、实际版本、完整依赖冻结回执；失败后不修改系统环境 |
-| 同上 | operation=evalscope_environment，可选 install 对象对应 context.evalscope_install | 直接调用此操作会委托原版安装脚本。客户入口复用成功绑定时跳过此操作。返回 python、venv、evalscope_executable、versions.evalscope 与内部 performance_handoff；帮助/预览为 not_run |
+| 同上 | operation=evalscope_environment，container 对应 context.evalscope_container，install 对应 context.evalscope_install | 直接调用此操作会委托原版安装脚本。客户入口复用成功绑定时跳过此操作。返回 python、venv、evalscope_executable、versions.evalscope 与内部 performance_handoff；帮助/预览为 not_run |
 | 同上 | operation=image，reference 为客户镜像值（含 -1），platform 为目标 Linux 镜像平台 | 缺省时从 Quay 基础标签选版并冻结平台 digest；明确镜像可按本地身份复用 |
 | 模型 `skills/vllm-migration-prepare/skills/vllm-model-prepare/scripts/resolve.py` | `--model` 引用包含客户 model 三字段的对象；也接受 --request 别名 | 本地完整性与身份待复核候选，或明确远程仓库及固定 revision；不下载 |
 | 部署 `skills/vllm-migration-execute/skills/verify-agent/scripts/customer.py` | operation=observe，host、port，可选 container_name、capacity=true | 本机检查、空闲端口、NPU 原始表、CPU/内存、同名容器精确身份及 status/running；容量模式另生成结构化设备和来源证据 |
@@ -45,7 +45,7 @@ prompt_fields 必须为对象，只使用 `model.model_name`、`model.path`、`e
 | 精度 `skills/vllm-precision-align/skills/verify-agent-plus/scripts/catalog.py` | model 为服务名、model_path 为本地权重根、dataset 为客户单个数据集对象 | 在固定 EvalScope 解释器运行原生 adapter/loader，读取子集及 token 长度；不推理、不评分 |
 | 总入口 `scripts/install_evalscope.py` | 原版 --python/--venv/--version/--upgrade/--dry-run/--help | 原样安装工具；客户流程由准备包装器调用并保存日志、核对结果，不再使用旧候选探测入口 |
 
-EvalScope 客户流程每次使用 evalscope_environment，严格遵循[安装契约](evalscope-installation.md)。首次默认共享 /data/evalscope-venv，可通过内部 context 覆盖；续接省略对象、空对象或部分字段继承上次基础 Python/venv，成功后 version 固定实际版本。upgrade/help/dry_run 仅本次有效。安装选择合成一次，先验证续接身份、继承选择，再检查路径；所有参数通过 argv 传递。内部 evalscope_install_selection 保存原选择与请求来源，evalscope_environment 保存实际绑定，无 context 的中间续接也保留。
+EvalScope 客户流程每次使用 evalscope_environment，严格遵循[安装契约](evalscope-installation.md)。默认在独立 CPU 评测镜像内使用 /data/evalscope-venv，可通过内部 context 覆盖；续接省略对象、空对象或部分字段继承上次基础 Python/venv，成功后 version 固定实际版本。upgrade/help/dry_run 仅本次有效。安装选择合成一次，先验证续接身份、继承选择，再检查路径；所有参数通过 argv 传递。内部 evalscope_install_selection 保存原选择与请求来源，evalscope_environment 保存实际绑定，无 context 的中间续接也保留。
 
 显式换环境在安装前要求新任务且不使原绑定失效。已有绑定先做 30 秒只读探测，确认变化或消失才使绑定失效；未知失败只阻塞环境。通过后仍调用安装脚本，超时 1800 秒，保留 stdout/stderr/argv/退出码，末尾 JSON 核验通过才就绪。独立资产不因环境阻塞而停止。help/dry_run 使用独立 environment_preview 回执，绝不覆盖成功环境或继续业务。旧原版安装回执可凭一致请求/结果/绑定恢复选择；证据不足或更早 selection 回执要求新 run-id。
 
@@ -98,7 +98,7 @@ AISBench 可为各子集提供 `aisbench_config`，省略时沿用该工具 cata
 | 内部字段 | 来源与约束 |
 | --- | --- |
 | source | EvalScope 必需，准备前 catalog.json 的 path/sha256；核对客户选择、模型、版本及实际子集顺序。可用 metadata_only=true 只发现科目；准备前 token 长度不进入正式预算 |
-| preparation | 原 dataset-prepare 请求，path 必须为客户路径。优先预置原始配方；否则用官方 HTTP 来源或已准备的 local 数据。缺路径时可用 default_local 传官方默认数据位置和资料引用，不能用候选位置覆盖 path。完整原文件清单、格式、split 与摘要来自实际数据 |
+| preparation | 原 dataset-prepare 请求，path 必须为客户路径。EvalScope GSM8K 的缺省路径明确不存在时，可省略此字段以使用内置配方。显式请求优先，可用 default_local 传已核实的默认数据位置和资料引用，path 仍为客户路径。完整原文件清单、格式、split 与摘要来自实际数据 |
 | local_path | 兼容旧观察，可省略；正式配置统一使用准备回执 asset.path，不再将该观察字段作为路径来源 |
 | dataset_args | 固定版本原生 adapter 需要的其他参数；不替换 loader 或评分器 |
 | subsets | 原生实际子集对象列表，每项 name、split、source_file（数据根相对原文件）、metrics（原精度契约的指标 selector/单位/方向）、max_prompt_tokens（旧观察可保留；正式值由准备后的公开 catalog 自动计算） |
@@ -106,7 +106,11 @@ AISBench 可为各子集提供 `aisbench_config`，省略时沿用该工具 cata
 
 每个 AISBench 子集还需其原契约 source_columns。AISBench 配置也按客户统一精度方案生成，不能因不导出三文件而省略原生执行与样本核验。
 
-catalog 负责原生 metadata/subset/count/token 长度，不猜 source_file 或 metric；Agent 阅读 adapter 与实际文件完成映射。缺本地路径时，包括 metadata_only 模式，返回 agent_resolve_official_dataset_source，并在 source_resolution 指明 check_default_local_first=true 和原请求 download_path。Agent 不能在该提示处停止：先查官方来源；如官方提供默认本地位置，在 preparation.default_local 填 `{path, evidence:{path,sha256}}`，并把官方资料纳入 context.evidence。prepare 先核验并尝试读取该位置，有效则复用；明确不存在才下载到客户 task.path。没有官方默认位置则省略 default_local，按已核实来源下载到客户路径。已有坏数据、权限错误或资料摘要不符均保留失败，不静默覆盖、换来源或重试。成功后用准备回执再次 catalog，评测路径与预算绑定实际结果；客户输入不变。现有支持配方不覆盖某数据集时，先查官方来源和原生配置；真实歧义再询问。
+catalog 返回原生 metadata、subset、count 与 token 长度。Agent 根据该镜像的 metadata.metric_list、adapter 和原始数据文件绑定指标与 source_file。例如 EvalScope 1.15.1 的 GSM8K 使用 accuracy，aggregation 为 mean。更换版本后重新核对名称。
+
+EvalScope GSM8K 缺少 `/data/gsm8k` 时，准备前的 catalog 返回 `prepare_dataset_then_bind_catalog`。Agent 提供有效原生评测观察即可。客户总入口在缺少 preparation 时合成 `source=recipe`、`recipe=gsm8k`，由公开准备入口选择内置 URL 并下载。已提交的 preparation（包括 default_local）优先。首次自动下载要求目标明确不存在，续接核对同一准备请求并复用已完成回执。
+
+其他缺路径情形（包括 metadata_only）返回 `agent_resolve_official_dataset_source`，source_resolution 给出 `check_default_local_first=true` 和原请求 download_path。Agent 核实来源和原生配置。有官方默认本地位置时，在 preparation.default_local 填 `{path, evidence:{path,sha256}}`，并把资料纳入 context.evidence。prepare 核验候选并优先复用，候选明确缺失或未指定时按已核实来源下载到客户路径。已有坏数据、权限错误或资料摘要不符保留为失败。成功后用准备回执再次运行 catalog，绑定实际评测路径和预算。
 
 原生 loader 返回容器须公开提供 `keys()` 和 `[子集名]` 接口；普通字典与 EvalScope `DatasetDict` 均可使用，不要求直接迭代容器或访问内部属性。每次只接受唯一的非空所选子集；缺少接口时诊断包含实际类型和缺失能力。原生样本顺序、最多前 N 条/全量语义、tokenizer 长度计算及评分方式不因容器兼容而改变。
 
@@ -159,7 +163,7 @@ capacity_spec 的 KV 布局必须匹配模型（如混合注意力、复制 KV�
 
 首次部署和失败后的新部署尝试均在原生功能输入观察之后，调用本次公开 `observe` 且指定 `capacity=true`，校验默认设备池的主机身份，再进行分配。不会复用上次 allocation/host_observation 或 context 中的空闲状态；已完成部署及待语义复核的服务仍沿用原身份续接，不重新分配、创建或清理。
 
-容量解析仅支持已知的 910B 整卡 `npu-smi info` HBM-Usage(MB) 布局（25.5.1 格式回归），读取 HBM 已用/总量并乘以1048576转换为字节；不把 Memory-Usage 或 AICore 利用率当作剩余显存/空闲依据。每张卡必须有完整容量行及进程行或明确的 No running processes 声明。健康非 OK、未知型号/单位/布局、缺行、重复卡号、非法 Chip、越界进程或矛盾状态均阻塞；不能以旧 context 兜底。普通未指定 capacity 的 observe 仍保留原始文本供 Agent 识别。
+容量解析支持 910B 整卡的 npu-smi 25.5.1 格式，以及 Atlas A3 双 Chip 的 26.1.1 格式。从 HBM-Usage(MB) 读取已用和总量并转换为字节。A3 用 Phy-ID 分配设备，用 NPU/Chip 将进程关联到实际设备。同一板卡可以只有一颗 Chip 在进程表中，也可以整卡声明无进程。每组均须有完整的容量及进程观察。健康异常、型号或单位未知、缺项、重复、越界及矛盾状态都会阻塞。普通 observe 继续保留原始文本。
 
 容量结果包含 `devices`、`host_identity={hostname,boot_id}`、`observed_at`（采集开始时的 Unix 秒）和 `npu_evidence={path,sha256}`，同时保留 npu_raw/npu_source。分配请求的 `observation` 绑定本次 completed observe 回执；分配端重新核对当前主机启动身份、原始日志摘要、结构化设备与原文一致，并要求采集至分配不超过60秒且不来自未来。过期明确阻塞，由后续尝试重新采集，不自动重试。分配请求中的设备必须是该观察的原样子集。
 
@@ -203,7 +207,7 @@ evaluation_results 可显式补充原精度回执；通常无需填写，runner 
 
 读取客户回执、各阶段原始回执及独立 export-manifest。完整 EvalScope 流程才可能 completed；三个文件必须同时存在且摘要一致。单个阶段 completed、静态计划、合成回归或 AISBench 执行完成都不能代替完整交付。
 
-将环境回执中的 performance_handoff 交给性能插件：同一 benchmark_python、以 CLI 目录为首的 PATH、实际版本；性能运行前重新核验解析结果，详见[共用环境交接](evalscope-installation.md#性能交接与依赖)。不修改三个交付 JSON。
+将环境回执中的 performance_handoff 交给性能插件：同一镜像 ID、容器内解释器、CLI 与实际版本，按 ready 回执中的 launch argv 启动；性能运行前重新核验解析结果，详见[共用环境交接](evalscope-installation.md#性能交接与依赖)。不修改三个交付 JSON。
 
 报告实际服务资源状态、当前/历史观察区别、已验证和未验证范围。失败不自动清理他人资源，不无限重试；历史 analyze 不升级、不推理、不重新评分。文件交付只证明迁移、精度基线和配置输出，不证明性能目标达标。
 

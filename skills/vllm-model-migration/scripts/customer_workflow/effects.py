@@ -1,10 +1,13 @@
 """客户流程对新增准备/部署公开操作的固定委托。"""
+from contextlib import nullcontext
 import sys
 import uuid
 
 from coordination.runtime import sources
 from coordination.runtime.process import call
+from evalscope_container import job
 from skill_paths import skill_root
+from task_assets.store import ENV, directory
 from .evaluation import lifecycle, routing
 
 
@@ -14,14 +17,30 @@ class OperationBlocked(ValueError):
         self.report = report
 
 
-def operation(session, key, owner, request, work_root, python=None, entry='customer.py', flag='--request'):
+def functional_command(runtime, argv, request, source, work):
+    if runtime is None:
+        return nullcontext(argv)
+    work.mkdir()
+    write = [work]
+    cache = directory()
+    env = {}
+    if cache is not None:
+        write.append(cache)
+        env[ENV] = str(cache)
+    return job(runtime, argv, read=[source['path'], request['model_path']], write=write, cwd=work, env=env)
+
+
+def operation(session, key, owner, request, work_root, python=None, entry='customer.py', flag='--request', runtime=None):
     source = session.artifact(key, request)
     folder = session.attempt / 'operations' / key / uuid.uuid4().hex
     folder.mkdir(parents=True)
     argv = [python or sys.executable, '-B', str(skill_root(owner) / 'scripts' / entry), flag, source['path']]
+    if runtime is not None:
+        work_root = folder / 'native-work'
     if entry != 'resolve.py':
         argv.extend(['--work-root', str(work_root), '--run-id', session.value['run_id']])
-    code, output = call(argv, 7200, folder, key)
+    with functional_command(runtime, argv, request, source, work_root) as command:
+        code, output = call(command, 7200, folder, key)
     printed = sources.parse(output)
     status = printed.get('status')
     preview = (request.get('operation') == 'evalscope_environment'
@@ -79,8 +98,10 @@ def functional_inputs(session, task, asset, observations, jobs, work_root):
     from .compile import generation
     recipe = observations['deployment']
     request = generation.observation_request(task, asset, recipe)
+    selection = session.value.get('evalscope_install_selection', {}) if session else {}
+    evaluator = routing.functional_environment(observations, container_required='container' in selection)
     observed = operation(session, 'functional_inputs', 'verify-agent', request, work_root,
-                         python=routing.functional_python(observations))
+                         python=evaluator['python'], runtime=evaluator.get('runtime'))
     functional = generation.bind(observed, request, recipe)
     return functional, generation.deployment_context(jobs, functional, recipe, generation.output_budget(task))
 

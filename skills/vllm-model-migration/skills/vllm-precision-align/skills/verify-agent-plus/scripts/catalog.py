@@ -8,7 +8,7 @@ import sys
 import uuid
 
 sys.dont_write_bytecode = True
-from precision.contract import output_parent
+from precision.contract import absolute, output_parent
 from precision.evidence import load, write
 from precision.inputs import dataset as prepared_dataset
 
@@ -22,6 +22,12 @@ def main():
     args = parser.parse_args()
     try:
         request = load(args.request)
+        if 'runtime' in request:
+            from evalscope_container import validate
+            validate(request['runtime'])
+            absolute(request['evaluator_python'])
+        elif 'evaluator_python' in request:
+            raise ValueError('catalog 的 evaluator_python 需要绑定容器 runtime')
         protected = [Path(request['model_path']), Path(request['dataset']['path'])]
         if 'dataset_manifest' in request:
             protected.append(Path(request['dataset_manifest']['path']))
@@ -31,16 +37,22 @@ def main():
         if args.plan:
             print(json.dumps({'status': 'not_run', 'operation': 'catalog'}))
             return 0
-        from precision.runtime.evalscope.catalog import inspect
         attempt = parent / ('catalog-' + uuid.uuid4().hex)
         attempt.mkdir(parents=True)
-        with redirect_stdout(sys.stderr):
-            result = inspect(request, attempt)
         path = attempt / 'catalog.json'
-        write(path, result)
+        if 'runtime' in request:
+            from precision.runtime.evalscope.jobs import container_catalog
+            from precision.runtime.process import handling_signals
+            with handling_signals():
+                result = container_catalog(request, args.request.resolve(), protected, path)
+        else:
+            from precision.runtime.evalscope.catalog import inspect
+            with redirect_stdout(sys.stderr):
+                result = inspect(request, attempt)
+            write(path, result)
         print(json.dumps({'status': 'completed', 'manifest': str(path), 'result': result}, ensure_ascii=False, default=str))
         return 0
-    except (OSError, ValueError, ImportError, KeyError, TypeError) as error:
+    except (OSError, ValueError, ImportError, KeyError, TypeError, RuntimeError) as error:
         print(json.dumps({'status': 'blocked', 'reason': str(error)}, ensure_ascii=False))
         return 3
 

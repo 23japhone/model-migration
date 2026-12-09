@@ -115,6 +115,52 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(code, 3, result)
         run.assert_not_called()
 
+    def test_container_handoff_preserves_frozen_image_and_rejects_substitution(self):
+        from customer_workflow.evaluation.handoff import result_identity
+        runtime = {'kind': 'docker', 'image_id': 'sha256:' + 'a' * 64, 'platform': 'linux/arm64'}
+        self.result['runtime'] = runtime
+        self.result['performance_handoff']['runtime'] = dict(runtime)
+        checked = result_identity(self.result, self.install['install'])
+        self.assertEqual(checked['runtime'], runtime)
+        self.result['performance_handoff']['runtime']['image_id'] = 'sha256:' + 'b' * 64
+        with self.assertRaises(ValueError):
+            result_identity(self.result, self.install['install'])
+
+    def test_container_launch_binds_outputs_and_checks_exact_published_inputs(self):
+        from customer_workflow.evaluation import handoff_container
+        from install_evalscope import REQUIRED_PERF_OPTIONS
+        runtime = {'kind': 'docker', 'platform': 'linux/arm64', 'image_id': 'sha256:' + 'b' * 64}
+        self.result.update(runtime=runtime)
+        self.result['performance_handoff'].update(runtime=runtime)
+        self.install['container'] = {}
+        self.manifest['evalscope_environment']['runtime'] = runtime
+        self.refresh()
+        tokenizer = self.root / 'model'
+        tokenizer.mkdir()
+        refs = {name: self.store(name, data) for name, data in (
+            ('benchmark_plan', {'tokenizer_path': str(tokenizer)}), ('deployment', {}), ('accuracy_plan', {}))}
+        export = self.store('export', {'status': 'ready', 'run_id': 'customer-1', 'deliverables': refs})
+        self.manifest.update(export_manifest=export['path'], deliverables=refs)
+        self.manifest['steps']['delivery'] = {'status': 'completed', 'receipt': export}
+        self.save_manifest()
+        observed = self.observation(cli=self.cli, canonical_cli=True)
+        code, checked, _ = self.invoke([observed, subprocess.CompletedProcess([], 0, ' '.join(REQUIRED_PERF_OPTIONS), '')])
+        self.assertEqual(code, 0, checked)
+        launch = checked['performance_handoff']['launch']
+        workdir = Path(launch['work_dir'])
+        outputs = Path(launch['output_dir'])
+        self.assertTrue(outputs.is_dir())
+        self.assertEqual((workdir / '../outputs').resolve(), outputs)
+        for key in ('python_argv', 'evalscope_argv'):
+            argv = launch[key]
+            self.assertIn(str(workdir), argv)
+            self.assertIn('type=bind,src=' + str(outputs) + ',dst=' + str(outputs), argv)
+            self.assertIn(runtime['image_id'], argv)
+            self.assertIn('type=bind,src=' + str(tokenizer) + ',dst=' + str(tokenizer) + ',readonly', argv)
+        Path(refs['deployment']['path']).write_text('{"changed":true}')
+        with self.assertRaises(ValueError):
+            handoff_container.inputs(self.manifest)
+
     def test_invalid_or_incomplete_receipts_never_probe(self):
         original = copy.deepcopy(self.manifest)
         mutations = [lambda v: v.update(run_id='wrong'),

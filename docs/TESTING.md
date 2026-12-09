@@ -4,6 +4,41 @@
 
 ## 当前验证基准
 
+### 缺省 GSM8K 内置配方
+
+2026-12-08，功能提交 `e322ee1` 合入本地 `dev`（`859a0d0`）。数据集与正式 catalog 绑定专项共 51 项通过。回归覆盖首次选用内置配方、完成后复用准备回执、下载失败后显式续接，以及显式 `preparation` 和 `default_local` 的优先级。测试替换 HTTPS 响应和 EvalScope 原生 catalog 调用，实际执行数据落盘、解压和准备回执核验。目标机真实下载及原生评测仍待验收。[客户数据准备契约](../skills/vllm-model-migration/references/customer-observations.md#原生数据集目录)
+
+```bash
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_dataset*.py' -q
+python3.12 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_prepared_catalog.py' -q
+```
+
+同一代码树运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -q`，1394 项通过、5 项跳过。结构审计 0 个错误、626 条软提示。
+
+### 独立 EvalScope 容器
+
+2026-12-08，在 Linux/arm64 Atlas A2 上，以全新宿主机控制 venv 运行客户准备与公开评测入口。该 venv 以 --without-pip 创建，隔离系统和用户包目录。运行前后分别检查，EvalScope、Transformers、PyTorch 三个模块均不可见。机器上的其他 Python 环境保留原状。评测镜像以 Python 3.12 为底，基础镜像预置按 PyTorch 官方 SHA256 核过的 ARM64 CPU wheel，原版安装器在镜像内安装 EvalScope 1.15.1。
+
+| 验证项 | 现场证据 |
+| --- | --- |
+| 部署前数据和 tokenizer | Qwen3-4B 的 GSM8K 预检返回 1 条样本、92 个输入 token，功能模板渲染完成。NPU 4 的驱动报告设备已被其他容器占用。 |
+| 复用服务的正式评测 | 复核现有 Qwen2.5-7B-Instruct 的部署回执与当前容器身份后，重新做数据和 tokenizer 预检。GSM8K 输入为 109 tokens，功能提示为 43 tokens。通过公开部署加精度入口，实际 HTTP 响应、原生报告和结果回执均覆盖 1 条样本；accuracy 为 1.0。首次用旧指标 acc 的尝试被汇总核验拒绝，修正后评测同一道题。 |
+| 三文件交付 | 由此次完成的 entry 与真实服务容量生成候选，公开导出入口在独立输出根发布 deployment.json、accuracy_plan.json 和 benchmark_plan.json，回执为 ready。 |
+| 同一任务续接 | 环境探测在原镜像内成功。总入口校验原始评分回执和本次 analyze 子回执后返回 completed；续接前后 HTTP 取证索引摘要一致，新增推理请求为 0。 |
+| 独立性能消费者 | 公开交接核验返回 ready。另一进程按交接 argv 启动同一镜像，执行 perf --help，读取放入工作目录的已导出 benchmark_plan.json，将结果写回宿主机可见的输出目录。已发布三文件的客户回执直接生成只读挂载的分支由离线回归覆盖。 |
+
+新建服务和复用既有部署分两次运行。复用通过公开的阶段请求完成；既有服务的部署、启动与停止遵循其原所有者的生命周期。此次单题数据用于验收运行环境与证据流转。性能验收到 CLI 启动、计划读取和结果写回为止。未运行吞吐或延迟压测，也未设置 GPU 对比基线或精度目标。
+
+Python 3.12.12 全量离线回归执行 1348 项，1343 项通过，5 项因可选 msProbe 或 MindIE Debugger 缺失跳过。可从仓库根执行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -v`。结构审计为 0 个错误、597 条软提示。[结构审查决定](CODE_QUALITY.md#机器策略基线与当前审查决定)
+
+### Atlas A3 单次客户入口验收
+
+2026-12-08，在 Atlas A3 的物理 ID 9 以独占 TP1 启动 Qwen3-4B。此机器的 npu-smi 26.1.1 使用双 Chip 布局，旧解析器在 HBM 表头拒绝现场数据。补齐 Phy-ID 与 NPU/Chip 进程关联后，81 项设备专项全部通过。随后全量离线回归执行 1351 项，1346 项通过，5 项因可选调试工具缺失跳过。
+
+全新宿主控制 venv 使用 Python 3.14.7，EvalScope、Transformers 和 PyTorch 在控制解释器中均不可见。构建网络无法解析包源，验收用单独 CPU 容器生成 wheelhouse，再用镜像内原版安装脚本离线准备 EvalScope 1.15.1。客户入口开始后同一次 `migrate.py --task` 完成模型资产及数据准备、原生 tokenizer 预检、新服务部署、text/chat/stream 功能检查、GSM8K 单题评测和三份 JSON 导出。单题只发出一次正式评分请求，HTTP 200，原生 accuracy 1.0，1/1。三个文件的摘要与独立 ready 导出回执一致。性能交接核验返回 ready，独立进程按返回的 Docker argv 以只读挂载读取实际 benchmark_plan.json，将结果写入交接输出目录。
+
+验收结束后通过 verify-agent 停止本次 owned 服务。等待设备读数稳定后，物理 ID 9 的 HBM 可用量恢复到启动前数值，计算进程与设备文件打开者均为空。原 13 个运行容器的 ID、镜像、PID、启动时间和重启计数核对一致。验收期间另一服务启动于物理 ID 4、5，未用到本次测试卡。
+
 ### L0 容器内 CPU 复算
 
 2026-12-08，功能提交 `043931f5` 的全量离线回归运行 1310 项，1305 项通过、5 项跳过。离线客户入口回归覆盖宿主禁止导入 PyTorch、独立 CPU 子进程与不同挂载路径、Qwen3 prefill/decode、容差变更后重新取证、容器重启、张量损坏和预测未复现。该测试用替身模拟 NPU 与 Docker CLI。真机复核步骤见[在目标机器验收 L0](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#在目标机器验收-l0)。
@@ -11,6 +46,18 @@
 ### 已声明量化模型的部署验收
 
 离线用例通过合成配置、权重头、HTTP、worker 和图重放记录，覆盖 Eager、FULL、PIECEWISE 的 TP1/TP2 证据判断，以及阶段 CLI 到量化回执的交接。运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_quantized*.py' -v`。合入本地 dev 时，Python 3.12 离线回归共 1308 项，1303 项通过，其中量化专项 21 项全部通过。其余 5 项因缺少可选的 msProbe 或 MindIE Debugger 跳过。目标机各组合的真实量化结果仍需独立验收。[目标机验收步骤](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)
+
+### W8A8 Dense 三层精度诊断
+
+运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -p 'test_w8a8*.py' -v`。专项使用真实 PyTorch dispatcher、CPU 张量文件和容器 CPU 子进程，设备算子、进程组通信和 Docker CLI 使用替身。客户入口覆盖 GPU TP1／NPU TP2 静态与动态各自的 prefill、decode，以及 GPU TP2／NPU TP2。TP1 回归继续覆盖配方漂移时保留前两层结论、L0 到 L1 的量化和 GEMM 超差定位。[实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#w8a8-dense-的数值诊断)
+
+TP2 专项覆盖局部 K 分片上的动态 scale、rank 0 bias、QKV 的 KV 复制、按 rank 拼接的 all-gather、缺少通信同伴、错误通信成员和误绑定的通信输入。客户入口验证单 rank GEMM 超差只复采该 rank，全组 all-reduce 超差使用一次 L1 复采。隔离进程直接导入部署副本的适配器，验证 worker 可以在没有宿主 Skill 的路径下加载。结构软提示主要来自配方校验、逐 rank 证据绑定和 TP 输入布局校验，阈值保持原值。
+
+TP1 图扩展的客户入口覆盖静态与动态各自的 `FULL`、`PIECEWISE` prefill 和 decode。另验证 NPU FULL 可使用 GPU PIECEWISE 预测，以及 NPU 回退时保留前两层结果。worker 用例覆盖跨段真实 dispatcher 操作数、padding 裁剪、误绑定的逐 token scale、分段缺失或错序、同桶再次重放及静态和动态 AddRMSNorm+Quant。数值参考和独立原生复测的输入分别核对。[TP1 图实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#w8a8-tp1-图模式验收)
+
+TP2 图扩展以现有客户入口覆盖静态和动态 W8A8 的 `FULL`、`PIECEWISE` prefill 与 decode，另用不同图模式的 GPU 预测进行续接。dispatcher 用例核对本地 GEMM 与行并行 all-reduce、跨段列并行 all-gather 的实际输入输出关系。受控超差覆盖单 rank GEMM、另一 rank 健康时的通信复采、错误 TP 组、误绑 rank 图位置及非输出 rank 回退。图通信采集归图 dispatcher 与量化操作数导出模块。TP 布局和 CPU 通信参考继续由既有 W8A8 TP 模块维护。结构软提示主要涉及图边界匹配及专项用例组织，硬阈值沿用现行策略。[TP2 图实机验收](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#w8a8-tp2-图模式验收)
+
+TP2 图扩展的全量离线回归运行 1392 项，1387 项通过、5 项跳过。随后补测健康 rank 的 L1 封存，W8A8 专项共 42 项通过。图采集专项 50 项、源码契约 52 项全部通过。结构审计 0 项错误、626 条软提示。目标机器上的真实 GPU/NPU 图前向、W8A8 双卡 HCCL 及原生 msProbe `acc_check` 待实机验收。
 
 ### 调试包缺失时自动安装
 
@@ -325,7 +372,7 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/tensor_stage_ca
 
 为验证比较代码，另用两份合成 GPU 归档复用上述 NPU 原生回执，正式推理新增 0 次。在零容差下，GPU 分数分别设为 1 和 0，两次比较的 NPU 分数均为 1。总分和 `default` 分项均达标，逐题结果分别为保持正确、错变对。离线失败用例的两侧分数均为合成数据，三题准确率从 2/3 降至 1/3，零容差结论为 `fail`，其中两题对变错、一题错变对。实际 GPU 与 NPU 的精度对齐仍待同条件 GPU 实测数据验证。
 
-客户总入口 `migrate.py --task --context` 的离线验证用固定回执代替上游部署和普通精度评测。模拟公开基线不可用时，质量项为 `not_evaluated`，客户流程继续生成并校验三个交付 JSON。从客户总入口到三文件交付的完整实机运行仍待验收。
+客户总入口 `migrate.py --task --context` 的离线验证用固定回执代替上游部署和普通精度评测。模拟公开基线不可用时，质量项为 `not_evaluated`，客户流程继续生成并校验三个交付 JSON。后续同一类客户入口的真实新部署与三文件交付见[Atlas A3 单次客户入口验收](#atlas-a3-单次客户入口验收)。
 
 全量离线回归 705 项通过，其中任务质量专项 106 项，另独立复跑了全量中的 52 项 `source_contract`。多子集、连续分值、阈值相等、公开基线来源歧义、历史题库和已发布容差均有离线回归。结构审计为 0 个错误、302 条软提示。[任务质量回归用例](../tests/vllm-model-migration/task_quality/) · [软提示处理依据](CODE_QUALITY.md#机器策略基线与当前审查决定)
 
@@ -536,7 +583,7 @@ python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -q
 显式 SDK 检查使用5题合成 test 数据、独立 train/socratic 文件，在本机已有 datasets 4.8.4 上运行21组：三种 subset_list 写法分别组合 limit 缺失/null/-1/1/3/5/99。公开 prepare 生成目录，实际客户编译器生成选择、配置和 sample_ids；加载内容与原 test 文件逐条一致，每组子集写法的所选样本摘要一致，源目录字节保持不变。题数依次为5/5/5/1/3/5/5。
 
 ```bash
-python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_dataset_layout.py' -v
+python3 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_dataset_layout.py' -v
 python3 -B tests/vllm-model-migration/evaluation/gsm8k_native_check.py --backend datasets
 ```
 
@@ -548,7 +595,7 @@ python3 -B tests/vllm-model-migration/evaluation/gsm8k_native_check.py --backend
 
 ### 2026-11-03 官方默认数据目录优先复用
 
-先以新增回归复现 default_local 字段和 catalog 缺路径指引缺失，再实现来源选择；审查回归另复现默认位置为单个文件时误扫父目录其他文件，修正为保持原候选文件入口。最终19项专项及331项全量回归通过，无跳过。专项命令：`python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_dataset_source_resolution.py' -v`；全量命令见下文路径兼容回归。
+先以新增回归复现 default_local 字段和 catalog 缺路径指引缺失，再实现来源选择；审查回归另复现默认位置为单个文件时误扫父目录其他文件，修正为保持原候选文件入口。最终19项专项及331项全量回归通过，无跳过。现行专项复跑使用 `python3 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_dataset_source_resolution.py' -v`。全量命令见下文路径兼容回归。
 
 真实临时文件覆盖 C-Eval/GSM8K 默认目录读取、原数据不变、独立 EvalScope 布局和客户配置路径绑定；默认目录缺失时用合成 HTTPS 响应执行实际落盘、解压、内容核验，确认写入原请求路径。还覆盖已有请求路径优先、单文件候选、空目录/缺 split/坏格式/歧义/权限/链接错误、官方资料及数据在准备期间变化、下载失败与取消证据保留、输出边界、下载包摘要不可被本地复用绕过、plan 无读取/下载效果，以及 metadata_only 的缺路径提示。原生 catalog SDK 边界使用替身；未真实联网下载、安装依赖、调用原生评测 SDK、访问模型或操作设备。
 

@@ -6,6 +6,8 @@ from coordination.runtime import sources
 from ..defaults.image import image_request
 from ..evaluation import routing
 
+GSM8K_DEFAULT_PATH = '/data/gsm8k'
+
 
 def preparation(task, observations, session):
     model = copy.deepcopy(observations['model_resolution']['request'])
@@ -38,7 +40,12 @@ def subsets(dataset, catalog):
 
 
 def dataset_request(dataset, catalog, subset):
-    request = copy.deepcopy(catalog['preparation'])
+    if ('preparation' not in catalog
+            and (dataset['name'], dataset.get('evaluator'), dataset['path']) ==
+            ('gsm8k', 'evalscope', GSM8K_DEFAULT_PATH)):
+        request = {'source': 'recipe', 'recipe': 'gsm8k', 'path': dataset['path']}
+    else:
+        request = copy.deepcopy(catalog['preparation'])
     if Path(request['path']).resolve() != Path(dataset['path']).resolve():
         raise ValueError('数据准备必须使用客户指定路径')
     request['split'] = subset['split']
@@ -82,6 +89,13 @@ def evalscope_selection(dataset):
     return selected
 
 
+def check_evaluator(snapshot, evaluator):
+    if snapshot['evaluator_version'] != evaluator['version'] or snapshot['inputs'].get('runtime') != evaluator.get('runtime'):
+        raise ValueError('原生目录发现使用了不同评测版本或镜像')
+    if 'runtime' in evaluator and snapshot['inputs'].get('evaluator_python') != evaluator['python']:
+        raise ValueError('原生目录发现与绑定镜像中的评测解释器不同')
+
+
 def native_catalog(task, dataset, catalog, observations):
     if not isinstance(task['model']['model_name'], str):
         raise ValueError('原生目录发现等待默认 model.model_name 解析完成')
@@ -93,8 +107,8 @@ def native_catalog(task, dataset, catalog, observations):
                 'model_path': observations['model_resolution']['request']['path']}
     if original != evalscope_selection(dataset) or any(snapshot['inputs'].get(key) != value for key, value in expected.items()):
         raise ValueError('原生目录发现不属于当前模型、数据或样本选择')
-    if snapshot['evaluator_version'] != routing.environment(observations, 'evalscope')['version']:
-        raise ValueError('原生目录发现使用了不同评测版本')
+    evaluator = routing.environment(observations, 'evalscope')
+    check_evaluator(snapshot, evaluator)
     names = [row['name'] for row in catalog['subsets']]
     if names != snapshot['subset_names']:
         raise ValueError('Agent 子集目录未完整保留原生工具的实际范围和顺序')

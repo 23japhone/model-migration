@@ -123,7 +123,7 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 
 ### EvalScope 环境准备
 
-客户 JSON 不增加安装配置。新任务首次正式准备或显式升级时，由公开准备操作调用随包原版 install_evalscope.py，默认安装到主机共享 /data/evalscope-venv。Agent 可在可选 context.evalscope_install 中传 python、venv、version、upgrade、dry_run、help；完整参数、来源摘要和依赖见[共用环境安装契约](evalscope-installation.md)。AISBench 与该对象同时提供时拒绝，不切换后端。
+客户 JSON 不增加安装配置。新任务首次正式准备或显式升级时，由公开准备操作调用随包原版 install_evalscope.py，默认在独立 CPU 评测镜像内使用 /data/evalscope-venv。Agent 可在可选 context.evalscope_install 中传 python、venv、version、upgrade、dry_run、help；完整参数、来源摘要和依赖见[共用环境安装契约](evalscope-installation.md)。AISBench 与该对象同时提供时拒绝，不切换后端。
 
 只有退出码 0、success 且返回环境与配置一致才就绪；记录实际 Python、EvalScope 版本和 CLI，精度请求不另查 latest。帮助或预览返回 not_run 并停止业务执行。超时、失败或结果不一致保留日志，不自动重试或清理部分安装，独立资产步骤继续。
 

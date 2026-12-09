@@ -4,7 +4,7 @@
 
 维护规则从 [AGENTS.md](../AGENTS.md) 进入；[项目简介](PROJECT_BRIEF.md)索引文档职责，[代码质量](CODE_QUALITY.md)唯一维护源码组织与增长约束，[接口索引](INTERFACES.md)、[工作流程](WORKFLOWS.md)、[验证](TESTING.md)和[安全边界](SAFETY_POLICY.md)分别维护对应规则。本文继续负责实际架构和资源路径契约，不重复维护 Git 审批与质量阈值。
 
-**当前状态：客户默认值与 prompt 补值、阶段请求/续接、三文件整体发布、EvalScope 共用安装与性能启动前核验、EvalScope 任务质量、Token 预测和逐调用张量比较均已合入本地 dev。路径、布局、导入、输出保护及资源复制保留兼容。整图与分段图已在指定的 TP1、TP2 配置上完成三文件交付。其他模型和 SDK 组合、两端环境共用及宿主发现仍待验收。** Git 与验证状态见[项目当前状态](PROJECT_BRIEF.md#当前状态)和[验证基准](TESTING.md#当前验证基准)；目标服务器的验收范围以实测记录为准。
+**当前状态：客户默认值与 prompt 补值、阶段请求/续接、三文件整体发布、EvalScope 共用安装与性能启动前核验、EvalScope 任务质量、Token 预测和逐调用张量比较均已合入本地 dev。路径、布局、导入、输出保护及资源复制保留兼容。整图与分段图已在指定的 TP1、TP2 配置上完成三文件交付。Atlas A3 的 Qwen3-4B 已通过独立 EvalScope 容器的客户入口和性能交接。其他模型与 SDK 组合、宿主发现及性能优化 Manager 集成仍待验收。** Git 与验证状态见[项目当前状态](PROJECT_BRIEF.md#当前状态)和[验证基准](TESTING.md#当前验证基准)；目标服务器的验收范围以实测记录为准。
 
 已声明量化权重的部署按验收请求和每个 TP rank 记录实际实现。配置示例和结果判读见[量化模型部署验收](../skills/vllm-model-migration/skills/vllm-migration-execute/references/quantized-deployment.md)。
 
@@ -225,11 +225,11 @@ flowchart TD
 
 ### 6.1 精度工具边界
 
-新评测默认 EvalScope；显式 AISBench 与旧 Python 配置按原契约处理。客户 EvalScope 首次正式准备默认使用共享目录 /data/evalscope-venv。已有成功回执的普通续接只读核验绑定的解释器、venv、版本和 CLI。首次准备、需重新执行准备或显式升级时调用随包的 install_evalscope.py。可选 context.evalscope_install 传递原脚本六个参数；续接省略环境字段继承原选择，成功后固定实际版本，操作开关仅本次有效。customer_workflow/evaluation 分别拥有选择证据恢复、参数合成、30 秒只读前检及绑定生命周期；context 与执行消费同一安装计划。安装选项写在 Agent context 中。安装回执保留日志、实际 Python/版本/CLI 与性能环境交接；help/dry_run 独立记录并停止业务，正式环境失败不阻止独立资产步骤。显式换配置在安装前拒绝且不修改原绑定；确认实际变化则永久失效。旧原版安装回执仅凭一致请求/结果/绑定恢复，证据不足或更早 selection 须新任务。资产 SDK 单独准备，本地模型不以评测环境为前提。旧 --request 的 latest 规则不变；完整依赖与行为见[安装契约](../skills/vllm-model-migration/references/evalscope-installation.md)。
+新评测默认 EvalScope；显式 AISBench 与旧 Python 配置按原契约处理。客户 EvalScope 首次正式准备默认使用独立 CPU 镜像内的 /data/evalscope-venv。已有成功回执的普通续接只读核验绑定的解释器、venv、版本和 CLI。首次准备、需重新执行准备或显式升级时调用随包的 install_evalscope.py。可选 context.evalscope_install 传递原脚本六个参数；续接省略环境字段继承原选择，成功后固定实际版本，操作开关仅本次有效。customer_workflow/evaluation 分别拥有选择证据恢复、参数合成、30 秒只读前检及绑定生命周期；context 与执行消费同一安装计划。安装选项写在 Agent context 中。安装回执保留日志、实际 Python/版本/CLI 与性能环境交接；help/dry_run 独立记录并停止业务，正式环境失败不阻止独立资产步骤。显式换配置在安装前拒绝且不修改原绑定；确认实际变化则永久失效。旧原版安装回执仅凭一致请求/结果/绑定恢复，证据不足或更早 selection 须新任务。资产 SDK 单独准备，本地模型不以评测环境为前提。旧 --request 的 latest 规则不变；完整依赖与行为见[安装契约](../skills/vllm-model-migration/references/evalscope-installation.md)。
 
 精度任务使用已有独立评测环境和原生配置、模板及评分。当前契约描述的服务测量范围是 EvalScope Native/openai_api 与 AISBench、同执行主机 HTTP（含运行时核验的本机其他 IP）、非流式和单次生成；不扩写成任意认证方式、多模态或远程评测协议已经验证。详细边界见[精度任务契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/contract.md)。
 
-数据来源选择归 dataset-prepare：catalog 只返回缺路径指引，Agent 核对官方来源及默认本地位置，准备任务通过 default_local 先读取，明确缺失或未提供默认位置时才下载到客户指定路径；已有坏数据保留失败。C-Eval/GSM8K 的 layout=evalscope 在包外生成独立数据目录和原生元数据，原文件不改。正式 catalog、预算和评测配置绑定准备回执 asset.path；preflight 检查原生加载与样本身份，正式运行再次核验摘要。准备、原生预检和实际评分分别报告，详细字段与来源身份边界见[数据准备契约](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md)。
+客户总入口编译数据准备请求。EvalScope GSM8K 缺少 `/data/gsm8k` 且已有有效评测观察时，省略 preparation 可直接选择内置配方。显式准备请求优先，其他缺路径情形由 Agent 核实来源。dataset-prepare 解析配方、按 default_local 优先尝试复用并负责下载和资产核验。C-Eval/GSM8K 的 layout=evalscope 在包外生成独立数据目录和原生元数据。正式 catalog、预算和评测配置绑定准备回执 asset.path。preflight 检查原生加载与样本身份，正式运行再次核验摘要。准备、原生预检和实际评分分别报告，详细字段与来源身份边界见[数据准备契约](../skills/vllm-model-migration/skills/vllm-migration-prepare/skills/vllm-dataset-prepare/references/contract.md)。
 
 普通精度测试中，EvalScope 的 `limit` 为正整数时表示每个所选 subset 的题数上限；未填或为 `null` 时表示所选范围全量。数据选择、实际 sample_ids、评测配置和交接保持一致，不能用示例的小样本数量替代用户输入。输出达到配置上限时保留原生分数并记录截断，不能擅自增加“零截断才算完成”的门槛。 独立质量阶段显式重跑时，按 GPU 基线选择的数据范围和原生配置单独预检提示长度与生成预算。
 
@@ -237,7 +237,7 @@ flowchart TD
 
 历史 `analyze` 按原报告或 native 来源身份处理，不查询当前最新版本、不导入评测 SDK、不产生新推理或重新评分；缺失的历史来源不能用新默认值补齐。
 
-性能启动前，Agent 通过独立 check_evalscope_handoff.py 核验客户环境回执和当前 Python/venv/CLI/版本，再使用返回环境调用性能入口。实现归属 customer_workflow/evaluation，保留原始回执并输出独立证据；不自动执行性能任务或修改性能插件。契约见[只读核验](../skills/vllm-model-migration/references/evalscope-installation.md#性能启动前只读核验)。
+新客户任务的 EvalScope 运行层由总 Skill 的 scripts/evalscope_container 提供。宿主 Python 负责调用 Docker、管理证据文件和采集 HTTP。评测容器负责目录与 tokenizer 预检、原生评测和源码核验，按镜像 ID 与平台运行；推理与 L0 CPU 模块复算使用部署或采集容器。性能启动前，Agent 通过独立 check_evalscope_handoff.py 核验同一镜像的 Python、venv、CLI 和版本，取得 Docker 启动 argv 和可写输出目录。实现归属 customer_workflow/evaluation，保留原始回执并输出独立证据；不自动执行性能任务或修改性能插件。契约见[只读核验](../skills/vllm-model-migration/references/evalscope-installation.md#性能启动前只读核验)。
 
 #### 运行时张量与算子诊断
 

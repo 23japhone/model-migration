@@ -86,21 +86,21 @@ def preflight(supplied, effective, args, parent, previous=None):
     sources.protect(parent, [Path(args.context), *roots])
     plan = installation(supplied, effective, previous)
     if plan and plan.options:
-        protect(plan.options, [args.context, args.work_root, supplied['task_source']['path']])
+        protect(plan.options, [args.context, args.work_root, supplied['task_source']['path']], container=plan.container is not None)
     return plan
 
 
 def installation(supplied, task, previous=None):
     if 'evalscope' not in routing.backends(task):
-        if 'evalscope_install' in supplied:
+        if {'evalscope_install', 'evalscope_container'}.intersection(supplied):
             raise ValueError('evalscope_install 不适用于显式 AISBench；不自动切换后端')
         return None
-    plan = selection.resolve(supplied.get('evalscope_install', {}), previous)
+    plan = selection.resolve(supplied.get('evalscope_install', {}), previous, container=supplied.get('evalscope_container'))
     roots = [row['path'] for row in task['accuracy']['datasets']]
     if isinstance(task['model']['path'], str):
         roots.append(task['model']['path'])
     if plan.options:
-        protect(plan.options, roots)
+        protect(plan.options, roots, container=plan.container is not None)
     return plan
 
 

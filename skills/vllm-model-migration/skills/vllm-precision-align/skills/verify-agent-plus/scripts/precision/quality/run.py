@@ -7,6 +7,7 @@ from ..evidence import begin, finish, load, record, verify_files, write
 from ..inputs import collect
 from ..runtime import service, tp_topology
 from ..runtime.process import execute
+from ..runtime.evalscope.jobs import native_job, probe_job, verify_sources
 from . import runtime
 from .native import measure
 from .protocol import check_assets, ref, stable_ids, subset_assets
@@ -39,8 +40,10 @@ def freeze(request, inputs, assets, attempt, before):
                  'identity': inputs['identity'], 'service_snapshot': before})
     output = attempt / 'quality-index.json'
     ev = request['measurement']['evaluator']
-    execute([ev['python'], '-I', '-B', str(Path(__file__).with_name('probe.py')),
-             str(path), str(output)], attempt/'configuration', 120)
+    argv = [ev['python'], '-I', '-B', str(Path(__file__).with_name('probe.py')), str(path), str(output)]
+    extra = (request['scoring_proof']['path'],) if 'scoring_proof' in request else ()
+    with probe_job(request['measurement'], argv, inputs, attempt, extra) as command:
+        execute(command, attempt/'configuration', 120)
     index = load(output)
     if index['version'] != request['protocol']['evaluator_version']:
         raise ValueError('实际评测器版本与冻结协议不同')
@@ -50,10 +53,12 @@ def freeze(request, inputs, assets, attempt, before):
 def run_native(measurement, attempt, config=None):
     evaluator = measurement['evaluator']
     entry = Path(__file__).resolve().parents[1] / 'runtime/evalscope/entry.py'
-    argv = [evaluator['python'], '-I', '-B', str(entry), 'run', str(config or attempt/'effective-config.json')]
+    path = config or attempt / 'effective-config.json'
+    argv = [evaluator['python'], '-I', '-B', str(entry), 'run', str(path)]
     if config:
         argv.append('graph')
-    return execute(argv, attempt/'process-scope', evaluator.get('timeout_seconds', 14400), check=False)
+    with native_job(measurement, argv, path, attempt/'scope/evalscope', attempt/'dataset-cache') as command:
+        return execute(command, attempt/'process-scope', evaluator.get('timeout_seconds', 14400), check=False)
 
 
 def run(request, parent, run_id):
@@ -92,7 +97,9 @@ def run(request, parent, run_id):
                      'service-before.json'):
             item = ref(attempt / path)
             files[item['path']] = item['sha256']
-        verify_files({**files, **index['validation_files']})
+        files.update(graph.execution_files(attempt, index['tasks']))
+        files.update(verify_sources(measurement['evaluator'], index['validation_files'], attempt))
+        verify_files(files)
         after = service.snapshot(inputs, measurement, attempt, 'after')
         if after != before or collect(measurement)['identity'] != inputs['identity'] or subset_assets(request) != assets:
             raise ValueError('测量期间服务、模型或数据发生变化')

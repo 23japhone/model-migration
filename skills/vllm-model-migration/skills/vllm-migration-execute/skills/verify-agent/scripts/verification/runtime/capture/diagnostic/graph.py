@@ -41,6 +41,10 @@ def bind_rows(frame, rows):
     events = {(e['graph_id'],e['ordinal']) for e in frame['replays']}
     for row in rows:
         execution(row['execution'],events,frame['forward_id'])
+        if 'w8a8' in row:
+            for boundary in ('quantize','matmul','collective'):
+                if boundary in row['w8a8']:
+                    execution(row['w8a8'][boundary]['execution'],events,frame['forward_id'])
         for api in row.get('graph_apis',[]):
             execution(api['execution'],events,frame['forward_id'])
 
