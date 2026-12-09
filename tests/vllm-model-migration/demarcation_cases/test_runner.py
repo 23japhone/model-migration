@@ -99,6 +99,35 @@ class RunnerTests(unittest.TestCase):
         finally:
             server.close()
 
+    def test_source_and_comparable_replay_are_needed_for_numeric(self):
+        text = 'The same full sentence repeats. ' * 12
+        cases = [('MODEL_NUMERIC', text, text, {}),
+                 ('INCONCLUSIVE', 'another repeated phrase. ' * 12, 'a normal reply', {}),
+                 ('SERVICE_OUTPUT', 'a normal reply', text, {}),
+                 ('INCONCLUSIVE', text, text, {'response_format': {'type': 'json_object'}})]
+        for expected, raw, chat, options in cases:
+            with self.subTest(expected=expected, options=options):
+                outcome = self._run_observed(text, raw, chat, options)
+                self.assertEqual(outcome['detailed_report']['primary'], expected)
+
+    def _run_observed(self, source, raw, chat, options):
+        routes = self._routes()
+        routes['POST', '/v1/completions'] = (200, {'choices': [{'text': raw, 'finish_reason': 'stop'}]})
+        routes['POST', '/v1/chat/completions'] = (200, {'choices': [{'message': {'content': chat},
+                                                                  'finish_reason': 'stop'}]})
+        server = MockServer(routes)
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                base = Path(temporary).resolve()
+                observation = base / 'response.bin'
+                observation.write_text(json.dumps({'choices': [{'message': {'content': source}}]}))
+                badcase = _write_badcase(base, {'messages': [{'role': 'user', 'content': '你好'}], **options})
+                request = self._request(server.endpoint, badcase)
+                request['observation'] = {'path': str(observation), 'sha256': hashlib.sha256(observation.read_bytes()).hexdigest()}
+                return runner.run(request, base / 'runs', 'run-observed')[1]
+        finally:
+            server.close()
+
     def test_fatal_empty_messages_is_request_without_service(self):
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary).resolve()

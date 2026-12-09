@@ -22,10 +22,9 @@ def _chat_template_gap(step1, render, raw):
 
 
 def _model_numeric_gap(step1, render, raw):
-    garbage = raw.get('garbage', {})
-    if garbage.get('is_garbage') and garbage.get('reasons'):
-        return []
-    return ['MODEL_NUMERIC 结论缺少乱码特征明细']
+    if raw.get('output_anomaly_reason'):
+        return ['仅定位到原始生成侧，数值差异需独立 Token 或 logits 证据']
+    return ['历史 MODEL_NUMERIC 结论沿用原报告，缺少新版原始生成复现证据']
 
 
 def _tool_parser_gap(step1, render, raw):
@@ -51,7 +50,7 @@ def _model_incomplete_gap(step1, render, raw):
 
 
 def _inconclusive_gap(step1, render, raw):
-    return ['INCONCLUSIVE: 证据不完整, 补齐后再定界']
+    return [raw.get('output_anomaly_reason') or 'INCONCLUSIVE: 证据不完整, 补齐后再定界']
 
 
 _GAP_HANDLERS = {

@@ -69,12 +69,20 @@ def score_file(result_path,task,errors):
     return raw,metrics
 
 
+def native_root(root):
+    candidates = list((root / 'aisbench').glob('*/predictions')) if (root / 'aisbench').is_dir() else []
+    return candidates[0].parent if len(candidates) == 1 else root
+
+
+def prediction_path(native, task):
+    return native / 'predictions' / task['model_abbr'] / (task['dataset'] + '.jsonl')
+
+
 def read_task(root, task):
-    root=Path(root);abbr=task['model_abbr'];dataset=task['dataset']
-    candidates=list((root/'aisbench').glob('*/predictions')) if (root/'aisbench').is_dir() else []
-    native=candidates[0].parent if len(candidates)==1 else root
-    pred=native/'predictions'/abbr/(dataset+'.jsonl')
-    result_path=native/'results'/abbr/(dataset+'.json')
+    root = Path(root)
+    native = native_root(root)
+    pred = prediction_path(native, task)
+    result_path = native / 'results' / task['model_abbr'] / (task['dataset'] + '.json')
     rows,errors=predictions(pred)
     covered=coverage(rows,task,errors)
     raw,metrics=score_file(result_path,task,errors)

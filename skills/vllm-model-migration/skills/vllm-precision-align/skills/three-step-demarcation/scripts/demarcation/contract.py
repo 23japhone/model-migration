@@ -43,7 +43,7 @@ def validate(request, action):
         reference(request['source'])
         return request
     object_fields(request, ('schema_version', 'service', 'badcase'),
-                  ('render_mode', 'max_tokens', 'temperature', 'timeout_seconds'))
+                  ('render_mode', 'max_tokens', 'temperature', 'timeout_seconds', 'observation'))
     object_fields(request['service'], ('endpoint',), ('model', 'deployment'))
     if 'deployment' in request['service']:
         reference(request['service']['deployment'])
@@ -52,6 +52,8 @@ def validate(request, action):
             and (not isinstance(request['service']['model'], str) or not request['service']['model']):
         raise ValueError('服务模型名无效')
     reference(request['badcase'])
+    if 'observation' in request:
+        reference(request['observation'])
     mode = request.get('render_mode', 'auto')
     if mode not in ('auto', 'render', 'tokenize'):
         raise ValueError('render_mode 仅支持 auto/render/tokenize(local 需 transformers, 不支持)')

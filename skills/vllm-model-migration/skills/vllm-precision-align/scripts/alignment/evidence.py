@@ -108,6 +108,8 @@ def publish(attempt,value):
     handoff={'schema_version':'1.0','task_id':'vllm-precision-align','run_id':value['run_id'],
              'status':value['status'],'ledger':ref(attempt/'task-ledger.json'),'tasks':value['tasks'],
              'results':value['results'],'resources':value['resources'],'conclusions':value['conclusions'],'uncovered':value['uncovered']}
+    if 'auto_diagnosis' in value:
+        handoff['auto_diagnosis'] = value['auto_diagnosis']
     write(attempt/'precision-stage-handoff.json',handoff)
     value['handoff']=ref(attempt/'precision-stage-handoff.json')
     write(attempt/'precision-stage-manifest.json',value)

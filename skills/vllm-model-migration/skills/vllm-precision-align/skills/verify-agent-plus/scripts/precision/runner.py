@@ -8,7 +8,7 @@ from .contract import check_output
 from .evidence import begin, bound, finish, record, write
 from .history import details as history_details, native, reanalyze
 from .inputs import collect
-from .anomaly_extract import from_evaluation
+from .anomaly_extract import from_evaluation, screen_history
 from .backends import read_task
 from .runtime import aisbench, service
 from .runtime.evalscope.jobs import verify_sources
@@ -124,8 +124,8 @@ def run(request,parent,run_id,baseline_mode=False):
             manifest['detailed_report']['topology'] = topology
         values=measure_tasks(request,prepared,attempt,manifest)
         bind_outputs(prepared,values,manifest)
-        # 1.4 异常判定：从 HTTP 记录提取样本，按口径判定，写进 manifest.anomalies
-        manifest['anomalies'] = from_evaluation(prepared, inputs['handoff'])
+        manifest['anomalies'], manifest['detailed_report']['anomaly_screen'] = from_evaluation(
+            prepared['tasks'], inputs['handoff'], manifest['detailed_report']['files'])
         proof = verify_sources(request['evaluator'], prepared.get('validation_files',{}), attempt)
         manifest['detailed_report']['files'].update(proof)
         after=service.snapshot(inputs,request,attempt,'after')
@@ -162,6 +162,7 @@ def analyze(request,parent,run_id):
         manifest['detailed_report'].update(tasks=details['tasks'],measurements=values,
                                           conditions=details['conditions'],files=details['files'],hardware=details.get('hardware'),
                                           context_validation=details.get('context_validation','not_evaluated'))
+        screen_history(source, details, values, manifest)
         manifest['evidence']['source']=request['source']['path']
         manifest['uncovered'].append('本次仅分析固定历史产物，不代表本次服务或 NPU 运行')
         manifest['conclusions']['evaluation_validity']='pass' if all(x['valid'] for x in values) else 'fail'

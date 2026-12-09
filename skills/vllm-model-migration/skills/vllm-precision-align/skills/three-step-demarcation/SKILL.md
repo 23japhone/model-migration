@@ -61,7 +61,7 @@ chat_template_kwargs / 采样参数原样保留）。
         ├─ render/detokenize 后 prompt 已不正确 ──▶ CHAT_TEMPLATE
         ▼ prompt 正确
 第 3 步 同一组 token_ids 直发 /v1/completions(绕过全部 parser)
-        ├─ 原始输出乱码/无意义重复/错误 token ──▶ MODEL_NUMERIC
+        ├─ 可比原始生成复现高置信异常 ──▶ MODEL_NUMERIC
         ├─ 有完整工具调用文本但无 tool_calls ──▶ TOOL_PARSER
         ├─ 有 think 标记但无 reasoning_content ──▶ THINKING_PARSER
         ├─ 原始输出完整正常但 chat 内容缺失/错位 ──▶ SERVICE_OUTPUT
@@ -79,7 +79,7 @@ chat_template_kwargs / 采样参数原样保留）。
 |---|---|---|
 | `REQUEST` | 原始请求本身异常 | 按第 1 步明细修正请求 |
 | `CHAT_TEMPLATE` | render/反解后的 prompt 已不正确 | 检查 chat template、`chat_template_kwargs`、tools 格式、启动参数，不进入逐层打点 |
-| `MODEL_NUMERIC` | 原始输出已是乱码/重复/错误 token | 回到自检；再 logprobs/logits 标杆对比，再 msprobe 逐层定位 |
+| `MODEL_NUMERIC` | 可比原始生成复现高置信异常，范围定位到生成侧 | 核对生成和解码条件，使用同前文 Token 或 logits 对照判断数值差异 |
 | `MODEL_INCOMPLETE` | 原始输出只有 thinking、无最终回答 | 增大 max_tokens、检查停止条件；仍不完整则逐层诊断 |
 | `TOOL_PARSER` | 有完整工具调用文本但无 tool_calls | 检查 `--tool-call-parser` 与模板匹配 |
 | `THINKING_PARSER` | 有 think 标记但无 reasoning_content | 检查 `--enable-reasoning`/`--reasoning-parser` |
@@ -99,7 +99,7 @@ chat_template_kwargs / 采样参数原样保留）。
   与停止条件逐项一致并留存证据（K6）。
 - 不重发：服务不支持保留特殊 token 的扩展字段时，第 3 步失败不自动重发，如实记录
   并将结论标为 INCONCLUSIVE。
-- 乱码优先于 parser：原始输出乱码时 MODEL_NUMERIC 优先于 TOOL_PARSER。
+- 高置信异常先核对可比条件及复现证据。原始生成复现时优先定位到生成侧，证据不足时保留 INCONCLUSIVE。
 - 结论可叠加：verdict 为列表，primary 取优先级最高者。
 
 ## 目录结构

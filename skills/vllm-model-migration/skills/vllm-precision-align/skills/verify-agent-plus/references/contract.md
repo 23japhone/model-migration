@@ -92,6 +92,12 @@ EvalScope 在固定输出预算下保留原生评分：HTTP `finish_reason=lengt
 
 针对 GPU 基线的指定 EvalScope scope，另见[任务质量测量与只读复核](quality-measurement.md)。
 
+## 输出异常预筛和只读复筛
+
+评测使用同一规则检查已绑定样本的原始 HTTP 正文和推理字段。EvalScope 核对原生响应编号、请求消息及预测内容，AISBench 使用唯一匹配的原生预测文本。匹配有歧义的记录保留覆盖缺口。识别局部的控制字符簇、替换字符簇及持续相邻精确重复。数值或标点构成的重复、请求内已有的字面片段、结构化内容内的重复以及弱特征只记待复核，普通评测分数与截断结论独立保留。单字段超过 32,768 个字符时分别检查首尾 16,384 个字符，记录覆盖缺口。
+
+`anomalies` 中的 `garbage_output` 携带版本化 `observation`、命中字段及区间、原始响应路径和摘要。 `detailed_report.anomaly_screen` 记录各评测项的检查范围、支持的记录与弱特征。精度 `analyze` 可从已完成原始尝试的冻结 HTTP、样本映射和部署交接重新预筛，结果保存在当次复核回执，来源回执与评分继续保留。
+
 ## Token 定向重跑
 
 `validator.py --action token-run --request /abs/request.json --work-root /abs/output --run-id ID` 消费 `schema_version="1.0"`、首轮的完整 `native_request`、质量报告和阶段选题的 `quality_report`、`selection` 两份 path/sha256 引用。请求中的原生协议须与首轮 NPU 质量测量一致。

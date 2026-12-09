@@ -93,11 +93,20 @@ def link_reviews(predictions, reviews, errors):
             errors.append('review 与原生预测内容不一致')
 
 
+def native_root(root):
+    return root / 'evalscope' if (root / 'evalscope').is_dir() else root
+
+
+def result_paths(native, task):
+    stem = task['benchmark'] + '_' + task['subset'] + '.jsonl'
+    return [native / kind / task['model_abbr'] / stem for kind in ('predictions', 'reviews')]
+
+
 def read_task(root, task):
     root = Path(root)
-    native = root / 'evalscope' if (root / 'evalscope').is_dir() else root
-    abbr = task['model_abbr']; stem = task['benchmark'] + '_' + task['subset'] + '.jsonl'
-    paths = [native / kind / abbr / stem for kind in ('predictions', 'reviews')]
+    native = native_root(root)
+    abbr = task['model_abbr']
+    paths = result_paths(native, task)
     result_path = native / 'reports' / abbr / (task['benchmark'] + '.json')
     errors = []
     predicted = records(paths[0], 'predictions', task, errors)

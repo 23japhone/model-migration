@@ -44,8 +44,8 @@ class StageSummaryTests(unittest.TestCase):
                 conclusions=decisions, baseline_requested=True, targets_requested=True)
         summary.collect_result(raw, self.stage, 'eval-1', source)
 
-    def reuse(self):
-        self.evaluation()
+    def reuse(self, anomalies=()):
+        self.evaluation(anomalies=anomalies)
         row = self.stage['tasks']['evaluations']['eval-1']
         original = evidence.bound(row['receipt'])
         original.update(run_id='prior-stage', report_path=row['receipt']['path'])
@@ -68,6 +68,44 @@ class StageSummaryTests(unittest.TestCase):
     def test_current_entry_accepts_analyzed_result_from_an_earlier_stage_id(self):
         self.reuse()
         self.finish(0)
+
+    def test_reuse_preserves_legacy_hits_without_replaying_them(self):
+        legacy = {**self.anomaly('http://localhost:8000'), 'anomaly_type': 'garbage_output'}
+        row, checked = self.reuse([legacy])
+        checked['anomalies'] = []
+        checked['detailed_report']['anomaly_screen'] = {'version': 1, 'tasks': [
+            {'gap': None, 'checked': 1, 'expected': 1}]}
+        evidence.write(checked['report_path'], checked)
+        row['revalidation'] = evidence.ref(checked['report_path'])
+        with patch.object(runner, 'demarcate_anomaly') as child:
+            self.automatic()
+        child.assert_not_called()
+        stage = self.finish(0)
+        self.assertEqual(stage['results']['eval-1']['anomalies'], [legacy])
+        self.assertEqual(next(iter(stage['tasks']['diagnoses'].values()))['reason'], 'superseded')
+
+    def test_entry_accepts_automatic_output_observation_bound_to_evaluation(self):
+        from alignment_contract.output_anomaly import analyze
+        output = '这是需要确认的循环内容。' * 12
+        with MockVLLM() as server:
+            anomaly = self.anomaly(server.endpoint)
+            captured_request = self.file('request.bin', anomaly['request'])
+            captured_response = self.file('response.bin', {'choices': [{'message': {'content': output}}]})
+            observation = {**analyze(output), 'request': captured_request, 'response': captured_response}
+            anomaly.update(anomaly_type='garbage_output', observation=observation)
+            self.evaluation(anomalies=[anomaly])
+            row = self.stage['tasks']['evaluations']['eval-1']
+            original = evidence.bound(row['receipt'])
+            original['detailed_report']['files'] = {ref['path']: ref['sha256']
+                                                    for ref in (captured_request, captured_response)}
+            source = self.file('evaluation.json', original)
+            row['receipt'] = source
+            summary.collect_result(original, self.stage, 'eval-1', source)
+            self.automatic()
+        stage = self.finish(0)
+        diagnosis = next(iter(stage['tasks']['diagnoses'].values()))
+        self.assertEqual(evidence.bound(diagnosis['receipt'])['inputs']['observation'], captured_response)
+        self.assertEqual(stage['conclusions']['demarcation'], 'review_required')
 
     def test_entry_rejects_replaced_reuse_declaration_or_wrong_analysis(self):
         row, checked = self.reuse()

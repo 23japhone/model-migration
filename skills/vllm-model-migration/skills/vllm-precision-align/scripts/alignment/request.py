@@ -52,8 +52,8 @@ def validate(value,action):
     if len({row['id'] for row in rows})!=len(rows):raise ValueError('评测项标识重复')
     validate_diagnoses(value.get('diagnoses', []))
     dependencies(value)
-    if action=='analyze' and (value.get('datasets') or value.get('deployments')):
-        raise ValueError('历史分析不得调用准备或部署任务')
+    if action=='analyze' and any(value.get(key) for key in ('datasets', 'deployments', 'diagnoses')):
+        raise ValueError('历史分析不得调用准备、部署或定界任务')
     if 'auto_diagnose' in value and type(value['auto_diagnose']) is not bool:
         raise ValueError('auto_diagnose 须为布尔值')
     timeout=value.get('timeout_seconds',14400)
