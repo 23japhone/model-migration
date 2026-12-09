@@ -86,7 +86,7 @@ docker inspect --format '{{.Id}} {{.Image}} {{.State.StartedAt}}' "$CONTAINER_ID
 python3 "$MIGRATION_SKILL_ROOT/skills/vllm-precision-align/scripts/precision.py" --action tensor --request "$REQUEST" --work-root "$WORK_ROOT" --run-id "$RUN_ID"
 ```
 
-只有第一遍失败范围内、第二遍两端都有预测且比较结果为 `mismatch` 的题进入取证。目标是第 `p` 个输出的预测行，前文为 prompt 加前 `p-1` 个实际接受 ID；分块 prefill 只取包含最后一个有效 prompt 位置的前向。两端的物理 forward_id 可不同。相同选词下的 logits 或概率超限同样触发采集。单侧提前结束、仅停止原因不同和输入不一致在报告中单列。
+在首轮质量报告的诊断范围内，第二遍同题同前文的双端预测比较为 `mismatch` 时进入取证。目标是第 `p` 个输出的预测行，前文为 prompt 加前 `p-1` 个实际接受 ID。分块 prefill 只取包含最后一个有效 prompt 位置的前向。两端的物理 forward_id 可不同。相同选词下的 logits 或概率超限同样触发采集。单侧提前结束、仅停止原因不同和输入不一致在报告中单列。
 
 ## 冻结共同范围
 
