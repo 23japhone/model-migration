@@ -181,8 +181,7 @@ def compare(req, measured, historical, refs, issues):
     report = {"schema_version": "1.0", "task_id": "vllm-precision-compare", "operation": "run",
               "source": req["source"], "status": "completed", "baseline": baseline, "scores": rows,
               "comparison_basis": basis, "conclusions": conclusions, "evidence": refs, "uncovered": issues}
-    if "graph_execution" in measured:
-        report["graph_execution"] = measured["graph_execution"]
+    report.update({key: measured[key] for key in ('graph_execution', 'continuous_batching') if key in measured})
     if action := next_action(report):
         report['next_action'] = action
     return report

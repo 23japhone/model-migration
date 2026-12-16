@@ -169,6 +169,8 @@ def project(source, benchmark, subset, names):
         score['aggregation_identity'] = identity
     inventory = [row['identity'] for row in result['native_details']['metrics']]
     graph = {'graph_execution': result['graph_execution']} if 'graph_execution' in result else {}
+    if 'continuous_batching' in result:
+        graph['continuous_batching'] = result['continuous_batching']
     return {**graph, 'scores': scores, 'native': native, 'available_metrics': inventory, 'gaps': gaps + identity_gaps,
             'sample_index':sample_index(p, task, identifiers),
             'stable': identifiers, 'static': static_conditions(conditions), 'topology': details.get('topology')}

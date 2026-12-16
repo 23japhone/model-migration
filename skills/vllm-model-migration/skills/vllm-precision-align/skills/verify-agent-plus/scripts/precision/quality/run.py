@@ -21,8 +21,7 @@ def project(attempt, manifest, protocol, result, tasks):
              'static_conditions': result.get('static_conditions')}
     stable = manifest['detailed_report']['stable_samples']
     value['sample_indexes'] = {task['subset']:sample_index(protocol, task, stable[task['subset']]) for task in tasks}
-    if 'graph_execution' in result:
-        value['graph_execution'] = result['graph_execution']
+    value.update({key: result[key] for key in ('graph_execution', 'continuous_batching') if key in result})
     if result.get('topology'):
         value['topology'] = result['topology']
     write(path, value)
@@ -39,7 +38,8 @@ def fail(manifest, error, status):
 def freeze(request, inputs, assets, attempt, before):
     path = attempt / 'quality-probe.json'
     write(path, {'request': request, 'handoff': inputs['handoff'], 'assets': assets, 'attempt': str(attempt),
-                 'identity': inputs['identity'], 'service_snapshot': before})
+                 'identity': inputs['identity'], 'service_snapshot': before,
+                 'batch_policy': inputs.get('deployment_raw', {}).get('inputs', {}).get('worker_capture', {}).get('continuous_batching')})
     output = attempt / 'quality-index.json'
     ev = request['measurement']['evaluator']
     argv = [ev['python'], '-I', '-B', str(Path(__file__).with_name('probe.py')), str(path), str(output)]

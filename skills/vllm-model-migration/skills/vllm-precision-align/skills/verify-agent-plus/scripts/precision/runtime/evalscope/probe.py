@@ -46,6 +46,9 @@ def prepare_task(raw, task, payload, files, environment):
                 'max_model_len': payload['service_snapshot']['model']['max_model_len']}
     from migration_contracts.graph_mode import MODES, declared
     mode = declared(payload['identity'].get('server_command') or [])
+    if payload.get('batch_policy'):
+        prepared['batch_scope'] = {'deployment': payload['request'].get('measurement', payload['request'])['deployment'],
+                                   'policy': payload['batch_policy']}
     if mode in MODES:
         actual = payload['service_snapshot']['generation'].get('--compilation-config', {})
         prepared['graph_scope'] = {'requested_mode': mode, 'deployment': payload['request'].get('measurement', payload['request'])['deployment']}

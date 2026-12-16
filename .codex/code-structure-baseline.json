@@ -3325,7 +3325,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py": {
         "kind": "source",
-        "lines": 218
+        "lines": 217
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/aggregation.py": {
         "kind": "source",
@@ -3337,7 +3337,7 @@
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py": {
         "kind": "source",
-        "lines": 188
+        "lines": 187
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/sample_identity.py": {
         "kind": "source",
@@ -12814,20 +12814,6 @@
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/http_quality/session.py",
         "statements": 1
       },
-      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/http_quality/worker.py::HttpScheduler.__init__": {
-        "branches": 0,
-        "complexity": 1,
-        "line": 24,
-        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/http_quality/worker.py",
-        "statements": 4
-      },
-      "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/http_quality/worker.py::HttpScheduler.__init__.build": {
-        "branches": 0,
-        "complexity": 1,
-        "line": 28,
-        "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/http_quality/worker.py",
-        "statements": 3
-      },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/http_quality/worker.py::HttpScheduler.schedule": {
         "branches": 1,
         "complexity": 3,
@@ -12885,7 +12871,7 @@
         "statements": 18
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/driver.py::run": {
-        "branches": 12,
+        "branches": 11,
         "complexity": 12,
         "line": 109,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/gpu_capture/offline/driver.py",
@@ -14383,11 +14369,11 @@
         "statements": 2
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/aclgraph/diagnostic/attention_read.py::Source.match": {
-        "branches": 15,
-        "complexity": 15,
+        "branches": 7,
+        "complexity": 8,
         "line": 20,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/aclgraph/diagnostic/attention_read.py",
-        "statements": 27
+        "statements": 11
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/aclgraph/diagnostic/attention_read.py::install": {
         "branches": 1,
@@ -19388,11 +19374,11 @@
         "statements": 5
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py::Recorder.finish": {
-        "branches": 7,
-        "complexity": 14,
+        "branches": 6,
+        "complexity": 12,
         "line": 255,
         "path": "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py",
-        "statements": 23
+        "statements": 22
       },
       "skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts/verification/runtime/capture/adapters/worker.py::Recorder.input_metadata": {
         "branches": 8,
@@ -29195,11 +29181,11 @@
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py::project": {
-        "branches": 2,
+        "branches": 1,
         "complexity": 4,
         "line": 18,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py",
-        "statements": 11
+        "statements": 10
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/scripts/precision/quality/run.py::run": {
         "branches": 6,
@@ -32576,11 +32562,11 @@
         "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::compare": {
-        "branches": 5,
+        "branches": 4,
         "complexity": 9,
         "line": 201,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py",
-        "statements": 13
+        "statements": 12
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/ordinary/__init__.py::compare_basis": {
         "branches": 4,
@@ -32758,11 +32744,11 @@
         "statements": 7
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::compare": {
-        "branches": 4,
+        "branches": 3,
         "complexity": 6,
         "line": 175,
         "path": "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py",
-        "statements": 11
+        "statements": 10
       },
       "skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/scripts/comparison/quality.py::find_score": {
         "branches": 2,

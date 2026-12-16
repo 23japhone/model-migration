@@ -15,15 +15,17 @@ def validate(request):
     if 'worker_capture' not in request:
         return
     value = request['worker_capture']
-    allowed = {'adapter', 'output_root', 'expected_msprobe_version', 'decode_cache', 'probe_sync_scheduling'}
+    allowed = {'adapter', 'output_root', 'expected_msprobe_version', 'decode_cache', 'probe_sync_scheduling', 'continuous_batching'}
     if isinstance(value, dict) and value.get('adapter') == graph.ADAPTER:
         allowed.update(('native_dump', 'graph_diagnostic', 'graph_diagnostic_bytes'))
     if not isinstance(value, dict) or set(value) - allowed:
         raise ValueError('worker_capture 须为已知字段的对象')
     if value.get('adapter') not in (ADAPTER, graph.ADAPTER, 'quantization_eager'):
         raise ValueError(f'worker_capture.adapter 仅支持 {ADAPTER}、{graph.ADAPTER} 或 quantization_eager')
-    if value['adapter'] == 'quantization_eager' and (not request['model'].get('quantization') or set(value) - {'adapter', 'output_root', 'probe_sync_scheduling'}):
+    if value['adapter'] == 'quantization_eager' and (not request['model'].get('quantization') or set(value) - {'adapter', 'output_root', 'probe_sync_scheduling', 'continuous_batching'}):
         raise ValueError('轻量量化观察需要显式量化模型和独立输出根')
+    from .adapters.batch.workload import validate_request
+    validate_request(value, request)
     if 'probe_sync_scheduling' in value:
         validate_sync_probe(value, request['service']['command'])
     validate_root(value.get('output_root'))

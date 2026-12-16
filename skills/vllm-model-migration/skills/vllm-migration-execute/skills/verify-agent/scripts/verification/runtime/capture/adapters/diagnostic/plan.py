@@ -33,8 +33,8 @@ def validate(plan):
 def validate_w8a8(plan):
     if plan['w8a8_mode'] not in ('static','dynamic'):
         raise ValueError('W8A8 数值采集需要有效的静态或动态配方')
-    if plan.get('original_graph_trace') and plan['topology']['npu']['tp_size'] not in (1, 2):
-        raise ValueError('首版 W8A8 图诊断需要单机 TP1 或 TP2')
+    if plan.get('original_graph_trace') and plan['topology']['npu']['tp_size'] not in (1, 2, 4, 8):
+        raise ValueError('首版 W8A8 图诊断需要单机 TP1、TP2、TP4 或 TP8')
 
 
 def validate_peers(plan):

@@ -7,14 +7,17 @@ ERRORS = (KeyError, IndexError, TypeError, ValueError, RuntimeError, OSError)
 TARGET = ('rank','module_path','occurrence','input_sha256')
 
 
-def valid_rows(value,count):
-    return value[:count] if getattr(value,'ndim',0)>=2 else value
+def valid_rows(value, window):
+    return value[window] if getattr(value, 'ndim', 0) >= 2 else value
 
 
 def input_identity(owner,row,snap,persist):
+    from .member import state_inputs
+    window = slice(*row['token_range'])
+    state_inputs(owner, row, window)
     if 'state_operator' not in row:
-        row['raw_args'] = tuple(valid_rows(v,row['valid_tokens']) for v in row['raw_args'])
-        row['raw_kwargs'] = {k:valid_rows(v,row['valid_tokens']) for k,v in row['raw_kwargs'].items()}
+        row['raw_args'] = tuple(valid_rows(v,window) for v in row['raw_args'])
+        row['raw_kwargs'] = {k:valid_rows(v,window) for k,v in row['raw_kwargs'].items()}
     if row.get('state_operator') == 'ascend.gdn_conv':
         *operands,selector = row['raw_args']
         selector.verify(owner,operands[4],owner.frame['count'],operands[6])
@@ -25,8 +28,8 @@ def input_identity(owner,row,snap,persist):
         query,k,v,scale,origin = row['raw_args']
         length = len(owner.plan['prefix_token_ids'])
         row['cache_read'] = origin.match(owner,length,row['valid_tokens'],scale,k if isinstance(k,History) else None)
-        kv = tuple(t.valid(length,row['cache_read']) if isinstance(t,History) else t[:length] for t in (k,v))
-        row['raw_args'] = (query[:row['valid_tokens']],*kv,scale)
+        kv = tuple(t.valid(length,row['cache_read']) if isinstance(t,History) else t[window] for t in (k,v))
+        row['raw_args'] = (query[window],*kv,scale)
         row['apis'][-1]['args'] = row['raw_args']
     from .state_identity import SELECTORS, binding, match_input
     operator = row.get('state_operator')
@@ -57,12 +60,13 @@ def descriptor(owner,snap,row,persist):
 
 
 def logical_state_output(row, value):
-    op,count = row['reference_hint']['operator'],row['valid_tokens']
+    op = row['reference_hint']['operator']
+    window = slice(*row['token_range'])
     if op == 'ascend.attention_backend':
-        return value[:count]
+        return value[window]
     if op == 'ascend.kv_write':
-        return tuple(t[:count] for t in value)
-    return (value[0][:count],*value[1:])
+        return tuple(t[window] for t in value)
+    return (value[0][window], *(state[row['member_row']] for state in value[1:]))
 
 
 def api_rows(owner,snap,row,apis):
@@ -78,6 +82,10 @@ def save_row(owner, snap, row, event, end, ordinal):
     if row['execution'] != end:
         row['execution'] = {'kind':'cross_segment', 'input':row['execution'], 'output':end}
     row['valid_tokens'] = owner.frame['count']
+    row['token_range'] = owner.frame.get('token_range', [0, row['valid_tokens']])
+    row['member_row'] = owner.frame.get('batch_row', 0)
+    if getattr(owner, 'eager', False):
+        row['state_backend'] = 'eager'
     persist = owner.plan['level'] == 'L0'
     w8a8 = row['module_path'] in owner.quantized
     if not persist and not w8a8:
@@ -95,7 +103,7 @@ def save_row(owner, snap, row, event, end, ordinal):
 def save_module(owner, snap, row, event, ordinal, inputs, persist, peer, w8a8):
     if w8a8 and not persist:
         # The W8A8 CPU subprocess repeats the L0 input proof.
-        inputs = input_identity(owner,row,snap,True)
+        inputs = tuple(snap.tree(row[k], True) for k in ('raw_args', 'raw_kwargs'))
     del row['raw_args'],row['raw_kwargs']
     descriptor(owner,snap,row,persist)
     apis = row.pop('apis')
@@ -116,10 +124,10 @@ def module_output(row, value, apis):
         value = logical_state_output(row,value)
         apis[-1]['output'] = value
         return value
-    count = row['valid_tokens']
+    window = slice(*row['token_range'])
     if isinstance(value,tuple):
-        return tuple(valid_rows(v,count) for v in value)
-    return valid_rows(value,count)
+        return tuple(valid_rows(v,window) for v in value)
+    return valid_rows(value,window)
 
 
 def save_w8a8(owner, snap, row, event, ordinal, persist, peer):

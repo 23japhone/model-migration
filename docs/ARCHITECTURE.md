@@ -116,6 +116,8 @@ model_migration/
 
 在 FULL 和 PIECEWISE 部署上，前端响应 ID 绑定引擎请求、调度的前向与输出行，各 rank 的 replay 绑定本 rank 捕图对象及单调递增的执行序号。质量和三步定界共用这套查询。第二层从实际采样行取全词表，第三层在首差位置读取捕图前预置的观察点，分段图同时保留段间运行的模块及状态更新。若另启诊断服务，独立核对部署工件、每个 rank 的有序分段结构和目标步的数值复现。[图执行证据与设备范围](TESTING.md#整图和分段图的精度流程)
 
+客户任务可用 `accuracy.continuous_batching` 启用受控并发。质量层保存正式计分请求及每次物理前向的成员，预测层带原同伴重放，张量层将首差位置关联到相应成员的 Token 区间。同步与异步分别检查引擎实际设置，异步另记录提交时是否仍有上一个未完成的前向。[配置与实机验收](../skills/vllm-model-migration/references/continuous-batching.md)
+
 模型预检读取配置声明的层数和类型。加载模型后，worker 用实际文本层实例生成结构清单，并据此核对 msProbe 调用。缓存采集按实际后端类匹配观察点，核验实现源码、挂点和执行模式。普通注意力观察 K/V，GDN 观察卷积与递归状态，单卡同步 Eager 的 MLA 观察融合输入及写入物理槽的压缩 KV 和 RoPE。两种工具通过同一 `forward_id`、层和调用序号关联。遇到未知实现时，回执逐层标出缺失的内部状态并保留已取得的层边界。[后端适配与查询字段](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md#单卡同步-eager-的-mla-缓存)
 
 ## 4. 实际调用机制与流程

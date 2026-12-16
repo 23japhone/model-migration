@@ -24,7 +24,7 @@ def task_config(task, job, endpoint, thinking_supported):
     return {'model': name, 'model_id': model_id(name), 'api_url': endpoint.rstrip('/') + '/v1', 'api_key': 'EMPTY',
             'eval_type': 'openai_api', 'eval_backend': 'Native', 'model_task': 'text_generation',
             'datasets': [dataset['name']], 'dataset_args': {dataset['name']: args},
-            'limit': dataset['limit'], 'eval_batch_size': 1, 'repeats': 1, 'seed': 42,
+            'limit': dataset['limit'], 'eval_batch_size': task.get('accuracy', {}).get('continuous_batching', {}).get('max_in_flight', 1), 'repeats': 1, 'seed': 42,
             'generation_config': generation, 'model_args': {'max_retries': 0}, 'judge': {'strategy': 'rule'}}
 
 

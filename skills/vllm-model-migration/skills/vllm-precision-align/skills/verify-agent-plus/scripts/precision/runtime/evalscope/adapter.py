@@ -12,7 +12,7 @@ def prepare(request, inputs, attempt):
     payload = attempt / 'probe-request.json'
     write(payload, {'request': request, 'handoff': inputs['handoff'], 'asset': inputs['asset'],
                     'identity': inputs['identity'], 'service_snapshot': inputs['service_snapshot'],
-                    'attempt': str(attempt)})
+                    'attempt': str(attempt), 'batch_policy': inputs.get('deployment_raw', {}).get('inputs', {}).get('worker_capture', {}).get('continuous_batching')})
     output = attempt / 'config-index.json'
     argv = [request['evaluator']['python'], '-I', '-B', str(Path(__file__).with_name('entry.py')),
             'probe', str(payload), str(output)]
@@ -29,11 +29,14 @@ def execute(request, task, attempt):
         config.update(api_url=endpoint + '/v1', work_dir=str(root / 'evalscope'), no_timestamp=True)
         path = root / 'execution.json'; write(path, config)
         argv = [request['evaluator']['python'], '-I', '-B', str(Path(__file__).with_name('entry.py')), 'run', str(path)]
-        if 'graph_scope' in task:
+        if 'graph_scope' in task or 'batch_scope' in task:
             argv.append('graph')
         with native_job(request, argv, path, root / 'evalscope', attempt / 'dataset-cache') as command:
             process = run_process(command, attempt / ('process-' + task['dataset']), timeout, check=False)
     if 'graph_scope' in task:
         from .graph import archive
         task['graph_report'] = archive(task)
+    if 'batch_scope' in task:
+        from .workload import archive
+        task['batch_report'] = archive(task)
     return process

@@ -10,7 +10,7 @@ from coordination.runtime import graph_trace, sources
 
 
 def run(measurement, attempt, tasks, native):
-    if not tasks or 'graph_scope' not in tasks[0]:
+    if not tasks or not {'graph_scope', 'batch_scope'}.intersection(tasks[0]):
         return native(measurement, attempt)
     root = attempt / 'scope'
     root.mkdir(exist_ok=True)
@@ -23,7 +23,7 @@ def run(measurement, attempt, tasks, native):
 
 
 def execution_files(root, tasks):
-    if not tasks or 'graph_scope' not in tasks[0]:
+    if not tasks or not {'graph_scope', 'batch_scope'}.intersection(tasks[0]):
         return {}
     paths = (root/'graph-proxy-config.json', root/'scope/http-capture/index.json')
     return {str(path): sha256(path) for path in paths}
@@ -59,8 +59,13 @@ def ledger(root, tasks):
 
 
 def archive(attempt, tasks, details):
+    if tasks and 'batch_scope' in tasks[0]:
+        from ..runtime.evalscope.workload import archive_rows
+        root = attempt / 'scope'
+        reference = archive_rows(root, tasks[0]['batch_scope'], ledger(root, tasks), load(root/'http-capture/index.json')['requests'])
+        details['batch_reports'] = {t['subset']: reference for t in tasks}
     if not tasks or 'graph_scope' not in tasks[0]:
-        return {}
+        return historical(details)
     scope = tasks[0]['graph_scope']
     root = attempt / 'scope'
     try:
@@ -82,10 +87,11 @@ def archive(attempt, tasks, details):
 
 
 def historical(details):
+    batch = {'continuous_batching': details['batch_reports']} if 'batch_reports' in details else {}
     if 'graph_reports' not in details:
-        return {}
+        return batch
     results = {}
     for task in details['tasks']:
         ref = details['graph_reports'].get(task['subset'])
         results[task['subset']] = graph.history({**task, 'graph_report': ref})['graph_execution']
-    return {'graph_execution': {'subsets': results, 'unattributed_requests': details['unattributed_graph_attempts']}}
+    return {**batch, 'graph_execution': {'subsets': results, 'unattributed_requests': details['unattributed_graph_attempts']}}

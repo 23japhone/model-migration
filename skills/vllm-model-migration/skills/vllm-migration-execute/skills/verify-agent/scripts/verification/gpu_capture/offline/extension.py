@@ -28,8 +28,11 @@ def worker_rank(runner, options):
         raise ValueError('GPU 实际 TP 数目与请求不同')
     rank = group.rank_in_group
     worker_mode(runner, options)
-    if runner.device.type != 'cuda' or runner.use_async_scheduling or runner.speculative_config:
-        raise ValueError('GPU worker 须为同步 CUDA，且关闭推测解码')
+    batch = options.get('continuous_batching', {})
+    if batch and (runner.vllm_config.scheduler_config.max_num_seqs < batch['max_in_flight'] or runner.vllm_config.cache_config.enable_prefix_caching):
+        raise ValueError('GPU 可用批容量或前缀缓存与采集策略不符')
+    if runner.device.type != 'cuda' or runner.use_async_scheduling is not (batch.get('scheduling_mode') == 'async') or runner.speculative_config:
+        raise ValueError('GPU worker 设备、实际调度模式或推测解码与请求不符')
     if cuda_uuid(runner.device) != options['uuids'][rank]:
         raise ValueError('GPU worker 的实际 CUDA UUID 与此 rank 指定的物理设备不同')
     return rank
@@ -74,7 +77,11 @@ class CaptureExtension:
             versions = None
         if options.get('plan') and (not versions or versions != options['plan']['runtime_versions']['gpu']):
             raise ValueError('GPU 实际软件版本与张量计划不同或缺少 msProbe')
-        rec = Recording(runner, options, rank)
+        if options.get('continuous_batching'):
+            from .batch_worker import BatchRecording
+            rec = BatchRecording(runner, options, rank)
+        else:
+            rec = Recording(runner, options, rank)
         if not rec.plan and versions and options.get('inventory',True):
             try:
                 rec.inventory = Inventory(runner.get_model(),rank,len(options['devices']))

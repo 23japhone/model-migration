@@ -64,7 +64,7 @@ class DefaultContractTests(unittest.TestCase):
         for group, keys in FIELDS.items():
             for key in keys:
                 invalid_list = [{}] if key == 'gpu_baselines' else []
-                invalid_object = {'unknown': 0} if key in ('token_alignment', 'tensor_alignment') else {}
+                invalid_object = {'unknown': 0} if key in ('token_alignment', 'tensor_alignment', 'continuous_batching') else {}
                 for bad in ('', '  ', '-1', -1.0, True, False, invalid_list, invalid_object):
                     raw = customer()
                     raw[group][key] = bad

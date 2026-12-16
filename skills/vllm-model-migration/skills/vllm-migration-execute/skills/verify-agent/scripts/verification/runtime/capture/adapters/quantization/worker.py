@@ -48,7 +48,8 @@ def bind(runner, selected):
     group = parallel.worker_group(runner)
     if getattr(runner, 'speculative_config', None):
         raise ValueError('量化验收需要普通生成前向')
-    if getattr(runner, 'use_async_scheduling', None) is not False:
+    from ..batch.workload import worker_policy
+    if not worker_policy(runner) and getattr(runner, 'use_async_scheduling', None) is not False:
         raise ValueError('量化验收缺少实际同步 runner')
     if not (state.root() / 'graph.json').exists() and getattr(runner.model_config, 'enforce_eager', None) is not True:
         raise ValueError('量化 Eager 验收缺少实际 Eager runner')
@@ -79,23 +80,27 @@ def install(cls):
     def scheduled(self, *args, **kwargs):
         schedule, = schedule_of(self, *args, **kwargs)
         step = getattr(schedule, '_verify_graph_step', None)
-        if (step is None or not (state.root() / 'quantization-active').exists() or not hasattr(self, '_quant_rank') or
-                dict(schedule.num_scheduled_tokens) != {step['internal_id']:step['count']}):
+        steps = getattr(schedule, '_verify_workload_steps', None)
+        if step is None or not hasattr(self, '_quant_rank'):
+            return execute(self, *args, **kwargs)
+        if not steps and (not (state.root() / 'quantization-active').exists() or
+                          dict(schedule.num_scheduled_tokens) != {step['internal_id']:step['count']}):
             return execute(self, *args, **kwargs)
         seen = set()
         token = calls.set(None)
-        self._quant_window = (step['internal_id'], seen)
+        self._quant_window = (set(steps or [step['internal_id']]), seen)
         try:
             result = execute(self, *args, **kwargs)
         finally:
             calls.reset(token)
             self._quant_window = None
-        folder = location(state.root(), 'requests', step['internal_id'])
-        try:
-            state.publish(folder / f"quant-{self._quant_rank}-{step['forward_id']}.json",
-                          {'rank':self._quant_rank, 'pid':os.getpid(), 'step':step, 'calls':sorted(seen)})
-        except OSError as error:
-            state.fail(folder, error)
+        for member in (steps or {step['internal_id']: step}).values():
+            folder = location(state.root(), 'requests', member['internal_id'])
+            try:
+                state.publish(folder / f"quant-{self._quant_rank}-{member['forward_id']}.json",
+                              {'rank':self._quant_rank, 'pid':os.getpid(), 'step':member, 'calls':sorted(seen)})
+            except OSError as error:
+                state.fail(folder, error)
         return result
 
     cls.load_model, cls.execute_model = loaded, scheduled
@@ -108,7 +113,7 @@ def observe_forward(cls):
     @wraps(forward)
     def invoked(self, *args, **kwargs):
         window = getattr(self, '_quant_window', None)
-        if not window or list(self.input_batch.req_ids) != [window[0]]:
+        if not window or set(self.input_batch.req_ids) != window[0]:
             return forward(self, *args, **kwargs)
         token = calls.set(window[1])
         try:

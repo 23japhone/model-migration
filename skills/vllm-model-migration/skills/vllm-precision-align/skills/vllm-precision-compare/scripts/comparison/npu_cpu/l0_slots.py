@@ -52,9 +52,10 @@ def tensor_slot(node, expected, path, thresholds, torch, rows):
     if actual.tensor.dtype != expected.dtype:
         return discrepancy(path, node['dtype'], str(expected.dtype).removeprefix('torch.'))
     if rows and expected.shape==actual.tensor.shape and expected.ndim and expected.shape[0]==rows[0]:
-        count = rows[1]
-        scale = actual.scale[:count] if torch.is_tensor(actual.scale) else actual.scale
-        actual,expected = replace(actual,tensor=actual.tensor[:count],scale=scale),expected[:count]
+        start = rows[2] if len(rows) > 2 else 0
+        window = slice(start, start + rows[1])
+        scale = actual.scale[window] if torch.is_tensor(actual.scale) else actual.scale
+        actual,expected = replace(actual,tensor=actual.tensor[window],scale=scale),expected[window]
     report = metrics(actual, expected, limits(actual, *thresholds), torch)
     return {'slot': path, 'shape': list(actual.tensor.shape), 'dtype': node['dtype'], **report}
 

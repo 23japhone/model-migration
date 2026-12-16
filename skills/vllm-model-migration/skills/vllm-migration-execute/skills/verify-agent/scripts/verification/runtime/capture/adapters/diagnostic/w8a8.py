@@ -11,9 +11,10 @@ ERRORS = (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError
 
 
 def check_runner(runner):
-    if (runner.vllm_config.cache_config.enable_prefix_caching or runner.use_async_scheduling
+    from ..batch.workload import worker_policy
+    if (runner.vllm_config.cache_config.enable_prefix_caching or (runner.use_async_scheduling and not worker_policy(runner))
             or not runner.model_config.enforce_eager):
-        raise ValueError('W8A8 Dense 采集需要关闭前缀缓存的同步 Eager worker')
+        raise ValueError('W8A8 Dense 采集需要关闭前缀缓存，并核实 Eager worker 的实际调度模式')
 
 
 def scheme_mode(module):

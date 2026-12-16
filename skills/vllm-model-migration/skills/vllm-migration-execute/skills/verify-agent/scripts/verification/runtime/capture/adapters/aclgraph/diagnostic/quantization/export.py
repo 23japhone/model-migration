@@ -65,9 +65,10 @@ class Calls:
 def token_rows(value, count):
     if value is None:
         return None
-    if value.ndim != 2 or value.size(0) < count:
+    window = count if isinstance(count, slice) else slice(0, count)
+    if value.ndim != 2 or value.size(0) < window.stop:
         raise ValueError('图 W8A8 激活缺少实际有效 Token 行')
-    return value[:count]
+    return value[window]
 
 
 def scale_rows(value, physical, count):
@@ -75,7 +76,8 @@ def scale_rows(value, physical, count):
         return None
     if tuple(value.shape) not in ((physical,), (physical,1)):
         raise ValueError('图 W8A8 逐 token scale 与物理激活行数不同')
-    return value[:count].reshape(-1)
+    window = count if isinstance(count, slice) else slice(0, count)
+    return value[window].reshape(-1)
 
 
 def quantize(entry, snap, count):
@@ -115,6 +117,7 @@ def evidence(owner, row, event, ordinal, snap, *, peer=False):
     returned = bool(getattr(module,'return_bias',False) and getattr(module,'skip_bias_add',False))
     if returned and module.bias is not None:
         result['returned_bias'] = snap.parameter(module.bias)
+    window = slice(*row.get('token_range', [0, row['valid_tokens']]))
     output, end = event['w8a8_output'], ordinal
     collective = None
     if owner.tp_size > 1:
@@ -130,7 +133,7 @@ def evidence(owner, row, event, ordinal, snap, *, peer=False):
     try:
         gemm = owner.quantized_calls.gemm(row,output,end,local_only='collective_issue' in result)
         require_execution(gemm,result['graph'])
-        result['matmul'] = gemm_evidence(gemm,module,snap,row['valid_tokens'],peer)
+        result['matmul'] = gemm_evidence(gemm,module,snap,window,peer)
     except ERRORS as error:
         return {**result,'issue':str(error)}
     if collective:
@@ -143,7 +146,7 @@ def evidence(owner, row, event, ordinal, snap, *, peer=False):
     try:
         producer = owner.quantized_calls.producer(gemm,row)
         require_execution(producer,result['graph'])
-        result['quantize'] = quantize(producer,snap,row['valid_tokens'])
+        result['quantize'] = quantize(producer,snap,window)
     except ERRORS as error:
         result['quantize_issue'] = str(error)
     return result
@@ -166,7 +169,7 @@ def bind_collective(calls, result, row, output, end):
 def save_collective(call, result, row, snap):
     from ..collectives import OPERATORS
     require_execution(call, result['graph'])
-    count = row['valid_tokens']
+    count = slice(*row.get('token_range', [0, row['valid_tokens']]))
     value, group = (call['inputs'][key] for key in ('input','group'))
     return {'operator':OPERATORS[call['operator']],'members':group['ranks'],
             'group_name':group['name'],'index':0,'execution':call['execution'],

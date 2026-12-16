@@ -34,13 +34,14 @@ def checked_configuration(config, mode, version):
     return config
 
 
-def descriptor(data, count, sizes):
+def descriptor(data, count, sizes, members=None):
     fields(data, ('num_tokens','num_reqs','uniform','has_lora','num_active_loras'))
     size, requests = data['num_tokens'], data['num_reqs']
     if type(size) is not int or size not in sizes or size < count:
         raise ValueError('GPU 图描述符缺少覆盖本次输入的有效捕获尺寸')
-    if requests is not None and (type(requests) is not int or requests != 1):
-        raise ValueError('GPU 图批描述符与单请求不符')
+    minimum, maximum = (1, 1) if members is None else (members, size)
+    if requests is not None and (type(requests) is not int or not minimum <= requests <= maximum):
+        raise ValueError('GPU 图描述符的请求容量与实际批次不符')
     if type(data['uniform']) is not bool or type(data['has_lora']) is not bool or type(data['num_active_loras']) is not int:
         raise ValueError('GPU 图批描述符缺少具体运行时类型')
     if data['has_lora'] or data['num_active_loras'] != 0:
@@ -58,12 +59,12 @@ def require_trace(graph):
     fields(graph, ('mode','descriptor','replays'))
 
 
-def verify(graph, count, config, graph_keys):
+def verify(graph, count, config, graph_keys, members=None):
     require_trace(graph)
     mode = config['cudagraph_mode']
     if graph['mode'] != mode:
         raise ValueError('GPU 实际前向回退或使用不同图模式')
-    batch = descriptor(graph['descriptor'], count, config['cudagraph_capture_sizes'])
+    batch = descriptor(graph['descriptor'], count, config['cudagraph_capture_sizes'], members)
     events = graph['replays']
     if not isinstance(events,list) or (mode == 'FULL' and len(events) != 1):
         raise ValueError('GPU 前向缺少实际 CUDA replay 或整图次数不符')

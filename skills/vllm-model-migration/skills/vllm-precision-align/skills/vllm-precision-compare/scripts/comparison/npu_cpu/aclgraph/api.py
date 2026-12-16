@@ -9,16 +9,18 @@ TOKEN_MAJOR = {'aten.mm.default','aten.linear.default','aten.addmm.default','vll
                '_C_ascend.npu_add_rms_norm_bias.default','_C_ascend.npu_gemma_rms_norm.default'}
 
 
-def token_rows(name,args,count):
+def token_rows(name,args,count,start=0):
     if name not in TOKEN_MAJOR or not args:
         return None
     input_ = args[1 if name=='aten.addmm.default' else 0]
     if getattr(input_,'ndim',0)>=2 and count < input_.shape[0]:
-        return input_.shape[0],count
+        if start + count > input_.shape[0]:
+            raise ValueError('成员有效区间超过物理张量')
+        return input_.shape[0],count,start
     return None
 
 
-def checked(entry,count,thresholds):
+def checked(entry,count,thresholds,start=0):
     import torch
     def materialize(node):
         return argument_tensor(node,torch)
@@ -33,7 +35,7 @@ def checked(entry,count,thresholds):
             expected = torch.stack([v.double() for v in values]).sum(dim=0).to(values[0].dtype)
         else:
             expected = api(entry['operator'],args,kwargs,count,torch)
-        rows = slots(entry['output'],expected,['output'],thresholds,torch,token_rows(entry['operator'],args,count))
+        rows = slots(entry['output'],expected,['output'],thresholds,torch,token_rows(entry['operator'],args,count,start))
     states = {r['result'] for r in rows}
     status = 'numeric_error' if 'fail' in states else 'missing_evidence' if 'not_evaluated' in states else 'pass'
     return {'status':status,'slots':rows}
@@ -51,6 +53,8 @@ def evaluate(row,thresholds):
     for item in row['graph_apis']:
         meta = {'api':BACKENDS.get(item['operator'],item['operator']),'reference_op':item['operator'],'execution':item['execution'],'basis':'graph_execution_vs_cpu',
                 'kind':'backend_boundary' if item['operator'].startswith('ascend.') else 'dispatched_api'}
+        if row.get('state_backend') == 'eager':
+            meta['basis'] = 'eager_backend_vs_cpu'
         if 'uncovered' in item:
             reports.append({**meta,'status':'unsupported_cpu','reason':item['uncovered']})
             continue
@@ -61,7 +65,7 @@ def evaluate(row,thresholds):
                 reports.append({**meta,'status':'missing_evidence','reason':str(exc)})
                 continue
         try:
-            reports.append({**meta,**checked(item,row['valid_tokens'],thresholds)})
+            reports.append({**meta,**checked(item,row['valid_tokens'],thresholds,row.get('token_range', [0])[0])})
         except (ImportError,*DATA_ERRORS) as exc:
             reports.append({**meta,'status':'unsupported_cpu','reason':str(exc)})
     return reports

@@ -31,13 +31,18 @@ def engine(model, devices, config):
     file_backed_loader(config.get('load_format','auto'))
     from vllm import LLM
     allowed = {'dtype','quantization','max_model_len','max_num_batched_tokens','gpu_memory_utilization',
-               'attention_backend','compilation_config','generation_config','seed','trust_remote_code','enable_chunked_prefill','load_format'}
+               'attention_backend','compilation_config','generation_config','seed','trust_remote_code','enable_chunked_prefill','load_format','continuous_batching'}
     if set(config) - allowed:
         raise ValueError('--engine-config 包含未支持的字段：' + ','.join(sorted(set(config)-allowed)))
-    return LLM(model=str(model),tensor_parallel_size=len(devices), enforce_eager=graph_mode(config) is None, async_scheduling=False,
-               distributed_executor_backend='verification.gpu_capture.offline.executor.CaptureExecutor',enable_prefix_caching=False,max_num_seqs=1,
-               scheduler_cls='verification.gpu_capture.offline.scheduler.CaptureScheduler',
-               worker_extension_cls='verification.gpu_capture.offline.extension.CaptureExtension', **config)
+    batch = config.get('continuous_batching')
+    if 'continuous_batching' in config:
+        from .workload import scheduler_options
+        scheduling = scheduler_options(batch)
+    else:
+        scheduling = {'async_scheduling': False, 'max_num_seqs': 1, 'scheduler_cls': 'verification.gpu_capture.offline.scheduler.CaptureScheduler'}
+    return LLM(model=str(model),tensor_parallel_size=len(devices), enforce_eager=graph_mode(config) is None, **scheduling,
+               distributed_executor_backend='verification.gpu_capture.offline.executor.CaptureExecutor',enable_prefix_caching=False,
+               worker_extension_cls='verification.gpu_capture.offline.extension.CaptureExtension', **{k:v for k,v in config.items() if k != 'continuous_batching'})
 
 
 def rank_set(replies, devices):
@@ -96,7 +101,7 @@ def collect_case(llm, active, folder, options, row, generation):
     actual,reply = replay(llm,active,opt,params)
     if opt.get('plan'):
         return seal_tensor(folder,{**opt,**actual},reply)
-    record = {**seal_token(folder,opt,reply), 'gpu_engine':actual['gpu_engine']}
+    record = {**seal_token(folder,opt,reply), 'gpu_engine':actual['gpu_engine'], 'workload_mode':'single_request'}
     path = folder/'token-record.json'
     write_json(path, record)
     review = {**case, 'hardware':'gpu',
@@ -104,6 +109,17 @@ def collect_case(llm, active, folder, options, row, generation):
               'status':'unavailable','reason':'GPU 独立重放未运行原生数据集评分器'}
     write_json(folder/'review.json',review)
     return opt, actual['versions']
+
+
+def batch_config(args, rows, tensor):
+    config = json.loads(args.engine_config.read_bytes()) if args.engine_config else {}
+    if 'continuous_batching' in config:
+        from .workload import companions, scheduler_options
+        policy = config['continuous_batching']
+        scheduler_options(policy)
+        if tensor or len(rows) + len(companions(policy)) < 2:
+            raise ValueError('GPU 混批预测需要至少两个冻结的 Token 采集请求')
+    return config
 
 
 def run(args):
@@ -124,6 +140,7 @@ def run(args):
         validate_topology(req,'gpu',args.devices)
     elif files != req.get('model_files'):
         raise ValueError('GPU 首轮请求与本地文件清单不同')
+    config = batch_config(args, rows, tensor)
     raw_ids = uuid_mapping(args.devices)
     root.mkdir(parents=True, exist_ok=False)
     source = root/'request.json'
@@ -131,7 +148,6 @@ def run(args):
     active = root/'active.json'
     os.environ.update(CUDA_VISIBLE_DEVICES=','.join(args.devices), CUDA_DEVICE_ORDER='PCI_BUS_ID',
                       VLLM_GPU_COLLECTION_ACTIVE=str(active))
-    config = json.loads(args.engine_config.read_bytes()) if args.engine_config else {}
     mode = graph_mode(config, tensor)
     if tensor:
         from ...debug_tools.deployment import gpu_prepare
@@ -141,6 +157,9 @@ def run(args):
         binding = json.loads((root/'executor.json').read_bytes())
         if binding != {'output_rank':0,'world_size':len(args.devices)}:
             raise ValueError('当前 GPU 执行器未确认单机纯 TP 的输出 rank 0')
+        if 'continuous_batching' in config:
+            from .workload import collect_group
+            return collect_group(llm, root, source, req, args.devices, raw_ids, files, rows, mode, config['continuous_batching'])
         return collect(llm,root,source,req,args.devices,raw_ids,files,rows,tensor,mode)
     finally:
         llm.llm_engine.engine_core.shutdown()

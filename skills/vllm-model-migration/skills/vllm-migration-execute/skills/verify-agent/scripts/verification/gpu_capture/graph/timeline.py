@@ -15,7 +15,7 @@ def compare_ranks(rows, mode):
         if any(row[k] != first[k] for k in fields) or graph['descriptor'] != reference['descriptor']:
             raise ValueError('GPU TP 各 rank 的图前向身份、输入或描述符不一致')
         if (graph['mode'] != mode or graph['descriptor'] is None
-                or graph['descriptor']['num_tokens'] < len(row['positions'])):
+                or graph['descriptor']['num_tokens'] < row.get('batch_num_tokens', len(row['positions']))):
             raise ValueError('CUDA 图模式或填充后的描述符与实际输入不符')
         events = graph['replays']
         replay_order(events)

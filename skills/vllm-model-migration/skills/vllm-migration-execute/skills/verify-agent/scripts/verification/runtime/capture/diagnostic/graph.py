@@ -6,7 +6,7 @@ def verify_workers(ready):
     members = ready.get('rank_workers',[ready])
     for rank,m in enumerate(members):
         if (m.get('rank')!=rank or m.get('mode')!='aclgraph' or not m.get('graph_diagnostic')
-                or m.get('synchronous') is not True or m['graph']['requested_mode'] not in ('FULL','PIECEWISE')):
+                or m.get('synchronous') is not (ready.get('continuous_batching', {}).get('scheduling_mode') != 'async') or m['graph']['requested_mode'] not in ('FULL','PIECEWISE')):
             raise ValueError('图诊断需要所有实际 rank 在捕图前安装诊断观察点')
 
 

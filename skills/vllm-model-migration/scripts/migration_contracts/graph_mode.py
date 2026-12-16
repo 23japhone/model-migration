@@ -28,6 +28,32 @@ def options(mode, recipe, configured, world_size, quantized=False):
     return result
 
 
+def for_task(task, recipe, configured, world_size, quantized=False):
+    mode = requested(task)
+    batch = task.get('accuracy', {}).get('continuous_batching')
+    scheduling = task.get('environment', {}).get('scheduling_mode')
+    if scheduling is None and not batch:
+        return options(mode, recipe, configured, world_size, quantized)
+    asynchronous = scheduling == 'async'
+    wanted = 'async_scheduling' if asynchronous else 'no_async_scheduling'
+    flags = {k.replace('-', '_'): v for k, v in configured.items()}
+    if len(flags) != len(configured):
+        raise ValueError('服务配方中存在重复的启动参数')
+    for flag in ('async_scheduling', 'no_async_scheduling'):
+        if flag in flags and (flag != wanted or flags.pop(flag) is not True):
+            raise ValueError('实际部署配方与客户调度模式冲突')
+    result = options(mode, recipe, flags, world_size, quantized)
+    result.pop('no_async_scheduling', None)
+    result[wanted] = True
+    if batch:
+        if flags.get('enable_prefix_caching') or flags.get('no_enable_prefix_caching', True) is not True or 'speculative_config' in flags:
+            raise ValueError('受控混批采集需要冷前缀和常规采样')
+        if recipe['max_num_seqs'] < batch['max_in_flight']:
+            raise ValueError('本次部署配方 max_num_seqs 小于请求的 max_in_flight')
+        result.update(no_enable_prefix_caching=True, max_num_seqs=recipe['max_num_seqs'])
+    return result
+
+
 def check_graph_options(options, world_size):
     incompatible = {'async_scheduling', 'speculative_config', 'enable_prefix_caching', 'no_enforce_eager',
                     'cudagraph_mode', 'compilation_config.cudagraph_mode'}

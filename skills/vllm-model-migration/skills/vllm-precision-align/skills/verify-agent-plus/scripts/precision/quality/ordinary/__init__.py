@@ -43,6 +43,11 @@ def shared_fields(values):
     return {key:value for key,value in first.items() if all(v.get(key) == value for v in values[1:])}
 
 
+def batch_references(results):
+    refs = {s:r['continuous_batching'] for s,r in results.items() if 'continuous_batching' in r}
+    return {'continuous_batching': refs} if refs else {}
+
+
 def projection(results, gaps, observed):
     shared = shared_fields([row['native']['protocol'] for row in results.values()])
     shared.update(subsets=list(results),
@@ -57,6 +62,7 @@ def projection(results, gaps, observed):
             'static_conditions':shared_fields([row['static'] for row in values]),
             'topology':topology if all(row['topology'] == topology for row in values) else None,
             'ordinary_sources':observed, 'uncovered':gaps,
+            **batch_references(results),
             'available_metrics':{s:row['available_metrics'] for s,row in results.items()}}
 
 

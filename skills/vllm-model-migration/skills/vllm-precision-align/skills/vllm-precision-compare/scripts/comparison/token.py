@@ -153,6 +153,12 @@ def run(req, request_ref):
     case = req.get("case")
     report = compare_records(devices["gpu"], devices["npu"], limits, case)
     sample = devices["gpu"].value
+    npu = devices["npu"].value
+    if 'continuous_batching' in npu:
+        evidence = bound(npu['continuous_batching']).value
+        report['workload'] = {'gpu': sample.get('workload_mode', 'unknown'), 'npu_shared': evidence.get('shared'),
+                              'npu_membership_changed': evidence.get('membership_changed'), 'npu_async_overlap': evidence.get('overlap'), 'npu_reproduction': evidence['status'],
+                              'npu_evidence': npu['continuous_batching']}
     places = {role: source.ref for role, source in devices.items()}
     incomplete = report["result"] in ("insufficient_evidence", "input_mismatch")
     report.update(schema_version="1.0", task_id="vllm-precision-compare", operation="token",

@@ -19,10 +19,14 @@ def settings(request):
     from migration_contracts.quantization import graph_dtype
     command = request['service']['command']
     flags = {arg.split('=')[0].replace('_', '-') for arg in command}
-    required = {'--no-async-scheduling', '--no-enable-prefix-caching'}
+    batch = request['worker_capture'].get('continuous_batching')
+    if batch:
+        from ..adapters.batch.workload import validate
+        validate(batch, command)
+    required = {'--no-enable-prefix-caching'} if batch else {'--no-async-scheduling', '--no-enable-prefix-caching'}
     if ('--enforce-eager' in flags or not required <= flags
-            or flags & {'--async-scheduling', '--enable-prefix-caching', '--speculative-config'}
-            or option(command, '--max-num-seqs') != '1' or not graph_dtype(option(command, '--dtype'), request.get('model', {}).get('quantization'))):
+            or flags & {'--enable-prefix-caching', '--speculative-config'} or (not batch and '--async-scheduling' in flags)
+            or (not batch and option(command, '--max-num-seqs') != '1') or not graph_dtype(option(command, '--dtype'), request.get('model', {}).get('quantization'))):
         raise ValueError('ACLGraph 采集要求受支持的计算 dtype、同步调度、单请求和冷前缀')
     config = json.loads(option(command, '--compilation-config'))
     if not isinstance(config, dict) or config.get('cudagraph_mode') not in ('FULL', 'PIECEWISE'):

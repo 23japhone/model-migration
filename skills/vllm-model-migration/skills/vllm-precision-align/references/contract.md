@@ -102,6 +102,8 @@ GPU 缺数据时，阶段从已经核验的原生样本、模型模板和生成�
 
 一个预测包记录 `format=token-prediction-bundle-v1`、设备 `hardware=gpu|npu`、`quality_report_sha256` 和 `cases`。每题提供 `subset`、`sample_id`、指向预测记录的 `record={path,sha256}`，可附 `cpu` 和 `review` 引用。预测记录及 CPU 核验字段见[比较任务](../skills/vllm-precision-compare/SKILL.md)。第二遍逐题评分文件含相同题号、子集、设备、质量报告摘要、`record_sha256` 和 `metrics` 原生指标分值。有首轮逐题差异证据时，据此判断变化方向是否复现。整科候选只报告第二遍实际观察到的分差。
 
+启用受控连续批处理后，`workload` 报告 GPU 参考的采集方式和 NPU 的混批、异步重叠与复现结果。GPU 混批包携带 `batch_forwards`，导入时按各 rank 原件重建物理批次，并逐步核对接受 Token 的采样行。NPU 的 `batch-replay.json` 保存目标和同伴回执。只要数值向量可用，仍可判定数值差异。将该差异归到特定混批现场还需要重放证据。[受控负载验收](../../../references/continuous-batching.md)
+
 已有双端预测的题直接比较。需要补齐 NPU 记录时，按各子集复用该子集首轮冻结的原生请求，并通过 `validator.py --action token-run` 定向评测。子任务按题记录成功和缺项。每题经 `compare.py --action token` 判断，从 1 计数。客户 Token 比较只依赖 GPU/NPU 预测，首差位置直接进入 NPU/CPU 诊断交接。
 
 每次运行在 `<work-root>/<run-id>/vllm-precision-align/token/<attempt>/` 写入阶段回执 `token-stage-manifest.json`、选题清单 `selection.json` 和一份汇总报告 `token-report.json`。阶段摘要公开 `status`、`alignment_status`、`selection`、`selected_count`、`token_report` 和 `manifest`。打开 `token_report` 引用，按 `cases[].subset` 和 `sample_id` 找到题目，读取 `result`、`first_anomalous_token`。有单题比较明细时，`cases[].comparison` 指向该题的 `case-<序号>/comparison.json`。

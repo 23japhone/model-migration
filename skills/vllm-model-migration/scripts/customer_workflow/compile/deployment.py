@@ -44,7 +44,9 @@ def precheck(asset, observations, execution_mode='eager'):
     recipe = observations['deployment']
     info = quantization.from_asset(asset)
     quantization.launch_options(info, recipe.get('server_options', {}))
-    if execution_mode in graph_mode.MODES:
+    if isinstance(execution_mode, dict):
+        graph_mode.for_task(execution_mode, recipe, dict(recipe.get('server_options', {})), 1, bool(info))
+    elif execution_mode in graph_mode.MODES:
         graph_mode.options(execution_mode, recipe, dict(recipe.get('server_options', {})), 1, bool(info))
     optional = recipe.get('precheck_optional', {})
     if optional.keys() - {'implementation', 'adaptation'}:
@@ -103,7 +105,7 @@ def command(task, asset, recipe, allocation, port, context):
         raise ValueError('版本配方不得覆盖客户字段或资源规划参数')
     info = quantization.from_asset(asset)
     options = quantization.launch_options(info, options)
-    options = graph_mode.options(graph_mode.requested(task), recipe, options, allocation['tensor_parallel_size'], bool(info))
+    options = graph_mode.for_task(task, recipe, options, allocation['tensor_parallel_size'], bool(info))
     options.update(model=recipe['runtime_model_path'], served_model_name=task['model']['model_name'],
                    host=HOST, port=port, dtype=recipe['dtype'],
                    tensor_parallel_size=allocation['tensor_parallel_size'], max_model_len=context,

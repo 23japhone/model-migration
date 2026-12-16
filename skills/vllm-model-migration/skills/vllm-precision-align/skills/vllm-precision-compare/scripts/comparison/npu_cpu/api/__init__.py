@@ -88,7 +88,7 @@ def replay(row, capture, get_context, folder):
 
 
 def compare_observed(row,capture,get_context,folder,thresholds):
-    if 'graph_trace' not in capture:
+    if 'graph_trace' not in capture and row.get('state_backend') != 'eager':
         return replay(row,capture,get_context,folder)
     from ..aclgraph.api import evaluate
     observed = evaluate(row,thresholds)

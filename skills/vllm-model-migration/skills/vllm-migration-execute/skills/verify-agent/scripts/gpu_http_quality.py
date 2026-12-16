@@ -13,7 +13,7 @@ def main():
     modes = parser.add_subparsers(dest='action', required=True)
     setup = modes.add_parser('prepare')
     setup.add_argument('--devices', required=True, type=devices)
-    setup.add_argument('--mode', required=True, choices=['FULL', 'PIECEWISE'])
+    setup.add_argument('--mode', required=True, choices=['eager', 'FULL', 'PIECEWISE'])
     setup.add_argument('--output', required=True, type=Path)
     setup.add_argument('--runtime-model-files', type=Path, help='当前 GPU 目录的相对文件名至 SHA256 映射')
     check = modes.add_parser('seal')
