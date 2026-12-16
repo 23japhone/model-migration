@@ -106,6 +106,9 @@ def versions_match(plan, expected, actual):
 
 def target_forward(plan, frame, request):
     prompt, output = request.prompt_token_ids, request.output_token_ids
+    if 'batch_layout' in frame and frame['output_index'] == plan['position'] - 1:
+        from ..batch.workload_trace import observed_prefix
+        output = observed_prefix(frame, prompt)
     if plan['format'] == 'npu-cpu-worker-plan-v1':
         if frame['output_index'] != plan['position']-1:
             return False
@@ -120,7 +123,7 @@ def capture_gate(rec, model):
         return AttentionGate(rec, model)
     if rec.target_plan['format'] == 'npu-cpu-worker-plan-v1':
         from ..diagnostic.gate import ModuleGate
-        return ModuleGate(rec.target_plan, rec.folder, rec.rank, model, coverage=rec.coverage, positions=rec.frame['positions'])
+        return ModuleGate(rec.target_plan, rec.folder, rec.rank, model, coverage=rec.coverage, positions=rec.frame['positions'], batch=rec.frame if 'batch_layout' in rec.frame else None, architecture=getattr(rec, 'architecture', None))
     return TargetGate(rec.target_plan, rec.folder, rank=rec.rank if rec.world_size > 1 else None, model=model)
 
 

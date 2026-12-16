@@ -54,7 +54,7 @@ def process_case(case, index, indexed, directory, request):
         report, source = compare_case(child, entries, request['token_alignment'])
         verify_case_identity(report, key)
         row.update({k: report[k] for k in ('result', 'reason', 'validity', 'first_anomalous_token', 'first_missing_token',
-                                           'stop_after_tokens', 'covered_tokens', 'cpu_check') if k in report})
+                                           'stop_after_tokens', 'covered_tokens', 'cpu_check', 'workload') if k in report})
         row['comparison'] = source
     except EvidenceError:
         raise

@@ -33,6 +33,8 @@ def replay_binding(quality, request, target, records, measurement):
         model.update({k: binding[k] for k in ('root', 'files', 'weight_files')},
                      deployment=native['measurement']['deployment'])
         w8a8.freeze(model['deployment'], records, model, target['predictions']['gpu'], target['position'])
+    if 'continuous_batching' in records['npu']:
+        replay['prediction_batch'] = records['npu']['continuous_batching']
     if 'graph_trace' in records['npu']:
         replay['original_graph_trace'] = records['npu']['graph_trace']
         if 'diagnostic_capture_deployment' in request:

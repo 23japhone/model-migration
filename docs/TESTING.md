@@ -4,6 +4,17 @@
 
 ## 当前验证基准
 
+### 连续批处理的三层精度对齐
+
+在仓库根分别运行以下离线回归。第一组覆盖同步与异步参数传递、原生逐题计分与重试、非零成员行、TP 布局缺项及乱序回收。第二组从搬运后的 GPU 包重读真实文件，包括无输出的 prefill 块及接受步的全词表文件。
+
+```bash
+python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_continuous*.py' -v
+python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_native_token_import.py' -v
+```
+
+实机分别记录共享前向、成员进出和提交重叠。执行三层验收时保留每个配置的原件、数值结果及未覆盖原因。[实机配置矩阵与逐层判据](../skills/vllm-model-migration/references/continuous-batching.md)
+
 ### 通用逐题精度对齐
 
 2026-12-09，逐题精度改动 `bf1f734` 完成离线验证并合入本地 `dev`（`f1dd259`）。执行 `python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -v`，共 1420 项，1415 项通过，5 项因本机缺少可选 msProbe 或 MindIE Debugger 跳过。结构审计为 0 错误、640 条软提示，25 个公开入口的 `--help` 检查通过。

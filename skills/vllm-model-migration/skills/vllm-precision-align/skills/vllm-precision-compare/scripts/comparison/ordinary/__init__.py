@@ -211,8 +211,7 @@ def compare(req, measured, refs, issues):
               'baseline':baseline, 'scores':rows, 'source':'reused', 'comparison_basis':'customer_provided',
               'formal_requests':0, 'evidence':refs, 'uncovered':uncovered, 'conclusions':{'evaluation_validity':'pass',
               'comparability':'pass' if outcome in ('pass', 'fail') else 'review_required', 'precision_target':outcome}}
-    if 'graph_execution' in measured:
-        report['graph_execution'] = measured['graph_execution']
+    report.update({key: measured[key] for key in ('graph_execution', 'continuous_batching') if key in measured})
     if action := next_action(report):
         report['next_action'] = action
     return report

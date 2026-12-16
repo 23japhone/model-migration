@@ -54,7 +54,7 @@ def verify_worker(ready):
     if 'rank_workers' in ready:
         from ..parallel.precision import verify_workers
         return verify_workers(ready, 'tensor_alignment')
-    expected = {'tensor_alignment': True, 'synchronous': True, 'rank': 0, 'mode': 'eager'}
+    expected = {'tensor_alignment': True, 'synchronous': ready.get('continuous_batching', {}).get('scheduling_mode') != 'async', 'rank': 0, 'mode': 'eager'}
     if any(type(ready.get(k)) is not type(v) or ready[k] != v for k, v in expected.items()):
         raise ValueError('定向张量采集需要已适配的单卡同步 Eager worker')
 
@@ -122,7 +122,7 @@ def audit(folder, plan, frame):
 def native_index(folder, bundle, frame, ready, *, origin=None):
     execution = {key: frame[key] for key in ('internal_id', 'output_index', 'positions', 'input_ids', 'logits_indices', 'versions')}
     execution.update(trace_id=bundle['trace_id'], phase=bundle['phase'], rank=ready['rank'], mode=ready['mode'],
-                     synchronous=ready['synchronous'], world_size=ready.get('world_size', 1), batch_size=1)
+                     synchronous=ready['synchronous'], world_size=ready.get('world_size', 1), batch_size=len(frame.get('batch_layout', [None])))
     if 'physical_id' in ready:
         execution['device'] = str(ready['physical_id'])
     path = origin or folder / (frame['forward_id'] + '.json')

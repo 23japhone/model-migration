@@ -67,15 +67,17 @@ class Recorder:
         role = 'worker' if self.world_size == 1 else f'worker-rank{self.rank}'
         if self.world_size > 1:
             identity['state_shards'] = tp.shards(model, runner.model_config.hf_text_config, self.world_size)
-        target_capable = not async_mode
-        if self.rank == 0 and not async_mode:
+        from .batch.workload import worker_policy
+        workload = worker_policy(runner)
+        target_capable = bool(workload) or not async_mode
+        if self.rank == 0 and target_capable:
             self.install_sampler()
         self.install_module_observers(model)
         batch_capable = batch_worker.capable(runner, self.world_size)
-        if async_mode and not batch_capable:
+        if not any((target_capable, batch_capable)):
             raise ValueError('异步采集要求 BF16、单卡、冷前缀和至少两个请求行')
         state.ready(role, **prepare_worker(self, model), **identity, mode='eager', synchronous=not async_mode,
-                    use_async_scheduling=async_mode, attention_replay=replay_capability(model),
+                    use_async_scheduling=async_mode, **workload, attention_replay=replay_capability(model),
                     batch_identity=batch_capable, batch_joint=batch_capable and not self.module_hook_error, vocab_size=self.size, layers=layers,
                     modules=self.modules, architecture=self.architecture, direct_eager_modules=self.direct_calls.paths if self.direct_calls else [],
                     module_hook_error=self.module_hook_error, vision_error=self.vision_error,
@@ -128,6 +130,8 @@ class Recorder:
             return None
 
     def scores(self, logits):
+        from .batch.workload_trace import sampler_row
+        logits = sampler_row(self.frame, logits)
         if not self.runner.input_batch.sampling_metadata.all_greedy:
             raise ValueError('实际请求未进入纯 greedy 分支')
         if self.frame.get('profile') == 'tensor_alignment' and not self.frame.get('targeted'):
@@ -141,7 +145,8 @@ class Recorder:
         self.frame['scores'] = save_vector(self.folder / (self.frame['forward_id'] + '-scores.bin'), logits, self.size)
 
     def candidate(self, result):
-        self.frame['candidate'] = int(result.item())
+        from .batch.workload_trace import sampler_row
+        self.frame['candidate'] = int(sampler_row(self.frame, result).item())
 
     def select(self, schedule):
         self.frame = self.pending = None
@@ -151,7 +156,7 @@ class Recorder:
             return
         if getattr(self, 'vision_error', '') and state.read(self.folder / 'request.json').get('mm_features'):
             raise ValueError(self.vision_error)
-        if len(schedule.num_scheduled_tokens) != 1:
+        if len(schedule.num_scheduled_tokens) != 1 and not getattr(schedule, '_verify_workload_steps', None):
             raise ValueError('目标前向混入其他请求')
         if self.world_size > 1:
             self.frame = tp.select_frame(self, schedule, internal)
@@ -170,7 +175,7 @@ class Recorder:
     def start(self, ids, positions):
         frame = self.frame
         runner = self.runner
-        if list(runner.input_batch.req_ids) != [frame['internal_id']]:
+        if 'batch_layout' not in frame and list(runner.input_batch.req_ids) != [frame['internal_id']]:
             raise ValueError('worker 实际批内请求不匹配')
         if 'step' in frame:
             from .decode_cache.snapshots import observer_only
@@ -186,6 +191,10 @@ class Recorder:
 
     def input_metadata(self, ids, positions):
         frame, runner = self.frame, self.runner
+        if 'batch_layout' in frame:
+            from .batch.workload_trace import member_metadata
+            frame.update(member_metadata(frame))
+            return
         count = frame['count']
         valid = ids if ids is not None else runner.input_ids.gpu
         pos = positions[..., :count].detach().cpu().tolist()
@@ -241,7 +250,8 @@ class Recorder:
         if self.frame.get('profile') == 'tensor_alignment' and not self.frame.get('targeted'):
             return
         if targeted.requests_prediction(self.frame):
-            self.pending_vectors['raw'] = vector_snapshot(pending.logits, self.size)
+            from .batch.workload_trace import sampler_row
+            self.pending_vectors['raw'] = vector_snapshot(sampler_row(self.frame, pending.logits), self.size)
         else:
             self.frame['raw'] = save_vector(self.folder / (self.frame['forward_id'] + '-raw.bin'), pending.logits, self.size)
 
@@ -254,9 +264,8 @@ class Recorder:
 
     def finish(self, result):
         frame = self.frame
-        if result.req_id_to_index != {frame['internal_id']: frame['batch_row']} or len(result.sampled_token_ids) != 1:
-            raise ValueError('输出的采样行与 worker 的实际请求行不同')
-        ids = result.sampled_token_ids[frame['batch_row']]
+        from .batch.workload_trace import sampled_tokens
+        ids = sampled_tokens(frame, result)
         frame_path = self.folder / (frame['forward_id'] + '.json')
         if ids and 'candidate' not in frame:
             raise ValueError('worker 返回了 Token，缺少实际 sampler 的候选事件')
@@ -301,6 +310,7 @@ def install(cls, *, graph=False):
         rec = getattr(self, '_verify_recorder', None)
         scheduler_output, = schedule_of(self, *args, **kwargs)
         self._verify_batch = getattr(scheduler_output, '_verify_batch', None)
+        self._verify_workload_steps = getattr(scheduler_output, '_verify_workload_steps', None)
         if rec:
             rec.observe(rec.select, scheduler_output)
         try:
@@ -316,11 +326,16 @@ def install(cls, *, graph=False):
                                 {**rec.frame, 'status': 'failed' if sys.exc_info()[0] else 'completed'})
         if rec and rec.frame and rec.rank == 0:
             rec.observe(rec.logits)
+            from .batch.deferred import bind
+            rec.observe(bind, rec)
         return result
     @wraps(forward)
     def invoked(self, *args, **kwargs):
         rec = getattr(self, '_verify_recorder', None)
         plan = getattr(self, '_verify_batch', None)
+        if rec and getattr(self, '_verify_workload_steps', None):
+            from .batch.workload_trace import capture_rows
+            rec.observe(capture_rows, rec, self._verify_workload_steps, *inputs_of(self, *args, **kwargs))
         if not plan and (not rec or not rec.frame):
             return forward(self, *args, **kwargs)
         input_ids, positions = inputs_of(self, *args, **kwargs)
@@ -342,13 +357,19 @@ def install(cls, *, graph=False):
     @wraps(sample)
     def sampled(self, *args, **kwargs):
         rec = getattr(self, '_verify_recorder', None)
+        if rec:
+            from .batch.deferred import select
+            rec.observe(select, rec, self.execute_model_state)
         capturing = rec and rec.frame and rec.rank == 0
         if capturing and rec.pending is not self.execute_model_state:
             state.fail(rec.folder, '采样前 runner 状态已被替换')
+            capturing = False
+            rec.frame = None
         try:
             result = sample(self, *args, **kwargs)
             if capturing:
-                rec.observe(rec.finish, result)
+                from .batch.deferred import finish
+                rec.observe(finish, rec, result)
             return result
         finally:
             if rec:

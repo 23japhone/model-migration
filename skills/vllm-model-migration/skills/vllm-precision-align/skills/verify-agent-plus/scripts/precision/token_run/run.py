@@ -122,6 +122,11 @@ def prepare(native, inputs, assets, attempt, first):
     verify_files(snapshot['files'])
     ids = {name: {v: i for i, v in enumerate(stable_ids(asset))} for name, asset in assets.items()}
     tasks = {t['subset']: t for t in snapshot['tasks']}
+    for subset, task in tasks.items():
+        if 'batch_scope' in task and subset not in first.get('continuous_batching', {}):
+            raise ValueError('受控混批任务缺少该子集的正式评分轨迹')
+        if subset in first.get('continuous_batching', {}):
+            task['original_batch'] = first['continuous_batching'][subset]
     source = native['measurement']['deployment']
     if inputs['deployment_report'].get('operation') == 'review':
         source = inputs['deployment_report']['inputs']['source']

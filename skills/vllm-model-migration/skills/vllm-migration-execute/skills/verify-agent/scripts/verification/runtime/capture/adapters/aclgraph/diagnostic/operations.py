@@ -12,7 +12,7 @@ ASCEND = {collectives.REDUCE,'vllm.maybe_chunk_residual.default','vllm.unquantiz
 
 
 def w8a8_collective_scope(owner, name):
-    if name not in collectives.OPERATORS or owner.tp_size != 2 or not owner.quantized:
+    if name not in collectives.OPERATORS or owner.tp_size not in (2, 4, 8) or not owner.quantized:
         return None
     binding = owner.binding()
     if binding is None:

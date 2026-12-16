@@ -98,7 +98,7 @@ def migrate(session, task, observations, jobs, work_root, supplied):
     recipe = observations['deployment']
     asset = deployment.prepared_model(prepared)
     mode = task.get('environment', {}).get('execution_mode', 'eager')
-    check = effects.precheck_plan(session, asset, observations, work_root, mode)
+    check = effects.precheck_plan(session, asset, observations, work_root, task if task.get("environment", {}).get("scheduling_mode") else mode)
     functional, context_length = effects.functional_inputs(session, task, asset, observations, jobs, work_root)
     spec = deployment.capacity_spec(recipe, asset, context_length)
     host = effects.operation(session, 'host_observation', 'verify-agent',
@@ -116,7 +116,7 @@ def migrate(session, task, observations, jobs, work_root, supplied):
                'precheck': check, 'verify': verify_ref, **deployment.extensions(recipe)}
     session.value['resolved_deployment'] = {'endpoint': verification['service']['endpoint'],
                                            'capacity': {'max_model_len': context_length,
-                                                        'max_num_seqs': recipe['max_num_seqs'] if mode == 'eager' else 1,
+                                                        'max_num_seqs': recipe['max_num_seqs'] if mode == 'eager' or task['accuracy'].get('continuous_batching') else 1,
                                                         'kv_token_capacity': allocation['kv_token_capacity'],
                                                         'runtime_metrics_available': recipe['runtime_metrics_available']}}
     session.save()

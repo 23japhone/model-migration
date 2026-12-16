@@ -8,14 +8,14 @@ from ...decode_cache.hooks import replace_method
 class History:
     def __init__(self, owner, cache, metadata):
         self.cache = cache
-        self.table = owner.snapshot(metadata.block_tables[:1])
+        self.table = owner.snapshot(metadata.block_tables)
 
     def valid(self, expected, read):
         cache = self.cache
         if cache.ndim != 4 or read.get('kv_length') != expected or read.get('block_size')!=cache.shape[1]:
             raise ValueError('实际后端有效读长或 KV 物理布局与目标前文不同')
         width = cache.shape[1]
-        pages = self.table[0, :(expected+width-1)//width].long()
+        pages = self.table[read.get('batch_row', 0), :(expected+width-1)//width].long()
         if pages.tolist()!=read.get('blocks') or pages.numel()*width < expected or int(pages.min())<0 or int(pages.max())>=cache.shape[0]:
             raise ValueError('有效 KV 页表不完整或越界')
         return cache.index_select(0,pages).flatten(0,1)[:expected]
@@ -42,7 +42,10 @@ def install(owner, module, path):
     impl = module.impl
     path += '.attention_output'
     owner.expected.add(path)
-    impl._diagnostic_path = path
+    if getattr(owner, 'eager', False):
+        replace_method(owner.scopes, impl, '_diagnostic_path', path)
+    else:
+        impl._diagnostic_path = path
     from .attention_read import install as install_reads
     install_reads(owner,impl,path)
 

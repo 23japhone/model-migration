@@ -36,9 +36,9 @@ def verify_npu_graph(report, record, position):
         raise ValueError('W8A8 目标步缺少已声明模式的 NPU 图轨迹')
     trace = bound(source)
     mode, size, _ = layout(trace, position, True, bound)
-    if (mode != configured or size not in (1, 2) or size != record.get('topology', {}).get('tp_size', 1)
+    if (mode != configured or size not in (1, 2, 4, 8) or size != record.get('topology', {}).get('tp_size', 1)
             or trace['output_ids'] != record['output_token_ids']):
-        raise ValueError('W8A8 图诊断需要同一实际出词的单机 TP1 或 TP2 原图轨迹')
+        raise ValueError('W8A8 图诊断需要同一实际出词的单机 TP1、TP2、TP4 或 TP8 原图轨迹')
 
 
 def verify_members(gpu, profile, source):

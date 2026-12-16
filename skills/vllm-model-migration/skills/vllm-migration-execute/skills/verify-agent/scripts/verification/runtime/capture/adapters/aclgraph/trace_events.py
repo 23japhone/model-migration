@@ -72,6 +72,8 @@ def map_request(request):
     folder.mkdir(parents=True, exist_ok=True)
     mapping = {'internal_id':request.request_id, 'external_id':request.external_req_id,
                'prompt_length':len(request.prompt_token_ids or [])}
+    if (state.root() / 'continuous-batch.json').is_file():
+        mapping['prompt_ids'] = list(request.prompt_token_ids or [])
     try:
         state.publish(folder / 'identity.json', mapping)
         publish_index('externals', request.external_req_id, mapping)
@@ -80,6 +82,9 @@ def map_request(request):
 
 
 def bind(schedule, scheduler):
+    if (state.root() / 'continuous-batch.json').exists():
+        from ..batch.workload_trace import bind_steps
+        return bind_steps(schedule, scheduler)
     if len(schedule.num_scheduled_tokens) != 1:
         return
     internal, = schedule.num_scheduled_tokens
@@ -117,7 +122,8 @@ def install_scheduler(cls):
     @wraps(update)
     def updated(self, *args, **kwargs):
         dispatched, = schedule_of(self, *args, **kwargs)
-        token = returned.set(getattr(dispatched, '_verify_graph_step', None))
+        step = getattr(dispatched, '_verify_graph_step', None)
+        token = returned.set(getattr(dispatched, '_verify_workload_steps', {step['internal_id']: step} if step else {}))
         try:
             return update(self, *args, **kwargs)
         finally:
@@ -126,11 +132,14 @@ def install_scheduler(cls):
     @wraps(accept)
     def accepted(self, *args, **kwargs):
         result = accept(self, *args, **kwargs)
-        step = returned.get()
-        if step and result[0]:
+        steps = returned.get()
+        if not steps or not result[0]:
+            return result
+        request = request_of(self, *args, **kwargs)
+        step = steps.get(request.request_id)
+        if step:
             folder = location(state.root(), 'requests', step['internal_id'])
             try:
-                request = request_of(self, *args, **kwargs)
                 if request.request_id != step['internal_id'] or request.num_output_tokens != step['output_index'] + 1:
                     raise ValueError('接受事件与原始图请求调度位置不一致')
                 token, = result[0]

@@ -97,7 +97,8 @@ def prepare(baseline, task, context, root, *, public_gpu=None):
     model = deployment(context, task)
     source = bind_builtin(name, source, selected, root)
     data = prepare_data(source, selected, catalog, subsets, root)
-    request = compile_run(settings, source, catalog, selected, model, evaluator, data, root)
+    limit = task.get('accuracy', {}).get('continuous_batching', {}).get('max_in_flight', 1)
+    request = compile_run(settings, source, catalog, selected, model, evaluator, data, root, max_in_flight=limit)
     request['measurement']['deployment'] = context['deployment_receipt']
     publish(root / 'protocol.json', request['protocol'])
     return {'protocol': request['protocol'], 'native_request': request, **historical(context, request['protocol'])}

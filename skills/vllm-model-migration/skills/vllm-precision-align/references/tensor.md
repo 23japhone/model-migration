@@ -2,6 +2,8 @@
 
 精度阶段的入口为 `scripts/precision.py --action tensor`。客户任务在这里签发并执行单题 NPU/CPU 诊断请求。独立模式可对已采集的 GPU/NPU 张量做数值比较。
 
+启用 `accuracy.continuous_batching` 后，每次诊断仍定位一道题，但会同时提交与它共享前向的原始同伴请求。首差前的成员、顺序和有效行都匹配后，才将模块或 API 的结果归到该现场。`batch_scope=physical_forward` 表示比较整批，`member` 表示已定位到目标成员。[连续批处理的证据与实机验收](../../../references/continuous-batching.md)
+
 ## 客户任务与独立入口
 
 客户入口在第二遍确认同题、同前文的双端首差后提交 `handoff="npu_cpu"`。逐题回执中的 `diagnostic_request` 指向 `npu-cpu-diagnostic-request-v1`。请求冻结原题、模型身份、目标位置和前文、NPU 重放证据、数据类型容差及 `accuracy.tensor_alignment` 的显式覆盖。

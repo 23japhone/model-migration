@@ -88,7 +88,9 @@ def measure_case(folder, request, source, selected, task, index):
     http = folder / 'http'
     timeout = request['measurement']['evaluator'].get('timeout_seconds', 14400)
     invoke(folder, start)
-    with recording(task['endpoint'], http, timeout, validator=validate_response, trace_id=trace) as proxy:
+    from .workload import replay
+    with replay(task, index, timeout) as group, recording(task['endpoint'], http, timeout, validator=validate_response,
+            trace_id=trace, admit=group.admit if group else None) as proxy:
         path = folder / 'eval.json'
         payload = {'config': prepare_case(config, folder, proxy), 'benchmark': task['benchmark'],
                    'subset': task['subset'], 'index': index, 'expected': expected}
@@ -101,15 +103,24 @@ def measure_case(folder, request, source, selected, task, index):
     reply = checked_reply(pair, task, expected)
     review = review_for_case(folder, task, index, reply, expected, request, process_error)
     end = {'operation': 'seal', 'source': source, 'trace_id': trace, 'http': pair}
+    seal = invoke(folder, end, partial_tensor='tensor_plan' in selected)
+    if group:
+        group.verify(folder, request['measurement']['deployment'], bound(pair['response'])['id'], selected)
     if 'tensor_plan' in selected:
-        seal = invoke(folder, end, partial_tensor=True)
         if selected.get('diagnostic_capture') is True:
             return seal['receipt'], review
         from .tensor import sealed
         return sealed(seal, selected['tensor_plan']), review
-    record = invoke(folder, end)['token_sample']
+    record = seal['token_sample']
     if bound(record)['sample_id'] != selected['sample_id']:
         raise ValueError('捕获的题目身份不匹配')
+    if group:
+        from ..quality.protocol import ref
+        original = bound(record)
+        # 保留原向量相对于原记录目录的定位。
+        local = Path(record['path']).with_name('batch-token-sample.json')
+        write(local, {**original, 'source_token_record': record, 'continuous_batching': ref(folder / 'batch-replay.json')})
+        record = ref(local)
     return record, review
 
 

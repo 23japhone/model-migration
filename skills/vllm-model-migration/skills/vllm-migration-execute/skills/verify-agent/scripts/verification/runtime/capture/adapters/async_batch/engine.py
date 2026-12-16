@@ -39,6 +39,10 @@ def setup(core):
     def execute(*args, **kwargs):
         schedule, = schedule_of(*args, **kwargs)
         plan = getattr(schedule, '_verify_batch', None)
+        steps = getattr(schedule, '_verify_workload_steps', None)
+        if steps and not plan:
+            from ..batch.workload_trace import submit
+            return submit(core.batch_queue, steps, original, args, kwargs)
         if not plan or not plan.get('asynchronous'):
             return original(*args, **kwargs)
         group = state.root() / plan['group_id']

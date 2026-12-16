@@ -24,7 +24,7 @@ def state_call(owner, path, operator, inputs, run, outputs):
 
 
 def selected(cache, rows):
-    return cache.index_select(0, rows.reshape(-1)[:1].long().clamp(0, cache.shape[0]-1))[0]
+    return cache.index_select(0, rows.reshape(-1).long().clamp(0, cache.shape[0]-1))
 
 
 def kv_after(kw):
@@ -65,14 +65,14 @@ def convolution(owner, path, module, namespace, native):
         from .conv_route import Selection
         def rows():
             meta = namespace['get_forward_context']().attn_metadata[module.prefix]
-            return meta.non_spec_state_indices_tensor.reshape(-1)[:1]
+            return meta.non_spec_state_indices_tensor.reshape(-1)
         def inputs():
             meta = namespace['get_forward_context']().attn_metadata[module.prefix]
             initial = meta.has_initial_state
             if kw['run_mode'] == 1:
-                initial = rows().new_ones(1)
+                initial = rows().new_ones(rows().shape)
             return (args[1], args[2], kw.get('bias_opt'), selected(kw['conv_state'], rows()), rows(),
-                    kw['conv_state'].shape[0], initial.reshape(-1)[:1], kw['activation_mode'],Selection(owner,path,kw))
+                    kw['conv_state'].shape[0], initial.reshape(-1), kw['activation_mode'],Selection(owner,path,kw))
         return state_call(owner,path,'ascend.gdn_conv',inputs,lambda:native(*args,**kw),
                           lambda _:(args[0], selected(kw['conv_state'],rows())))
     return observed
@@ -85,7 +85,7 @@ def recurrent(owner, path, native):
             return selected(kw['state'], kw['ssm_state_indices'])
         def inputs():
             return (*(kw[k] for k in ('query','key','value','g','beta')), initial(), kw['scale'], False,
-                    kw['ssm_state_indices'].reshape(-1)[:1], kw['state'].shape[0], kw['actual_seq_lengths'])
+                    kw['ssm_state_indices'].reshape(-1), kw['state'].shape[0], kw['actual_seq_lengths'])
         return state_call(owner,path,'ascend.gdn_recurrent',inputs,lambda:native(*args,**kw),
                           lambda out:(out, initial()))
     return observed
@@ -98,9 +98,9 @@ def chunk(owner, path, module, namespace, native):
             if kw['head_first'] or not kw['output_final_state']:
                 raise ValueError('GDN prefill 需要 token-major 以及实际递归终态')
             meta = namespace['get_forward_context']().attn_metadata[module.prefix]
-            return (*(kw[k][0] for k in ('q','k','v','g','beta')), kw['initial_state'][0].transpose(-1,-2),
+            return (*(kw[k][0] for k in ('q','k','v','g','beta')), kw['initial_state'].transpose(-1,-2),
                     kw['k'].shape[-1]**-.5, kw['use_qk_l2norm_in_kernel'],
-                    meta.non_spec_state_indices_tensor.reshape(-1)[:1], module.kv_cache[1].shape[0],kw['cu_seqlens'],str(module.kv_cache[1].dtype).removeprefix('torch.'))
+                    meta.non_spec_state_indices_tensor.reshape(-1), module.kv_cache[1].shape[0],kw['cu_seqlens'],str(module.kv_cache[1].dtype).removeprefix('torch.'))
         binding = owner.binding()
         if binding is None:
             return native(*args,**kw)
@@ -118,7 +118,8 @@ def chunk(owner, path, module, namespace, native):
 
 def gdn(owner, module, path):
     from .conv_route import install as observe_conv_updates
-    observe_conv_updates(owner)
+    if not getattr(owner, 'eager', False):
+        observe_conv_updates(owner)
     method = '_forward_core'
     namespace = getattr(module,method).__func__.__globals__
     torch = namespace['torch']
@@ -139,7 +140,7 @@ def gdn(owner, module, path):
         saved = binding.get('chunk_outputs',{}).pop(ssm_path,None) if binding else None
         if saved:
             output,rows = saved
-            final = output[1][0].transpose(-1,-2)
+            final = output[1].transpose(-1,-2)
             cache = module.kv_cache[1]
             owner.event(binding,ssm_path,'output',output=(output[0][0],final.to(cache.dtype),selected(cache,rows)))
         return result
@@ -152,7 +153,7 @@ def install(owner, modules, architecture):
             path = target['module']
             try:
                 module = modules[path]
-                validate_backend(module, target['kind'], mode='aclgraph')
+                validate_backend(module, target['kind'], mode='eager' if getattr(owner, 'eager', False) else 'aclgraph')
                 {'attention':attention,'gdn':gdn}[target['kind']](owner,module,path)
             except (KeyError, ImportError, AttributeError, ValueError, OSError) as exc:
                 owner.static_gaps.append({'module_path':path,'rank':owner.rank,'reason':str(exc)})

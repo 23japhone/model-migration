@@ -8,6 +8,7 @@ from ..quality.run import ERRORS
 from ..runtime import service
 from ..token_run.capture import session
 from ..token_run.measurement import measure_case
+from ..token_run.workload import WorkloadChanged
 from ..token_run.run import prepare
 from . import reproduction
 from .request import inputs, worker_plan
@@ -44,6 +45,10 @@ def capture(attempt, request, sources):
     folder = attempt/'replay'
     folder.mkdir()
     selected = {**case,'tensor_plan':ref(path),'diagnostic_capture':True}
+    if 'prediction_batch' in diag['npu_replay']:
+        selected['prediction_batch'] = diag['npu_replay']['prediction_batch']
+        if 'original_batch' not in prepared['tasks'][case['subset']]:
+            raise ValueError('缺少与第二层相同的首轮批次来源')
     subset = case['subset']
     with session(folder,prepared['raw']) as lease:
         receipt, review = measure_case(folder,native,lease,selected,prepared['tasks'][subset],
@@ -111,6 +116,10 @@ def run(request, parent, run_id):
     try:
         worker, evidence = capture(attempt,request,sources)
         return terminal_capture(attempt,manifest,sources,worker,evidence)
+    except WorkloadChanged as error:
+        manifest['reproduction'] = {'status':'not_reproduced', 'batch_replay':ref(attempt/'replay'/'batch-replay.json')}
+        manifest['diagnostic'] = {'type':'WorkloadChanged','message':str(error)}
+        return finish(manifest,'failed')
     except (*ERRORS, IndexError, AttributeError, KeyboardInterrupt) as error:
         manifest['diagnostic'] = {'type':type(error).__name__,'message':str(error)}
         return finish(manifest,'failed')

@@ -14,6 +14,11 @@ def bind(schedule, scheduler):
     if getattr(schedule, '_verify_forward', None) is not None:
         return
     request = scheduler.requests[internal]
+    steps = getattr(schedule, '_verify_workload_steps', {})
+    if internal in steps:
+        schedule._verify_forward = {k: steps[internal][k] for k in ('internal_id', 'forward_id', 'output_index', 'count')}
+        schedule._verify_graph_step = steps[internal]
+        return
     identity = {'internal_id': internal, 'forward_id': getattr(schedule, '_verify_prefix_forward_id', None) or uuid4().hex,
                 'output_index': request.num_output_tokens, 'count': schedule.num_scheduled_tokens[internal]}
     schedule._verify_forward = identity

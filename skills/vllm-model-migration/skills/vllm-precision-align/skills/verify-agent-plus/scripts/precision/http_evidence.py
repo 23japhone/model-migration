@@ -110,16 +110,54 @@ def check_record(folder,row,files,task,project=record_prediction):
     return project(body,response),json.dumps(actual,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
 
 
+def scored_attempts(folder, index, files, rows, task, project):
+    expected = {row['response_id']: row for row in rows}
+    if (not all(isinstance(key, str) and key for key in expected) or len(expected) != len(rows)
+            or {r['id'] for r in rows} != set(task['sample_ids'])):
+        raise ValueError('原生评分缺少唯一的样本和响应身份')
+    recorded_errors = [error for attempt in index['requests'] for error in attempt.get('errors', [])]
+    if Counter(index.get('errors', [])) != Counter(recorded_errors):
+        raise ValueError('代理存在无法归属到尝试的运行错误')
+    return bind_scores(folder, index['requests'], files, expected, task, project)
+
+
+def bind_scores(folder, attempts, files, expected, task, project):
+    scored = {}
+    for attempt in attempts:
+        if attempt.get('sample_id') not in task['sample_ids'] or attempt.get('subset', task['subset']) != task['subset']:
+            raise ValueError('HTTP 尝试缺少当前子集的样本身份')
+        if attempt.get('status') != 200:
+            for name, digest in attempt['files'].items():
+                path = folder / name
+                if path != path.resolve() or not path.is_relative_to(folder) or sha256(path) != digest:
+                    raise ValueError('未计分 HTTP 尝试的原件摘要不一致')
+                files[str(path.relative_to(folder.parent))] = digest
+            continue
+        _, response = raw_files(folder, attempt, files)
+        key = response.get('id')
+        if key in expected:
+            actual = check_record(folder, attempt, files, task, project)
+            if key in scored or expected[key]['id'] != attempt['sample_id'] or actual[0] != expected[key]['prediction']:
+                raise ValueError('实际计分响应与所属样本的原生预测不一致')
+            scored[key] = actual
+    if scored.keys() != expected.keys():
+        raise ValueError('缺少实际计分响应的 HTTP 原件')
+    return list(scored.values())
+
+
 def check_capture(root,files,rows,task,project=record_prediction):
     errors=[];fingerprint=None
     try:
         folder=Path(root)/'http-capture';path=folder/'index.json';index=load(path)
-        if index.get('errors'):raise ValueError('HTTP 记录器报告错误')
-        records=index['requests']
-        if not isinstance(records,list) or len(records)!=len(task['sample_ids']):
-            raise ValueError('HTTP 推理次数与声明样本范围不一致')
         files[str(path.relative_to(root))]=sha256(path)
-        actual=[check_record(folder,row,files,task,project) for row in records]
+        if 'batch_scope' in task:
+            actual = scored_attempts(folder, index, files, rows, task, project)
+        else:
+            if index.get('errors'):raise ValueError('HTTP 记录器报告错误')
+            records=index['requests']
+            if not isinstance(records,list) or len(records)!=len(task['sample_ids']):
+                raise ValueError('HTTP 推理次数与声明样本范围不一致')
+            actual=[check_record(folder,row,files,task,project) for row in records]
         if Counter(value[0] for value in actual)!=Counter(row['prediction'] for row in rows):
             raise ValueError('原始 HTTP 生成与原生 predictions 不一致')
         payload=json.dumps(sorted(value[1] for value in actual),ensure_ascii=False,separators=(',',':'))

@@ -22,7 +22,9 @@ class GraphRecorder(Recorder):
         self.world_size = identity.get('world_size', 1)
         self.pending_vectors = {}
         self.diagnostic = None
-        if (runner.use_async_scheduling or runner.speculative_config or not runner.use_aclgraph
+        from ..batch.workload import worker_policy
+        workload = worker_policy(runner)
+        if ((runner.use_async_scheduling and not workload) or runner.speculative_config or not runner.use_aclgraph
                 or self.mode != self.options['requested_mode']):
             raise ValueError('ACLGraph runner 实际模式或同步调度与申请不符')
         self.native = getattr(runner, 'debugger', None)
@@ -40,7 +42,7 @@ class GraphRecorder(Recorder):
             self.diagnostic = GraphDiagnostic(model, self.architecture, self.rank,
                 max_bytes=self.options.get('graph_diagnostic_bytes', 512 * 1024**2),
                 tp_size=self.world_size,
-                capture_w8a8=(self.world_size in (1, 2) and getattr(runner.model_config,'quantization',None) == 'compressed-tensors'),
+                capture_w8a8=(self.world_size in (1, 2, 4, 8) and getattr(runner.model_config,'quantization',None) == 'compressed-tensors'),
                 capture_sizes=runner.compilation_config.cudagraph_capture_sizes)
         self.observer = None
         capability = {}
@@ -52,7 +54,7 @@ class GraphRecorder(Recorder):
                           'config_sha256': sha256(path.read_bytes()).hexdigest()}}
         hooks.recorder = self
         role = 'worker' if self.world_size == 1 else f'worker-rank{self.rank}'
-        state.ready(role, mode='aclgraph', graph=self.options, **identity, synchronous=True, vocab_size=self.size,
+        state.ready(role, mode='aclgraph', graph=self.options, **identity, **workload, synchronous=not runner.use_async_scheduling, vocab_size=self.size,
                     graph_diagnostic=self.diagnostic is not None, tensor_alignment=self.diagnostic is not None,
                     use_async_scheduling=runner.use_async_scheduling, token_prediction=True,
                     architecture=self.architecture, layers=[r['path'] for r in self.architecture['layers']],
@@ -97,7 +99,7 @@ class GraphRecorder(Recorder):
             self.observer.start(self.folder, self.frame)
 
     def start(self, ids, positions):
-        if list(self.runner.input_batch.req_ids) != [self.frame['internal_id']]:
+        if 'batch_layout' not in self.frame and list(self.runner.input_batch.req_ids) != [self.frame['internal_id']]:
             raise ValueError('图 worker 实际批内请求不符')
         self.frame['batch_ids'] = list(self.runner.input_batch.req_ids)
         if self.frame.get('trace_only'):

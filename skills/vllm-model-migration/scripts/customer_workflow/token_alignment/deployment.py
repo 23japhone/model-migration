@@ -73,6 +73,10 @@ def attach(session, task, verification, image_observation=None):
     verification['npu']['allocation'] = session.value['steps']['allocation']['receipt']
     accuracy = task.get('accuracy', {})
     baselines = {row['dataset'] for row in accuracy.get('gpu_baselines', [])}
+    if accuracy.get('continuous_batching'):
+        from .workload import attach_batch
+        attach_batch(task, verification, session.parent)
+        return
     if graph_mode.requested(task) in graph_mode.MODES:
         directory = session.parent / 'graph-worker-capture'
         mount_capture(verification['service'], directory)

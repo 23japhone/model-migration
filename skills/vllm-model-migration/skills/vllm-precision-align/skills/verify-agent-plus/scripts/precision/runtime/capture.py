@@ -37,7 +37,7 @@ def close_socket(connection):
     connection.close()
 
 
-def handler(endpoint,folder,index,lock,timeout,connections,validator=validate_response,trace_id=None):
+def handler(endpoint,folder,index,lock,timeout,connections,validator=validate_response,trace_id=None,admit=None):
     upstream=urlsplit(endpoint)
     def register(connection):
         with lock:
@@ -64,7 +64,9 @@ def handler(endpoint,folder,index,lock,timeout,connections,validator=validate_re
         def do_POST(self):self.forward()
 
         def forward(self):
+            from time import monotonic_ns
             record=request_entry(self.command, self.path, self.headers)
+            record['arrival_ns'] = monotonic_ns()
             local=folder/uuid.uuid4().hex;local.mkdir()
             connection=None;upstream_socket=None
             try:
@@ -76,6 +78,8 @@ def handler(endpoint,folder,index,lock,timeout,connections,validator=validate_re
                          if key.lower() in ('content-type','accept','user-agent')}
                 if trace_id and self.command == 'POST' and self.path in ('/v1/chat/completions', '/v1/completions'):
                     headers['X-Precision-Trace'] = trace_id
+                    if admit:
+                        admit()
                 connection=http.client.HTTPConnection(upstream.hostname,upstream.port,timeout=timeout)
                 connection.connect();upstream_socket=connection.sock
                 register(upstream_socket)
@@ -102,11 +106,11 @@ def handler(endpoint,folder,index,lock,timeout,connections,validator=validate_re
 
 
 @contextmanager
-def recording(endpoint,folder,timeout,validator=validate_response,*,trace_id=None):
+def recording(endpoint,folder,timeout,validator=validate_response,*,trace_id=None,admit=None):
     folder=Path(folder);folder.mkdir(parents=True,exist_ok=False)
     index={'requests':[],'errors':[]};lock=threading.Lock()
     connections={'active':set(),'closing':False}
-    server=ThreadingHTTPServer(('127.0.0.1',0),handler(endpoint,folder,index,lock,timeout,connections,validator,trace_id))
+    server=ThreadingHTTPServer(('127.0.0.1',0),handler(endpoint,folder,index,lock,timeout,connections,validator,trace_id,admit))
     server.daemon_threads=False
     worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
     proxy_url = 'http://127.0.0.1:' + str(server.server_port)
