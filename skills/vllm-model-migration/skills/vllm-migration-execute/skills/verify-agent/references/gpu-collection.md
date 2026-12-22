@@ -1,6 +1,6 @@
 # 客户 GPU 单机采集
 
-在已有 CUDA、PyTorch、vLLM 和同一模型文件的 GPU 主机上执行。代码按 vLLM V1 的 v0.20.2 同步 GPUModelRunner 接口实现。客户 Token 阶段从 GPU 取回预测包。客户第三层按[诊断契约](../../../../vllm-precision-align/references/tensor.md#客户任务与独立入口)使用 NPU 与 CPU。GPU 定点张量采集在引擎启动前按冻结版本补装缺失的 msProbe，预测采集能读取其版本时附带已识别模块清单。支持单文本请求、单返回、非流式、贪心、TP=1 或单机纯 TP。用 GPU 主机实际可见的 `nvidia-smi` 物理编号按 rank 顺序传入。worker 会读取本卡的 CUDA UUID 与所选设备逐一核对。
+在已有 CUDA、PyTorch、vLLM 和同一模型文件的 GPU 主机上执行。代码按 vLLM V1 的 v0.20.2 GPUModelRunner 接口实现。客户 Token 阶段从 GPU 取回预测包。客户第三层按[诊断契约](../../../../vllm-precision-align/references/tensor.md#客户任务与独立入口)使用 NPU 与 CPU。GPU 定点张量采集在引擎启动前按冻结版本补装缺失的 msProbe，预测采集能读取其版本时附带已识别模块清单。采集对象为非流式、单返回的文本贪心请求，支持 TP=1 或单机纯 TP。逐题预测默认同步。受控预测可选同步或异步混批，独立定点张量采集使用同步 Eager 单请求。用 GPU 主机实际可见的 `nvidia-smi` 物理编号按 rank 顺序传入。worker 会读取本卡的 CUDA UUID 与所选设备逐一核对。
 
 ## 第二遍 GPU 预测
 
@@ -19,13 +19,15 @@ GPU_CLI="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent
 
 对 [W8A8 Dense 诊断](../../../../vllm-precision-align/references/tensor.md#w8a8-dense-的数值诊断)，使用同一文件清单，`--engine-config` 提供原部署实际生效的 `dtype=bfloat16` 与 `quantization=compressed-tensors`。`gpu_engine.w8a8` 保存加载后实际存在的 INT8 Linear scheme、静态或动态模式及模块路径。多卡原件增加按 GPU rank 排列的 `rank_layers`，配方和实际引擎配置须在各 GPU rank 一致。第三层复核这份记录和全部 GPU rank 的实际出词前向，NPU/CPU 数值诊断可使用不同的 NPU TP 大小。
 
-W8A8 NPU TP1、TP2 图诊断允许 GPU 使用 Eager 或已核验的 CUDA Graph。GPU 预测保留自身的实际模式和前向原件，NPU 目标步按其启动配置逐 rank 核对 `FULL` 或 `PIECEWISE`。两端以同一 checkpoint 和量化配方进行对照。
+W8A8 NPU TP1、TP2、TP4、TP8 图诊断允许 GPU 使用 Eager 或已核验的 CUDA Graph。GPU 预测保留自身的实际模式和前向原件，NPU 目标步按其启动配置逐 rank 核对 `FULL` 或 `PIECEWISE`。两端以同一 checkpoint 和量化配方进行对照。
 
 整体复制 `$NEW_TOKEN_DIR`，保留子目录名字和文件字节。将 `token-bundle.json` 在接收端的绝对路径及其 SHA256 交给客户流程的 `context.evidence`。包内预测记录、评分状态、冻结请求、可用的 `tensor-inventory.json` 和二进制向量使用相对路径。逐题失败信息见 `collection-errors.json`。已有成功题仍生成预测包，命令以非零退出码提示缺项。
 
 ### GPU 调试依赖
 
 使用 `tensor-plan-v1` 时，主进程先在调用 `gpu_collect.py` 的 Python 中按 `runtime_versions.gpu.msprobe` 准备 msProbe。各 TP rank 启动后复核实际版本。在原命令附加 `--debug-wheelhouse /data/debug-wheels` 可完全离线安装；目录和摘要格式见[调试依赖契约](contract.md#调试依赖自动准备)。先查看输出目录的 `debug-tool-preparation.json`：缺包安装成功为 `installed`，已就绪为 `reused`。准备失败时返回非零退出码，原因写入回执，引擎尚未加载。再次执行请指定新的输出目录，沿用同一 Python 即可验证复用。仅运行 Token 预测时，msProbe 仍为可选。
+
+要取得与其他请求共享前向的 GPU 参考，在 `--engine-config` 内设置 `continuous_batching`，提供至少两个目标或一个目标及冻结的同伴。报告以各 rank 实际布局判定 `mixed` 或 `single_request`。[配置及采集命令](../../../../../references/continuous-batching.md#gpu-参考)
 
 ## 第二遍 CUDA Graph 预测
 
@@ -68,7 +70,9 @@ W8A8 NPU TP1、TP2 图诊断允许 GPU 使用 Eager 或已核验的 CUDA Graph�
 
 ## 第一遍 GPU 原生 HTTP 评分与 CUDA 图回执
 
-在专用 vLLM 0.20.2 服务上用 EvalScope 1.14.1 评一个文本样本。原评分请求经标准 `/v1/chat/completions` 到达服务，采集器记录 HTTP 请求与响应、调度器内外请求 ID、实际 prompt ID、生成 Token 及所有 TP rank 的 replay。输入包含原生模型文件摘要及单个 `cases` 项，填写 `subset`、稳定 `sample_id`、实际 chat 模板渲染的 `prompt_token_ids` 和 `generation_config`。可复用显式冻结的单题原件。首次主动评分也可直接提供这份结构，无需预填质量报告摘要。
+受控多题评分在 `--sample` 中列出各题并设置 `continuous_batching`。同一轮原生 EvalScope 评分后按 `subset` 和原生 `index` 逐题封存。[多题 GPU 评分与验收](../../../../../references/continuous-batching.md#gpu-参考)
+
+以下示例在专用 vLLM 0.20.2 图服务上用 EvalScope 1.14.1 评一个文本样本。原评分请求经标准 `/v1/chat/completions` 到达服务，采集器记录 HTTP 请求与响应、调度器内外请求 ID、实际 prompt ID、生成 Token 及所有 TP rank 的 replay。输入包含原生模型文件摘要及单个 `cases` 项，填写 `subset`、稳定 `sample_id`、实际 chat 模板渲染的 `prompt_token_ids` 和 `generation_config`。可复用显式冻结的单题原件。首次主动评分也可直接提供这份结构，无需预填质量报告摘要。
 
 ```bash
 VERIFY_SCRIPTS="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent/scripts"

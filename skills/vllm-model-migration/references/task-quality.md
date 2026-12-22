@@ -4,6 +4,8 @@
 
 客户在 `environment.execution_mode` 指定 `FULL` 或 `PIECEWISE` 后，EvalScope 保留原生评分、原始 HTTP 字节和每题的 `ModelOutput.id`。记录代理把真实响应编号与适配器当前的 sample ID 关联。回查使用部署时记录的实际引擎调度和各 rank 的图重放。相同题面和重试均按独立 HTTP 尝试记录。原始张量及运行证据存放在执行主机。
 
+启用 `accuracy.continuous_batching` 后，普通 EvalScope 的 `batch-evidence.json` 记录各次 HTTP 尝试，以正式计分响应 ID 对应到服务端的物理前向。共享批次、相邻前向的成员进出和异步提交重叠各有独立判据。[批次证据与实机验收](continuous-batching.md)
+
 `graph_execution.requests` 列出样本、响应 ID、实际结果和轨迹的 SHA256。`verified` 要求所有生成前向都覆盖声明的 rank 和模式，`partial` 表示证据不完整，`fallback` 表示实际观察到 Eager 或其他图模式，`missing` 表示无法绑定同次生成。`scored_response` 标识与原生预测 ID 一致的响应；重试的轨迹单独保留，一题的图覆盖取实际用于评分的响应。历史复核会重读已封存的轨迹。单题轨迹丢失只影响该题的图覆盖结论。普通评测有效性、原生成绩和 GPU/NPU 分差仍按原有评分规则计算。相同工作负载在 GPU 与 NPU 可以使用各平台独立的编译参数。
 
 

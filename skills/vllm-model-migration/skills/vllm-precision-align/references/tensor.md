@@ -13,11 +13,11 @@
 3. Eager 路径上，每个已确认超限的模块调用单独进入 L1，范围由模块路径、调用序号、rank 和输入摘要确定。用捕获的实际操作数执行 msProbe 原生 `acc_check`，读取前向输出的原生判据。L1 复测使用当前 NPU 与 CPU 的计算结果。L0 容差与 L1 原生阈值分别记录。[msProbe 单 API 精度检测说明](https://github.com/Ascend/msprobe/blob/master/docs/zh/user_guide/accuracy_checker/pytorch_accuracy_checker_instruct.md)
 4. `tensor-report.json` 的逐题记录引用 L0 报告和 `l1[].api_report`。已确认的 API 数值超限见 `failed_apis`，已观察到、CPU 或 acc_check 缺乏对照能力的调用见 `uncovered_apis`。警告见 `warnings`，缺文件、采集无法归属、工具执行错误等缺口见 `uncovered`。L0 已超限且所有可测 API 均通过时保留模块差异，其余调用仍待定位。
 
-Qwen3-14B 的单卡 BF16、未量化、同步 Eager 文本路径支持模块级 CPU 重算。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。归档包可用于回查当时的调用。若采集描述只有 `unresolved`，需在启用相应采集能力的 worker 上取得父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
+Qwen3-14B 的模块级 CPU 重算适用于单卡 BF16、未量化的 Eager 文本路径。受控混批时，已适配模块按目标成员的 Token 区间或采样行取值，并按该请求的页表读取历史 K/V。首个输出 Token 使用预填充前向，后续 Token 使用带本层历史 K/V 的解码前向。阶段仍按冻结的容差报告每次真实调用。归档包可用于回查当时的调用。若采集描述只有 `unresolved`，需在启用相应采集能力的 worker 上取得父子调用、输出头权重及历史 K/V。[Qwen3 模块覆盖与实物要求](../skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 
 ### W8A8 Dense 的数值诊断
 
-适配关闭前缀缓存的自有 Docker 服务，支持同步 Eager 单机纯 TP，以及 NPU TP1、TP2 的 `FULL` 和 `PIECEWISE` 图诊断。两端使用同一份 `compressed-tensors` INT8 checkpoint 和 BF16 计算 dtype。权重采用对称逐输出通道 scale，激活采用对称静态逐张量或动态逐 token scale。客户入口沿用 EvalScope 选题和 Token 首差，`task.json` 无新增字段。GPU 预测须有实际出词的 `native_forwards` 及 worker 记录的 `gpu_engine.w8a8`。GPU 端 TP 可独立选择，使用 Eager 或经核验的 CUDA Graph。独立的 GPU/NPU 逐 rank 张量对照继续要求同拓扑。配方不同或缺少证据时，保留已有质量与预测结果，第三层标记证据不足。
+在关闭前缀缓存的自有 Docker 服务上，W8A8 Dense 支持单机纯 TP 的 Eager 诊断。`FULL` 和 `PIECEWISE` 图诊断接受 NPU TP1、TP2、TP4、TP8。启用受控混批后按目标成员的有效 Token 行读取激活及动态 scale，并核对参与通信的 rank。两端使用同一份 `compressed-tensors` INT8 checkpoint 和 BF16 计算 dtype。权重采用对称逐输出通道 scale，激活采用对称静态逐张量或动态逐 token scale。客户入口沿用 EvalScope 选题和 Token 首差。GPU 预测须有实际出词的 `native_forwards` 及 worker 记录的 `gpu_engine.w8a8`。GPU 端 TP 可独立选择，使用 Eager 或经核验的 CUDA Graph。独立的 GPU/NPU 逐 rank 张量对照继续要求同拓扑。配方不同或缺少证据时，保留已有质量与预测结果，第三层标记证据不足。
 
 每个 Dense 调用的 `w8a8-linear-call-v1` 原件包含模块输入、实际量化 API 的整数码、GEMM 的 INT8 操作数、有效 scale、bias 和结果。静态记录实际输入 scale、逆乘数、零点及组合 `deq_scale`。动态记录量化 API 返回及 GEMM 消费的逐 token scale。行并行按各 rank 本地 K 分片复算动态 scale，跨 TP 数量时 K 分片的变化本身会影响量化误差。NZ 权重由 NPU 观察副本转成逻辑 ND 后归档。多卡原件还记录逻辑 K/N 分片、rank、bias 归属及实际通信的输入、输出和成员次序。
 
@@ -71,7 +71,7 @@ docker inspect --format '{{.Id}} {{.Image}} {{.State.StartedAt}}' "$CONTAINER_ID
 
 ### FULL 与 PIECEWISE 的目标步诊断
 
-客户图部署在编译前启用 `worker_capture.graph_diagnostic=true`。单机同步纯 TP 的每个 rank 在模块边界登记设备复制，在目标前向完成后读取该次 replay 更新的值。`worker_capture.graph_diagnostic_bytes` 指定每个 worker 的设备快照预算。直接配置采集器时默认 512 MiB，客户入口默认每 rank 2 GiB，可通过 `environment.graph_diagnostic_bytes` 调整。各捕图尺寸均分预算，同一尺寸的分段共享一份，图外执行另预留一份。每个观察点注明所属图、跨子图边界或图外执行。预算耗尽和算子融合造成的缺口随数值结论一同报告。
+客户图部署在编译前启用 `worker_capture.graph_diagnostic=true`。单机纯 TP 的每个 rank 在模块边界登记设备复制，在目标前向完成后读取该次 replay 更新的值。`worker_capture.graph_diagnostic_bytes` 指定每个 worker 的设备快照预算。直接配置采集器时默认 512 MiB，客户入口默认每 rank 2 GiB，可通过 `environment.graph_diagnostic_bytes` 调整。各捕图尺寸均分预算，同一尺寸的分段共享一份，图外执行另预留一份。每个观察点注明所属图、跨子图边界或图外执行。预算耗尽和算子融合造成的缺口随数值结论一同报告。
 
 | 诊断项 | 现场输入与 CPU 参考 |
 | --- | --- |
