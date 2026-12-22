@@ -78,8 +78,12 @@ def live(handoff, preparation, attempt):
             if state.read(root / ('hook-' + EXECUTOR + '.json'))['sha256'] != identities['executor']['sha256']:
                 raise ValueError('TP 输出执行器与已安装挂点不同')
         ready = validate_members(topology, identities)
+        if preparation.get('continuous_batching'):
+            ready = worker_capabilities(root, preparation, {**identities, 'worker': ready})
     else:
         ready = worker_capabilities(root, preparation, identities)
+    if ready.get('continuous_batching') != preparation.get('continuous_batching'):
+        raise ValueError('worker 实际连续批处理配置与部署准备回执不同')
     ready['engine_identity'] = identities['engine']
     return {**ready, 'observed_hooks': observed} if observed else ready
 

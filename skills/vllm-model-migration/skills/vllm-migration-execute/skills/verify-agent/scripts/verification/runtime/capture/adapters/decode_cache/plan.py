@@ -123,6 +123,8 @@ def install_schedule(cls, parallel=False):
                 if previous != folder:
                     previous, ordinal = folder, 0
                 step = step_position(output, internal, folder)
+                if (state.root() / 'continuous-batch.json').is_file():
+                    step['output_index'] = max(0, step['position'] + step['count'] - step['prompt_length'])
                 identity = {'request_id': state.read(folder / 'intent.json')['request_id'], 'internal_id': internal,
                             'ordinal': ordinal, 'forward_id': uuid4().hex, 'schedule_id': uuid4().hex, **step}
                 state.write(folder / f'dispatch-{ordinal}.json', identity)

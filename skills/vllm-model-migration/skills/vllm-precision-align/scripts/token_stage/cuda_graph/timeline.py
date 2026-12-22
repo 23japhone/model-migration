@@ -3,6 +3,7 @@ import hashlib
 import json
 
 from alignment.request import fields
+from migration_contracts.packed_batch import BATCH_KEYS, layout as batch_layout
 from . import replay
 
 
@@ -89,14 +90,19 @@ def verify_ranks(rows, members, identity, config, graph_keys):
     count = input_rows(first)
     shared = ('input_ids','positions','logits_indices','trace_id','internal_id')
     layout = None
+    physical = batch_layout(first) if 'batch_members' in first else None
+    batch_count = first['batch_num_tokens'] if physical else count
+    batch_size = len(first['batch_members']) if physical else None
     for rank,(row,device) in enumerate(zip(rows,members)):
-        fields(row, (*identity,*shared,'rank','device'), ('graph_execution','evidence_kind'))
+        fields(row, (*identity,*shared,'rank','device'), ('graph_execution','evidence_kind', *BATCH_KEYS, 'count'))
         expected = {**identity,'rank':rank,'device':device}
         if any(type(row[k]) is not type(v) or row[k] != v for k,v in expected.items()):
             raise ValueError('GPU 图前向与实际请求顺序、rank 或物理设备不符')
         if input_rows(row) != count or any(row[k] != first[k] for k in shared):
             raise ValueError('GPU 各 rank 的前向输入、选择行或请求不同')
-        current = replay.verify(row.get('graph_execution'),count,config,graph_keys[rank])
+        if (batch_layout(row) if 'batch_members' in row else None) != physical:
+            raise ValueError('GPU 各 rank 的 packed 图输入布局不同')
+        current = replay.verify(row.get('graph_execution'), batch_count, config, graph_keys[rank], batch_size)
         if layout is not None and layout != current:
             raise ValueError('GPU 各 rank 的描述符或回放段数不同')
         layout = current
@@ -106,6 +112,8 @@ def verify_ranks(rows, members, identity, config, graph_keys):
 def frame_digest(frame):
     keys = ('trace_id','internal_id','forward_id','forward_index','output_index',
             'positions','input_ids','logits_indices','rank','device','graph_execution')
+    if 'batch_members' in frame:
+        keys += BATCH_KEYS
     payload = json.dumps([frame[k] for k in keys], sort_keys=True, separators=(',', ':'))
     return hashlib.sha256(payload.encode()).digest()
 

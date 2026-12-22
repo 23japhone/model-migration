@@ -11,13 +11,13 @@ def root():
 
 
 def tracing_requests():
-    return 'VERIFY_EAGER_ROOT' in os.environ and any((root() / name).is_file() for name in ('graph.json', 'quantization.json'))
+    return 'VERIFY_EAGER_ROOT' in os.environ and any((root() / name).is_file() for name in ('graph.json', 'quantization.json', 'continuous-batch.json'))
 
 
 def trace_active():
     if 'VERIFY_EAGER_ROOT' not in os.environ:
         return False
-    return not (root() / 'quantization.json').exists() or (root() / 'graph.json').exists() or (root() / 'quantization-active').exists()
+    return (root() / 'continuous-batch.json').exists() or not (root() / 'quantization.json').exists() or (root() / 'graph.json').exists() or (root() / 'quantization-active').exists()
 
 
 def read(path):

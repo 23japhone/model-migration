@@ -4,6 +4,7 @@ from pathlib import Path
 from alignment.evidence import bound, digest
 from alignment.request import fields
 from .cuda_graph import timeline
+from . import batch_history
 from .transfer import local_ref
 
 
@@ -149,4 +150,6 @@ def verify(record, source):
         prefix.append(token)
     if len(requests) != 1 or len(forwards) != len(tokens) or len(vocab) != 1:
         raise ValueError('GPU 逐步原件串题、前向重复或词表发生变化')
-    return requests.pop()[0], sorted(gaps)
+    trace_id, internal = requests.pop()
+    batch_history.verify(record, root, members, (trace_id, internal), open_json)
+    return trace_id, sorted(gaps)

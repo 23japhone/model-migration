@@ -13,7 +13,7 @@
 | datasets | 可选名称→数据准备请求引用；必须有实际评测消费者。由固定 `vllm-dataset-prepare` 公开CLI调用一次，可共享。 |
 | deployments | 可选名称→部署请求引用，供评测项或显式定界项使用。由固定 `verify-agent` 公开CLI调用一次。service.retention须显式keep，不自动改变原策略。 |
 | diagnoses | 可选的显式单题定界清单。每项提供 id、deployment 和异常 Chat 请求的 badcase 引用。 |
-| auto_diagnose | 默认 true，普通评测按已记录的 HTTP 异常逐题触发定界。设为 false 时仍执行显式定界项。 |
+| auto_diagnose | 默认 true，每阶段最多自动定界 3 个唯一请求，单次最多 120 秒，累计 180 秒含 CLI 收尾。设为 false 时仍执行显式定界项。 |
 | timeout_seconds | 每次实际子CLI时限，默认14400，1—86400秒；子任务plan上限60秒，其自身更细时限仍生效。 |
 
 所有引用为规范绝对路径及64位小写SHA256，拒绝符号链接重定向、重复JSON键、非有限数字和未知顶层字段。请求及原始日志不得包含凭据。阶段诊断和CLI展示日志对常见秘密字段作基础脱敏，不保证自由文本秘密识别；冻结的原始请求及任务原文不能以脱敏改变其身份。
@@ -47,13 +47,13 @@ run下可选GPU基线读取失败不阻止单端评测，具体比较限制由�
 包外 `work-root/run-id/vllm-precision-align/UUID/` 包含：
 
 - precision-stage-manifest.json：共同schema_version=1.0、task_id、run_id、operation、inputs、status、success、conclusions、evidence及uncovered；另有tasks/results/resources/errors和next_action。
-- task-ledger.json：datasets、deployments、evaluations 和 diagnoses 各项状态、原因、回执及结论。终态不保留running/not_run；取消前未启动项为cancelled。
+- task-ledger.json：datasets、deployments、evaluations 和 diagnoses 各项状态、原因、回执及结论。终态不保留running/not_run；取消前未启动项为cancelled，提前确定无法派发的自动项可为skipped。
 - precision-stage-handoff.json：固定最终台账SHA256、tasks、逐项报告、资源交接和结论；manifest再固定该handoff的摘要。
 - 原始冻结请求、每次子CLI的plan/执行stdout、stderr、argv、cwd、PID、退出码和超时/取消信息，以及children下的完整原生产物。
 
 阶段status和目标分开：所有必需评测有效结束时completed，精度目标可以fail或not_evaluated；独立执行失败为failed，缺交接或待复核为blocked。单项有效结果即使阶段失败也保留。评测结论包括 precision_testing、evaluation_validity、comparability 和 precision_target。只有实际请求的全部目标pass才能宣称整体目标通过；未请求目标的项不取消其他明确目标。阶段success要求completed、全部评测有效、所有已请求目标pass。
 
-`results` 的键是评测 ID，只保存原始评测的测量、结论、异常清单和证据。单题定界按诊断 ID 保存在 `tasks.diagnoses`，其中 `receipt` 用路径和 SHA256 引用原始定界报告，报告的 `detailed_report.primary` 给出具体判断。自动项的 `evaluation` 和从零开始的 `anomaly_index` 绑定原评测的异常记录。超时或未能生成报告时，台账保留终态和原因。旧版三组台账仍可读取。
+`results` 的键是评测 ID，只保存原始评测的测量、结论、异常清单和证据。单题定界按诊断 ID 保存在 `tasks.diagnoses`，其中 `receipt` 用路径和 SHA256 引用原始定界报告，报告的 `detailed_report.primary` 给出具体判断。新版回执的 `auto_diagnosis` 给出预算和版本。自动项按 `evaluation`、`candidate_source` 和从零开始的 `anomaly_indices` 绑定原评测或当次历史复筛结果。同题同请求同服务共享一次重放。预算耗尽、证据不足或已被复筛替代的候选给出 `skipped` 及原因。末次派发耗尽时可收敛本次自有 CLI，服务状态仍由原所有者确认。旧版单索引与三组台账仍可读取。
 
 阶段的 `conclusions.demarcation` 独立汇总所有已登记的诊断项。有明确失败时为 `fail`，其次有待复核项时为 `review_required`，全部取得有效通过证据时为 `pass`。无诊断或其余证据不足的组合为 `not_evaluated`。定界得到明确分类即可由子任务判为 `pass`。评测有效性、可比性、质量目标、执行状态及退出码仍由必需评测及其依赖决定。
 
@@ -96,17 +96,19 @@ run下可选GPU基线读取失败不阻止单端评测，具体比较限制由�
 
 通过 `precision.py --action token --request <请求> --work-root <包外目录> --run-id <标识>` 处理一份已发布的任务质量报告。请求提供 `schema_version="1.0"`、`quality_report={path,sha256}` 和 `token_alignment`。其中 `raw_logits.atol` 用于原始 logits，`processed_scores.atol` 用于选词前的归一化概率，两者均为非负绝对容差。可选 `bundles` 为预测包引用数组。仅当需委托 NPU 定向评测时提供首轮相同协议的 `native_request`。加 `--plan` 只校验参数形状和输出边界。
 
-阶段对照 `next_action.failed_scores` 和 `scores` 中标为 `precision_target=fail` 的分项，按指标方向选择首轮逐题对比已定位的退化题。总分和学科分数指向同一题时仅列一次，保留触发它的每个指标。只有学科分数时，可以从首轮有效 NPU 回执取得该学科完整题号名册。仅有总分且无法定位样本，或缺少可核验的学科名册时，交付待定界范围。`selection.json` 的 `cases` 给出子集、原题号和触发项，`scope_coverage` 区分已定位的退化题与完整学科候选，`pending_scopes` 记录缺失依据。
+阶段核对 `next_action.diagnostic_scopes` 与首轮逐题证据，选择已经定位的双向差异。已确认的差异使用 `confirmed_sample_change`，触发项记录首轮的 `change`。总分和学科分数指向同一题时只选一次，保留各自的触发项。没有声明逐题明细的已失败子集可使用完整冻结名册。`selection.json` 记录诊断题、依据和待定界范围。历史只有 `failed_scores` 的报告仍按原分项和选题契约读取。
 
 GPU 缺数据时，阶段从已经核验的原生样本、模型模板和生成条件渲染 `gpu_request`。用户将此 JSON 复制到 GPU 服务器，通过完整 Skill 中的 `gpu_collect.py` 采集，命令和输出见[用户 GPU 采集说明](../../vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)。GPU 回传包中的 `source` 引用须匹配原始签发文件的 SHA256。可选的 `prior_token_stage` 用于续接同一份已完成阶段回执，客户入口会自动传递。包内的文件引用按包所在目录解析。旧版绝对引用仍可在原位置读取。
 
-一个预测包记录 `format=token-prediction-bundle-v1`、设备 `hardware=gpu|npu`、`quality_report_sha256` 和 `cases`。每题提供 `subset`、`sample_id`、指向预测记录的 `record={path,sha256}`，可附 `cpu` 和 `review` 引用。预测记录及 CPU 核验字段见[比较任务](../skills/vllm-precision-compare/SKILL.md)。第二遍逐题评分文件含相同题号、子集、设备、质量报告摘要、`record_sha256` 和 `metrics` 原生指标分值。具有原始退化证据的题可据此判断是否复现；整科候选只报告第二遍实际观察到的分差。
+一个预测包记录 `format=token-prediction-bundle-v1`、设备 `hardware=gpu|npu`、`quality_report_sha256` 和 `cases`。每题提供 `subset`、`sample_id`、指向预测记录的 `record={path,sha256}`，可附 `cpu` 和 `review` 引用。预测记录及 CPU 核验字段见[比较任务](../skills/vllm-precision-compare/SKILL.md)。第二遍逐题评分文件含相同题号、子集、设备、质量报告摘要、`record_sha256` 和 `metrics` 原生指标分值。有首轮逐题差异证据时，据此判断变化方向是否复现。整科候选只报告第二遍实际观察到的分差。
+
+启用受控连续批处理后，`workload` 报告 GPU 参考的采集方式和 NPU 的混批、异步重叠与复现结果。GPU 混批包携带 `batch_forwards`，导入时按各 rank 原件重建物理批次，并逐步核对接受 Token 的采样行。NPU 的 `batch-replay.json` 保存目标和同伴回执。只要数值向量可用，仍可判定数值差异。将该差异归到特定混批现场还需要重放证据。[受控负载验收](../../../references/continuous-batching.md)
 
 已有双端预测的题直接比较。需要补齐 NPU 记录时，按各子集复用该子集首轮冻结的原生请求，并通过 `validator.py --action token-run` 定向评测。子任务按题记录成功和缺项。每题经 `compare.py --action token` 判断，从 1 计数。客户 Token 比较只依赖 GPU/NPU 预测，首差位置直接进入 NPU/CPU 诊断交接。
 
 每次运行在 `<work-root>/<run-id>/vllm-precision-align/token/<attempt>/` 写入阶段回执 `token-stage-manifest.json`、选题清单 `selection.json` 和一份汇总报告 `token-report.json`。阶段摘要公开 `status`、`alignment_status`、`selection`、`selected_count`、`token_report` 和 `manifest`。打开 `token_report` 引用，按 `cases[].subset` 和 `sample_id` 找到题目，读取 `result`、`first_anomalous_token`。有单题比较明细时，`cases[].comparison` 指向该题的 `case-<序号>/comparison.json`。
 
-首轮目标未失败时为 `not_triggered`，依赖缺失时报告 `insufficient_evidence` 或 `partially_evaluated`。`comparison_scope=provided_predictions` 表示所有数值结论只覆盖清单中实际成功比较的位置。旧包按原文件摘要读取。只要题号、前文和双端有效预测满足比较条件，阶段即按同一容差判定。缺少补充图轨迹或非输出 rank 前向时，逐题的 `capture_gaps` 说明采集缺口。通过本阶段执行的 NPU 采集另有 `npu_measurement` 原生测量回执可核验。历史质量回执保持只读。
+首轮没有诊断范围时为 `not_triggered`，依赖缺失时报告 `insufficient_evidence` 或 `partially_evaluated`。`comparison_scope=provided_predictions` 表示所有数值结论只覆盖清单中实际成功比较的位置。旧包按原文件摘要读取。只要题号、前文和双端有效预测满足比较条件，阶段即按同一容差判定。缺少补充图轨迹或非输出 rank 前向时，逐题的 `capture_gaps` 说明采集缺口。通过本阶段执行的 NPU 采集另有 `npu_measurement` 原生测量回执可核验。历史质量回执保持只读。
 
 同一任务按 run-id 续接时重新核对普通评测回执、客户基线和结论。质量证据一致时沿用冻结的质量报告及选题依据。原始证据或评测条件变化时须重新判定。
 

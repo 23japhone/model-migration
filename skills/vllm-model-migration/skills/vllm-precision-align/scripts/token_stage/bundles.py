@@ -2,6 +2,7 @@
 from alignment.evidence import bound, safe
 from . import gpu_forwards
 from alignment.request import fields, reference
+from alignment_contract.quality_diagnosis import CONFIRMED_CHANGE
 from .transfer import case_refs, transfer_request
 from .selection import case_key, degraded
 
@@ -104,13 +105,22 @@ def reproduce(case, entries, report_sha):
         metric = trigger['metric']
         row = {'metric': metric, 'first_round_subset': trigger['subset']}
         try:
-            worse = degraded(gpu[metric], npu[metric], trigger['direction'])
-            if trigger['selection_basis'] == 'regressed_sample':
-                status = 'reproduced' if worse else 'not_reproduced'
-            else:
-                status = 'degradation_observed' if worse else 'no_degradation_observed'
+            status = reproduction_status(trigger, gpu[metric], npu[metric])
             row.update(status=status, gpu_score=gpu[metric], npu_score=npu[metric])
+            if 'change' in trigger:
+                row['change'] = trigger['change']
         except DATA_ERRORS as error:
             row.update(status='not_evaluated', reason=safe(error))
         results.append(row)
     return results
+
+
+def reproduction_status(trigger, gpu, npu):
+    worse = degraded(gpu, npu, trigger['direction'])
+    basis = trigger['selection_basis']
+    if basis == CONFIRMED_CHANGE:
+        lowered = trigger['change'] in ('degraded', 'correct_to_wrong')
+        return 'reproduced' if gpu != npu and worse == lowered else 'not_reproduced'
+    if basis == 'regressed_sample':
+        return 'reproduced' if worse else 'not_reproduced'
+    return 'degradation_observed' if worse else 'no_degradation_observed'

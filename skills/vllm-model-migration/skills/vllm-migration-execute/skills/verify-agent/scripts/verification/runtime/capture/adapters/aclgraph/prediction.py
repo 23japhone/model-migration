@@ -44,7 +44,8 @@ def choose(rec, schedule):
         return {**rec.step, 'trace_only':True, 'rank':rec.rank}
     rec.folder = folder
     identity = schedule._verify_forward
-    if dict(schedule.num_scheduled_tokens) != {internal:identity['count']} or identity['internal_id'] != internal:
+    if schedule.num_scheduled_tokens[internal] != identity['count'] or identity['internal_id'] != internal or (
+            len(schedule.num_scheduled_tokens) > 1 and not getattr(schedule, '_verify_workload_steps', None)):
         raise ValueError('图前向混入其他调度成员')
     frame = parallel.select_frame(rec, schedule, internal) if rec.world_size > 1 else {**identity,'rank':0}
     profile = state.read(folder / 'intent.json').get('profile')
@@ -57,6 +58,9 @@ def publish_replays(rec):
     if rec.step is None:
         return
     frame = rec.frame
+    if 'batch_layout' in frame:
+        from ..batch.workload_trace import publish_graph
+        return publish_graph(rec)
     folder = location(state.root(), 'requests', rec.step['internal_id'])
     record = {key:frame[key] for key in ('rank','graph_mode','padded_tokens','replays','replay_errors','batch_ids')}
     state.publish(folder / f"rank{rec.rank}-{rec.step['forward_id']}.json",

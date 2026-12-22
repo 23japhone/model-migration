@@ -21,7 +21,9 @@
 
 ## 客户三层精度实机验收
 
-已验收的四组图模式配置均完成三文件交付，GPU/NPU 在 GSM8K 同题上均为 0 分。尚待实机验证的是由首轮质量退化自动触发的三层流程。验收需从实际未达标分项中定位一道题，在同一前文对照 GPU/NPU 预测，并在 NPU 重放首差位置。核对 L0 的模块输入、权重、逐输出槽位的 CPU 比较结果和覆盖缺口。遇到超限模块调用时，再核对 L1 中已证实的 API 超限与缺少 CPU 对照的调用。独立 GPU/NPU 张量包的 TP=2 比较仍需按计划核对两个 rank 的原件。[图模式实机覆盖与缺口](TESTING.md#整图和分段图的精度流程)
+连续批处理已完成离线验证。单机纯 TP 的 24 个配置（Eager、FULL、PIECEWISE × 同步、异步 × TP1、TP2、TP4、TP8）仍待按模型和配方在 GPU、NPU 验收。每格保留实际计分响应、共享前向和成员变更，异步另验在途重叠。下游未触发时记录该状态。[三层实机验收矩阵](../skills/vllm-model-migration/references/continuous-batching.md)
+
+已验收的四组图模式配置均完成三文件交付，GPU/NPU 在 GSM8K 同题上均为 0 分。逐题翻转自动触发的三层流程仍待实机验收。在汇总分达标但有逐题翻转的任务上，核对首轮 `sample_agreement` 和 `next_action.diagnostic_scopes` 中的翻转方向、题号与 Token 选题。取得双端预测后，在同题同前文比较首差。若确认首差，在 NPU 重放该位置并核对 L0 的模块输入、权重、逐输出槽位的 CPU 比较结果和覆盖缺口。遇到超限模块调用时，再核对 L1 中已证实的 API 超限与缺少 CPU 对照的调用。独立 GPU/NPU 张量包的 TP=2 比较仍需按计划核对两个 rank 的原件。[图模式实机覆盖与缺口](TESTING.md#整图和分段图的精度流程) · [逐题契约](../skills/vllm-model-migration/references/task-quality.md)
 
 2026-12-04，版本 `98b1bcc` 在 Qwen3-14B 单卡 BF16 同步 Eager 的固定输入上完成了预填充和解码的 L0 采集与 CPU 重算。历史超差调用仍待定位。容器内 CPU 复算的真机验收需用同一诊断请求执行两次，核对两轮各自的采集回执、前向及实际容器身份。由真实质量退化题触发的首差交接仍待验收。[历史覆盖与超差数](TESTING.md#qwen3-14b-的-l0-模块重算) · [容器路径验收步骤](../skills/vllm-model-migration/skills/vllm-precision-align/references/tensor.md#在目标机器验收-l0)
 

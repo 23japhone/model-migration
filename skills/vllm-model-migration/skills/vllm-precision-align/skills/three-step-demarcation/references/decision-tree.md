@@ -45,15 +45,16 @@
        降级提示: mode != render 时 meta.evidence_limitation 标注口径差异
 
 第 3 步 原始输出 vs chat 解析结果（completions 直发同一组 token_ids）
+  ├─ 有高置信输出异常 ──▶ 核对实际渲染与生成条件、信号字段与复现证据
+  │    ├─ 原始生成复现 ──▶ MODEL_NUMERIC（生成侧）
+  │    ├─ 可比原始生成正常，仅 Chat 侧有异常 ──▶ SERVICE_OUTPUT
+  │    └─ 条件不可比、未复现或证据不足 ──▶ INCONCLUSIVE
   ├─ raw text 为空 ─────────────────▶ verdict = [INCONCLUSIVE]
-  only_thinking = has_think && 无 toolcall 标记 && (未闭合 || 闭合后为空)
   ├─ only_thinking ──────────────────▶ verdict = [MODEL_INCOMPLETE]
-  ├─ garbage.is_garbage ─────────────▶ verdict += MODEL_NUMERIC
-  │    (乱码/无意义重复优先于 parser: 分隔符死循环可能误命中工具标记正则)
   ├─ has_toolcall_text && chat.tool_calls 空 ──▶ verdict += TOOL_PARSER
   ├─ has_think(已闭合) && chat.reasoning 空 ───▶ verdict += THINKING_PARSER
   │    (TOOL_PARSER 与 THINKING_PARSER 可叠加)
-  ├─ !has_toolcall_text && !garbage && raw 回答>=10可见字符
+  ├─ !has_toolcall_text && raw 回答>=10可见字符
   │   && chat.content 空 && chat.tool_calls 空 ─▶ verdict += SERVICE_OUTPUT
   │    (服务输出处理层, 启发式, 需人工复核)
   ├─ 请求带 tools && !has_toolcall_text ────────▶ verdict += MODEL_OUTPUT
@@ -67,8 +68,7 @@
 `REQUEST > CHAT_TEMPLATE > MODEL_NUMERIC > MODEL_INCOMPLETE > TOOL_PARSER ≈ THINKING_PARSER > SERVICE_OUTPUT > MODEL_OUTPUT > INCONCLUSIVE > PASS`
 
 - 前两步的问题是"更上游"的问题（prompt 都不对，输出没有意义）；
-- `MODEL_NUMERIC` 高于 parser 类：乱码/无意义重复是模型层直接证据
-  （典型案例：DSML 分隔符+空白符的无限循环），此时 parser 结论无意义；
+- 通过可比原始生成复现的异常优先定界到生成侧，数值判断使用独立的 Token 或 logits 对照。
 - `MODEL_INCOMPLETE` 高于 parser 类：口径明确"parser 并没有吞掉内容，
   模型原始生成就是不完整的"，根因在生成侧；
 - `SERVICE_OUTPUT` / `MODEL_OUTPUT` 依赖启发式或"不能单独证明精度异常"的口径，
@@ -81,7 +81,7 @@
 |---|---|
 | REQUEST | 第 1 步明细中具体 FAIL 项 |
 | CHAT_TEMPLATE | 第 2 步具体 FAIL 检查项 + prompt_head（坏在哪） |
-| MODEL_NUMERIC | garbage 检测命中的具体特征（多样性/重复率/alnum 占比）+ raw text 片段 |
+| MODEL_NUMERIC | 源观察或 Chat 对照、对应字段和高置信特征、原始生成复现区间及条件核验 |
 | TOOL_PARSER | raw 中命中的 toolcall 模式 + chat.tool_calls 数量（通常为 0） |
 | THINKING_PARSER | raw 中 think 标记（开/闭）+ chat.reasoning 为空 |
 | SERVICE_OUTPUT | raw 回答内容（含长度）+ chat.content 为空 + 人工复核记录 |

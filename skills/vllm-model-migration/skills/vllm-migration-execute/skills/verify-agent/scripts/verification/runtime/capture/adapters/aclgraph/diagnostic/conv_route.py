@@ -25,9 +25,12 @@ class Selection:
             route = matches[0]
         else:
             route = self.direct
-        if route['rows'][:1] != [int(row.item())] or route['offsets'][:2] != [0,count]:
+        frame = getattr(owner, 'frame', {}) or {}
+        index = frame.get('batch_row', 0)
+        span = frame.get('token_range', [0, count])
+        if route['rows'][index:index+1] != [int(row.item())] or route['offsets'][index:index+2] != span:
             raise ValueError('卷积实际 host 行或范围与设备元数据不同')
-        if route['mode']==0 and route['initial'][:1] != [int(initial.item())]:
+        if route['mode']==0 and route['initial'][index:index+1] != [int(initial.item())]:
             raise ValueError('卷积实际初始状态模式不同')
 
 

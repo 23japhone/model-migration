@@ -64,27 +64,18 @@
   （未闭合 或 `content_after_think` 为空）——即"只有 thinking，
   没有最终回答或工具调用"。
 
-### 乱码 / 无意义重复检测（`garbage`，对应正版"乱码、无意义重复或错误 token"）
+### 输出异常证据
 
-| 特征 | 阈值 | 说明 |
-|---|---|---|
-| `alnum_ratio` | < 0.05 | 可见字符几乎全为符号/标点（如 `#`、`,`、分隔符循环） |
-| `char_diversity` | < 0.12（100 字符滑窗最小值） | 字符多样性过低（正常文本 ~0.3+） |
-| `top_token_freq` | > 0.6 | 最高频 token 占比过高（同一 token 死循环） |
-| `dup_ngram_ratio` | > 0.7（仅 ≥200 可见字符时启用） | 8-gram 重复率（整句/整段循环；短文本与合法 JSON 工具数组不启用，防误判） |
-| 空白特判 | 可见字符为 0 且文本非空 | 原始输出几乎全为空白/不可见字符 |
+`step3_raw.output_anomaly`、`step3_chat.output_anomaly` 分别保存原始生成和 Chat 的版本化异常特征。自动定界还读取绑定的源 Chat 响应，结果记录在 `step3_raw.source_output_anomaly`。正文与推理分别检查，区间为该字段内的 Unicode 字符下标。信号与边界见[普通评测预筛契约](../../verify-agent-plus/references/contract.md#输出异常预筛和只读复筛)。
 
-- 命中任一 → `garbage.is_garbage = true`（记录命中的特征与数值）；
-- 可见字符 < 40 时不判定（`checked = false`）；
-- **乱码优先于 parser 类判定**：DSML 分隔符死循环可能误命中工具标记正则，
-  此时结论应为 `MODEL_NUMERIC` 而非 `TOOL_PARSER`（典型案例即正版文档中
-  DeepSeek V4 Pro 部署后 `#`/`,`/DSML 分隔符无限重复）。
+同类高置信特征需在已核对 render token IDs 和生成条件的原始生成中复现，才定位到生成侧。单题未提供源观察时，由本轮原始生成和 Chat 互证。渲染降级、生成参数不等价、证据不足和未复现均保留具体原因。
 
 ## 对比判定（详见 decision-tree.md）
 
 | raw 特征 | chat 特征 | 结论 |
 |---|---|---|
-| 乱码/无意义重复/错误 token | — | `MODEL_NUMERIC`（模型/推理链路问题，不是 Chat Parser；回自检，再 logprobs/logits 标杆对比） |
+| 可比原始生成复现同一字段的高置信信号 | 源观察，或显式定界中的本轮 Chat 对照 | `MODEL_NUMERIC`（生成侧异常，数值偏差另行核验） |
+| 可比原始生成没有高置信信号且覆盖充分 | 同类高置信异常只在 Chat 侧出现 | `SERVICE_OUTPUT` |
 | 有完整工具调用文本 | `tool_calls` 为空 | `TOOL_PARSER` |
 | 有 think 标记（已闭合） | reasoning 为空 | `THINKING_PARSER` |
 | `only_thinking` | — | `MODEL_INCOMPLETE`（parser 并没有吞掉内容，模型原始生成就不完整） |

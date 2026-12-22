@@ -72,7 +72,7 @@ def heads_first(module):
     return layout
 
 
-def collect(module, positions, save):
+def collect(module, positions, save, *, batch=None):
     from vllm.forward_context import get_forward_context
     ctx = get_forward_context()
     name = module.layer_name
@@ -88,4 +88,12 @@ def collect(module, positions, save):
             raise ValueError(f'{name} 在非空分层槽位映射中缺失')
         if active_slots(mappings[name], count) != active_slots(getattr(meta, 'slot_mapping', None), count):
             raise ValueError(f'{name} 的真实写槽与注意力元数据不同')
+    if batch:
+        from types import SimpleNamespace
+        row = batch['batch_row']
+        start, end = batch['token_range']
+        if meta.query_start_loc[row:row+2].tolist() != [start, end]:
+            raise ValueError('注意力实参的 Token 范围与目标成员不同')
+        meta = SimpleNamespace(seq_lens=meta.seq_lens[row:row+1], block_tables=meta.block_tables[row:row+1],
+                               slot_mapping=meta.slot_mapping[start:end], num_actual_tokens=end-start, causal=meta.causal)
     return prefix_state(module.kv_cache, meta, positions, save, heads_first=heads_first(module))

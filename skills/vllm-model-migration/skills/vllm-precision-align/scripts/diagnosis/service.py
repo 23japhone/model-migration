@@ -11,10 +11,13 @@ _release_sys.path.insert(0, str(_ReleasePath(__file__).resolve().parents[4] / "s
 from skill_paths import skill_root as release_skill  # noqa: E402
 
 import json
+import os
+import signal
 from pathlib import Path
 import hashlib
 import subprocess
 import sys
+from time import monotonic
 import uuid
 
 
@@ -31,14 +34,17 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-def demarcate(service, badcase, work_root, run_id, timeout=120):
+def demarcate(service, badcase, work_root, run_id, timeout=120, *, observation=None, automatic=False):
     """对一条异常请求做三步定界。
 
     service: {'endpoint', 'model'}；badcase: {'path', 'sha256'}（异常请求引用）。
     返回 (code, receipt)；receipt 为 three-step-demarcation 的 manifest（含 conclusions.demarcation）。
     """
+    started = monotonic()
     request = {'schema_version': '1.0', 'service': service, 'badcase': badcase,
                'render_mode': 'auto', 'timeout_seconds': timeout}
+    if observation is not None:
+        request['observation'] = observation
     req_dir = Path(work_root) / run_id / 'diagnosis'
     req_dir.mkdir(parents=True, exist_ok=True)
     req_path = req_dir / (uuid.uuid4().hex + '.request.json')
@@ -47,7 +53,8 @@ def demarcate(service, badcase, work_root, run_id, timeout=120):
     args = [sys.executable, '-B', str(_demarcation_cli()),
             '--request', str(req_path), '--work-root', str(work_root), '--run-id', run_id]
     try:
-        proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        proc = (_automatic_child(args, timeout - (monotonic() - started)) if automatic
+                else subprocess.run(args, capture_output=True, text=True, timeout=timeout))
     except subprocess.TimeoutExpired:
         return 1, {'status': 'failed', 'diagnostic': {'type': 'TimeoutExpired', 'message': '定界超时'}}
     try:
@@ -65,9 +72,58 @@ def demarcate(service, badcase, work_root, run_id, timeout=120):
 
 def demarcate_anomaly(anomaly, work_root, run_id, timeout=120):
     """对一条异常样本做三步定界；anomaly 含 request（内联）与 service。"""
+    source = anomaly.get('observation')
+    if source is not None:
+        from alignment.evidence import bound
+        if bound(source['request']) != anomaly['request']:
+            raise ValueError('原始 HTTP 请求与待重放请求不一致')
     folder = Path(work_root) / run_id / 'diagnosis' / 'badcases'
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / (uuid.uuid4().hex + '.json')
     path.write_text(json.dumps(anomaly['request'], ensure_ascii=False), encoding='utf-8')
     badcase = {'path': str(path), 'sha256': _sha256(path)}
-    return demarcate(anomaly['service'], badcase, work_root, run_id, timeout)
+    observation = anomaly.get('observation', {}).get('response')
+    return demarcate(anomaly['service'], badcase, work_root, run_id, timeout,
+                     observation=observation, automatic=True)
+
+
+def _signal_child(process, signum):
+    try:
+        if os.name == 'posix':
+            os.killpg(process.pid, signum)
+        else:
+            process.send_signal(signum)
+    except ProcessLookupError:
+        pass
+
+
+def _close_child(process):
+    _signal_child(process, signal.SIGTERM)
+    try:
+        process.communicate(timeout=2)
+    except subprocess.TimeoutExpired:
+        _signal_child(process, signal.SIGKILL)
+        try:
+            process.communicate(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.stdout.close()
+            process.stderr.close()
+
+
+def _automatic_child(args, timeout):
+    if timeout <= 0:
+        raise subprocess.TimeoutExpired(args, timeout)
+    process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, start_new_session=os.name == 'posix')
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        previous = {signum: signal.signal(signum, signal.SIG_IGN)
+                    for signum in (signal.SIGINT, signal.SIGTERM)}
+        try:
+            _close_child(process)
+        finally:
+            for signum, handler in previous.items():
+                signal.signal(signum, handler)
+        raise
+    return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)

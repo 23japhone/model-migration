@@ -22,6 +22,8 @@
 
 本仓交付的是包含指令、脚本、契约和模板的 Skills。Agent 负责需求理解、资料核对、源码适配与语义复核；脚本负责确定性执行和证据记录。使用本项目无需启动 MoFix 后端。
 
+客户三层精度对齐可启用连续批处理。正式计分响应绑定到实际批次，Token 和张量诊断携带共享该次前向的同伴请求重放。两种调度均核对成员进出，异步另核对在途前向是否重叠。[配置与实机判据](skills/vllm-model-migration/references/continuous-batching.md)
+
 ## 快速开始
 
 ### 1. 准备运行条件
@@ -102,7 +104,7 @@ flowchart TD
     A --> H[部署与普通精度满足交付条件时导出三个 JSON]
     A --> Q[将普通 EvalScope 成绩与客户 GPU 成绩按交集比较]
     Q --> R[质量报告或缺项原因]
-    R -. 有已确认的失败项 .-> T[选取退化题或失败子集]
+    R -. 确认逐题差异或汇总失败 .-> T[按质量报告的诊断范围选题]
     T -. 取得双端预测后 .-> C[逐题报告首个异常输出位置]
     C -. 同一前文已定位首差 .-> X[msProbe L0 与同输入 CPU 模块比较]
     X -. 模块调用超限 .-> Y[定向 L1 采集与 acc_check 前向比较]
@@ -118,7 +120,7 @@ flowchart TD
 | 精度阶段 | `vllm-precision-align` | 组织测量或历史分析，汇总比较与目标结论 |
 | ↳ 精度任务 | `verify-agent-plus` | 执行原生精度评测、复核已有成绩，按选题清单重跑并关联同一请求的评分和预测 |
 | ↳ 精度任务 | `vllm-precision-compare` | 比较总分、分项和逐题评分，定位首个异常 Token，用同输入 CPU 参考复核 NPU 模块与 API。独立入口也支持 GPU/NPU 张量包比较 |
-| ↳ 精度任务 | `three-step-demarcation` | 对普通评测记录的异常请求逐题定界，也可单独提交一条异常 Chat 请求 |
+| ↳ 精度任务 | `three-step-demarcation` | 对普通评测筛出的异常按预算定界，也支持显式提交单题 Chat 请求 |
 
 阶段通过公开 CLI 和文件契约调用任务。`verify-agent` 唯一管理模型服务，精度任务只管理自有评测进程，borrowed 服务保持运行。独立步骤失败时保留其他有效成果，仅阻塞其实际消费者。
 
@@ -147,9 +149,9 @@ flowchart TD
 
 测量有效、GPU/NPU 可比和目标达标分别判断。有效精度测量可能未达到目标，交接成功也不表示性能优化完成。详细规则见[三文件交付契约](skills/vllm-model-migration/references/tuning-handoff.md)。
 
-任务质量结果写入客户回执的 `task_quality[]`。各报告列出总分、共同学科或共同题目的分差、阈值和单端覆盖项。客户没有提供可比 GPU 成绩时记为未评估。第一层只读复核本次普通评测，不重复发起 NPU 评分。[任务质量对齐契约](skills/vllm-model-migration/references/task-quality.md)
+任务质量结果写入客户回执的 `task_quality[]`。各报告列出汇总分差、比较阈值、逐题一致性和覆盖缺项。汇总分达标时，已确认的逐题退化仍可触发复核或判失败。客户没有提供可比 GPU 成绩时记为未评估。第一层只读复核本次普通评测，不重复发起 NPU 评分。[任务质量对齐契约](skills/vllm-model-migration/references/task-quality.md)
 
-第一层失败后自动选题。两端比较同一前文的全词表预测，默认 logits 和处理后概率绝对容差分别为 0.05 和 0.001。缺少 GPU 预测包时，将本次冻结的请求交给用户采集，沿原任务续接。[GPU 采集说明](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)
+Token 阶段按质量报告的 `next_action.diagnostic_scopes` 选题。已确认的双向翻转和超逐题容差的样本可直接选入。汇总失败时按分项证据确定范围，缺少可靠题号的范围保留为待定界。两端比较同一前文的全词表预测，默认 logits 和处理后概率绝对容差分别为 0.05 和 0.001。缺少 GPU 预测包时，将本次冻结的请求交给用户采集，沿原任务续接。[选题契约](skills/vllm-model-migration/references/task-quality.md#从任务质量进入-token-预测对齐) · [GPU 采集说明](skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/gpu-collection.md)
 
 Token 报告定位到同前文首差后，第三层消费已签发的诊断请求并核对 NPU 重放现场。L0 使用相同输入、模块属性和权重计算 CPU 参考，只对超限调用采集 L1。客户回执列出超限的 API、缺少 CPU 对照的调用和其他覆盖缺口。[Qwen3-14B 单卡 BF16 的模块清单、重算命令与覆盖数](skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/references/tensor.md#qwen3-14b-的模块级-cpu-重算)
 

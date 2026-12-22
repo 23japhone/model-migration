@@ -14,6 +14,7 @@ from comparison.evidence import json_text, gpu_evidence, npu_evidence, path_of, 
 from comparison.quality import compare
 from comparison.samples import numeric
 from comparison import token
+from alignment_contract.sample_agreement import validate_identity, validate_policy
 
 
 def ordinary_request(value):
@@ -27,6 +28,7 @@ def ordinary_request(value):
 
 
 def request(value):
+    sample_options(value.get('baseline'))
     if 'ordinary_sources' in value:
         return ordinary_request(value)
     mandatory = {"baseline", "measurement", "receipt", "source"}
@@ -42,6 +44,18 @@ def request(value):
     baseline = value["baseline"]
     if not isinstance(baseline, dict) or not isinstance(baseline.get("scores"), list) or not baseline["scores"]:
         raise ValueError("缺少待比较的指标")
+
+
+def sample_options(baseline):
+    if not isinstance(baseline, dict):
+        raise ValueError('缺少 GPU 基线')
+    if 'sample_identity' in baseline:
+        validate_identity(baseline['sample_identity'])
+    for row in baseline.get('scores', []):
+        if 'sample_policy' in row:
+            validate_policy(row['sample_policy'])
+            if not row.get('sample_results'):
+                raise ValueError('sample_policy 需要非空逐题基线')
 
 
 def omitted(value):

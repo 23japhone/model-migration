@@ -9,7 +9,7 @@ def native_call(original, observer, layer=None):
     @wraps(original)
     def called(*args, **kwargs):
         result = original(*args, **kwargs)
-        if active.get():
+        if active.get() or getattr(observer, 'eager', False):
             observed = dict(kwargs)
             for name, arg in zip(('query', 'key', 'value'), args):
                 observed.setdefault(name, arg)
@@ -28,7 +28,7 @@ def install_reads(impl, layer, observer):
     paged = native_call(npu._npu_paged_attention, observer, layer)
     bind_method(observer.scopes, impl, 'forward_paged_attention', 'torch_npu', Names(npu, _npu_paged_attention=paged))
     cls = type(impl)
-    if cls in observer.updated_types:
+    if getattr(observer, 'eager', False) or cls in observer.updated_types:
         return
     observer.updated_types.add(cls)
     fn = cls.update_graph_params

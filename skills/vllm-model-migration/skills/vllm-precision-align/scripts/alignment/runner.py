@@ -8,7 +8,8 @@ from .evidence import EvidenceError,begin,publish,safe,save
 from .request import output
 from .sources import INPUT_ERRORS,preflight
 from diagnosis.service import demarcate, demarcate_anomaly
-from diagnosis.outcome import record, available_id
+from diagnosis import automatic
+from diagnosis.outcome import record
 
 TASK_ERRORS=(*INPUT_ERRORS,RuntimeError)
 
@@ -109,19 +110,7 @@ def diagnoses(request,work_root,attempt,manifest,timeout,action):
 
 
 def auto_diagnoses(request, work_root, attempt, manifest, timeout, action):
-    """评测产出异常后，交给 diagnosis 模块自动定界（方案 B 自动衔接）。"""
-    if request.get('auto_diagnose') is False:
-        return  # 显式关闭自动诊断
-    for eval_id, result in list(manifest['results'].items()):
-        if eval_id not in manifest['tasks'].get('evaluations', {}):
-            continue  # 只处理评测结果，跳过 diagnoses 等其它组
-        for position, anomaly in enumerate(result.get('anomalies', [])):
-            diag_id = 'auto-%s-%s-%s' % (eval_id, anomaly.get('sample_id', position), anomaly.get('anomaly_type', position))
-            rows = manifest['tasks']['diagnoses']
-            row = {'evaluation': eval_id, 'anomaly_index': position}
-            rows[available_id(rows, diag_id)] = row
-            record(row, demarcate_anomaly, (anomaly,), work_root, manifest, timeout)
-            save(attempt, manifest)
+    automatic.run(request, work_root, attempt, manifest, timeout, action, demarcate_anomaly, save)
 
 
 def evaluate_item(item, child, attempt, manifest, timeout, action):

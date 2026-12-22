@@ -20,7 +20,7 @@ class HttpWorker(Worker, CaptureExtension):
         return result
 
 
-class HttpScheduler(CaptureScheduler):
+class ExternalIdentity:
     def __init__(self, *args, **kwargs):
         # 0.20.2 的 Request 构造器丢弃 EngineCoreRequest.external_req_id。
         original = Request.from_engine_core_request
@@ -33,6 +33,7 @@ class HttpScheduler(CaptureScheduler):
         Request.from_engine_core_request = classmethod(build)
         super().__init__(*args, **kwargs)
 
+class HttpScheduler(ExternalIdentity, CaptureScheduler):
     def schedule(self):
         output = super().schedule()
         packet = getattr(output, 'gpu_collection', None)
@@ -42,3 +43,27 @@ class HttpScheduler(CaptureScheduler):
             write_json(dest, {'internal_id':req.request_id, 'external_id':req.graph_http_external_id,
                               'prompt_ids':list(req.prompt_token_ids), 'params':str(req.sampling_params)})
         return output
+
+
+from ..offline.batch_scheduler import AsyncBatchScheduler, SyncBatchScheduler
+
+
+class HttpMember(ExternalIdentity):
+    def member_key(self, active, request):
+        from hashlib import sha256
+        external = request.graph_http_external_id
+        key = sha256(external.encode()).hexdigest()
+        if not self._batch_steps[key]:
+            folder = Path(active['folder']) / key
+            folder.mkdir(parents=True, exist_ok=True)
+            write_json(folder / 'scheduler.json', {'internal_id': request.request_id, 'external_id': external,
+                       'prompt_ids': list(request.prompt_token_ids)})
+        return key
+
+
+class SyncHttpBatch(HttpMember, SyncBatchScheduler):
+    pass
+
+
+class AsyncHttpBatch(HttpMember, AsyncBatchScheduler):
+    pass

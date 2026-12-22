@@ -14,8 +14,9 @@
 | service.endpoint | 目标（NPU）服务地址，`http(s)://host:port`，带不带 `/v1` 均可；tokenize/detokenize 与 /version 在根路径，其余在 `/v1`。 |
 | service.model | 可选 served-model-name；省略则 `GET /v1/models` 自动发现首个模型。 |
 | badcase | 完整原始 chat 请求体引用 `{path,sha256}`，须为含 `messages` 的对象；请求原样使用不简化。 |
+| observation | 可选，原始 Chat 响应文件引用 `{path,sha256}`。由自动定界传入，显式定界省略时用本轮两路响应互证。 |
 | render_mode | `auto`（默认，render 端点 → tokenize 逐级降级）、`render`、`tokenize`。`local`（本地 tokenizer 渲染）需 transformers，与标准库约束冲突，**不支持**（K16）。 |
-| max_tokens / temperature | 可选；默认取 badcase 中的值，再默认 512 / 0。生成长度须覆盖异常位置。 |
+| max_tokens / temperature | 可选；默认取 badcase 中的值，生成上限接受 `max_completion_tokens`，再默认 512 / 0。生成长度须覆盖异常位置。 |
 | timeout_seconds | 可选，默认 60，1—86400。 |
 
 所有引用为规范绝对路径及 64 位小写 SHA256，拒绝符号链接重定向、重复 JSON 键、
@@ -38,7 +39,7 @@
 
 `detailed_report` 含 `meta`（服务/模型/渲染途径/版本与契约/请求次数/证据索引）、
 `step1_request`、`step2_render`、`step3_raw`、`step3_chat`、`has_tools`、`verdict`、
-`primary`、`advice`。`uncovered` 列出证据齐全度缺口（K4）。
+`primary`、`advice`。生成侧异常结论记录复现特征和可比条件，历史分析沿用原有标签时标注其证据范围。`uncovered` 列出证据齐全度缺口（K4）。
 
 退出码：`0` 定界完成且结论确定；`1` 执行/证据失败或结论为 INCONCLUSIVE；
 `2` 请求或输出边界无效；`3` 必需输入不足。不能只凭退出码判断结论。
@@ -71,7 +72,7 @@
 ## 结论与证据要求
 
 定界标签、判定口径与证据要求见 `references/decision-tree.md`、`step1-request-check.md`、
-`step2-render-verify.md`、`step3-raw-parse.md`；建议话术与乱码阈值见 `references/profiles.json`。
+`step2-render-verify.md`、`step3-raw-parse.md`。各定界结论的后续建议见 [profiles.json](profiles.json)，文本异常判定见[输出异常预筛和只读复筛](../../verify-agent-plus/references/contract.md#输出异常预筛和只读复筛)。
 
 ### 图服务逐请求证据
 

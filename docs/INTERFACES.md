@@ -45,7 +45,7 @@
 
 ## 精度与交接兼容性
 
-客户 `task.json` 必须包含 model、environment、accuracy 三组。每个显式数据集声明 name 和 evaluator，客户用 gpu_baselines 提供已有 EvalScope 成绩，按交集和 max_drop 比较普通 NPU 评测。已确认的失败项自动进入 Token 对齐；有同前文首差时签发 NPU/CPU 请求并执行模块和 API 对照。`precision.py --action tensor` 可以直接读取该单题 JSON。[客户输入](../skills/vllm-model-migration/references/customer-task.md) · [客户回执](../skills/vllm-model-migration/references/task-quality.md)
+客户 `task.json` 必须包含 model、environment、accuracy 三组。每个显式数据集声明 name 和 evaluator，客户用 gpu_baselines 提供已有 EvalScope 成绩，按交集和 max_drop 比较普通 NPU 评测。聚合分与逐题依据分别判定。已确认的逐题差异和失败范围进入 Token 对齐，有同前文首差时签发 NPU/CPU 请求并执行模块和 API 对照。`precision.py --action tensor` 可以直接读取该单题 JSON。[客户输入](../skills/vllm-model-migration/references/customer-task.md) · [客户回执](../skills/vllm-model-migration/references/task-quality.md)
 
 执行时先校验显式 JSON，再由 context 一次合成 prompt、应用静态默认；前置检查与业务执行共享实际参数。inputs 保留原归一化快照用于续接比较。`--plan` 只预览客户 JSON。`--check-context` 读取已提交的 Agent 观察与所引用的资料，在创建运行目录前报告可判定的字段错误。用法和退出码见[部署检查与重试](../skills/vllm-model-migration/references/deployment-checks.md)。
 

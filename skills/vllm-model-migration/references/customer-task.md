@@ -18,8 +18,10 @@
 | `model.path` | 本地模型权重目录 | 否 | 查 ModelScope 和 Hugging Face 的实际缓存。多个可用快照时须指定路径。需下载时写入所选来源缓存根下的 `customer-models/<仓库ID>`。 |
 | `model.model_name` | 任务记录、结果展示和 API 调用共用的 vLLM 服务名 | 无法从模型解析时必填 | 依次取已核验的来源仓库 ID、配置中的仓库 ID、模型类型或唯一架构名。 |
 | `environment.image_name` | 部署镜像的 tag、digest 或镜像 ID | 否 | 从官方 Quay 选最高基础版本，冻结标签和目标平台 digest。变体须显式指定。见[缺省镜像选择](#缺省镜像选择)。 |
-| `environment.execution_mode` | `eager`、`FULL`（整图）、`PIECEWISE`（分段图） | 否 | 缺省沿用 Eager。图模式要求同步调度、单活动请求、冷前缀和单机单卡或纯 TP。非量化模型使用 BF16，已声明量化的模型按配方指定计算 dtype。正式请求按各 rank 实际重放核实。[量化部署验收](../skills/vllm-migration-execute/references/quantized-deployment.md) |
+| `environment.execution_mode` | `eager`、`FULL`（整图）、`PIECEWISE`（分段图） | 否 | 缺省沿用 Eager。图模式默认同步调度、单活动请求。开启连续批处理后，按所选调度模式和部署容量运行。两种路径都要求冷前缀和单机单卡或纯 TP。非量化模型使用 BF16，已声明量化的模型按配方指定计算 dtype。正式请求按各 rank 实际重放核实。[量化部署验收](../skills/vllm-migration-execute/references/quantized-deployment.md) |
 | `environment.graph_diagnostic_bytes` | 正整数字节数 | 否 | 指定 FULL 或 PIECEWISE 时，每个 worker 用于捕图诊断观察值的设备内存预算；客户入口默认每卡 2 GiB。预算分配到实际捕图桶，耗尽时回执列出缺少的观察值。 |
+| `environment.scheduling_mode` | `sync` 或 `async`，控制引擎提交与结果回收 | 否 | 启用连续批处理时默认为 `sync`。实际模式由引擎和各 rank 回执核验。 |
+| `accuracy.continuous_batching` | 对象，可填整数 `max_in_flight ≥ 2` | 否 | 省略时沿用原工作流。`{}` 启用受控并发，默认同时最多 2 个评测请求。部署配方的 `max_num_seqs` 须覆盖此值。[运行配置及实机验收](continuous-batching.md) |
 | `accuracy.max_output_tokens` | 1 至 8192 的整数 | 否 | 功能用例和 EvalScope 共用的生成上限，缺省为 8192。按真实最长输入加上此值规划上下文。两端质量成绩和 Token 复测使用同一生成预算。 |
 | `environment.container_name` | Docker 容器名，最长 101 个字符 | 否 | 优先用 `vllm_<最终模型名>`，必要时规范化并附加稳定哈希。 |
 | `environment.available_npu_devices` | 本任务允许使用的物理 NPU ID，须为非负整数且无重复 | 否 | 将主机实际发现的全部 NPU 纳入候选池，再按容量和可用性选卡。 |
@@ -57,10 +59,12 @@ subset_list 的 -1 不控制题数。limit 为正整数 N 时取 test.jsonl 的�
 | `scores[].subset`、`gpu_score` | 总分只填分数；学科分还需填子集。真实零分填 0。 |
 | `scores[].sample_results` | 每题填 `sample_id`、`score`，跨子集重号时填 `subset`。有汇总分时共同题也参与判定。只有明细时可按原规则还原该端填报范围的成绩。 |
 | `scores[].max_drop` | 可选，裸数沿用原生单位。比例指标可填 "1%" 表示 1 个百分点，边界相等算达标。非负比例型指标的默认值为 GPU 分数的 1%，任意零点分数使用零阈值。 |
+| `scores[].sample_policy` | 可选，需要逐题基线。二元指标填写 `max_regression_rate`，连续指标填写 `max_sample_drop`。 |
+| `gpu_baselines[].sample_identity` | 仅当逐题基线使用原生数字索引时填写。按子集绑定数据与选样摘要，见[逐题身份与判定契约](task-quality.md#每条成绩与明细)。 |
 
 ### Token 预测对齐与张量对齐
 
-第一层有已确认的失败项时自动进入 Token 诊断。未填写 `accuracy.token_alignment` 时使用工程初值 `raw_logits.atol=0.05` 和 `processed_scores.atol=0.001`。两项均可单独覆盖，显式零生效。选题与两端预测包在同一质量报告下绑定。没有可靠题号的总分失败记为待定界。
+第一层已确认的逐题翻转、逐题超容差或汇总失败触发 Token 定界。未填写 `accuracy.token_alignment` 时使用工程初值 `raw_logits.atol=0.05` 和 `processed_scores.atol=0.001`。两项均可单独覆盖，显式零生效。选题与两端预测包在同一质量报告下绑定。没有可靠题号的范围记为待定界。
 
 在同题、同前文确认首个异常后，工作流生成 NPU/CPU 诊断请求。可用 `accuracy.tensor_alignment.atol`、`rtol` 覆盖 L0 的浮点容差。省略的项按采集张量的实际 dtype 取默认值。阶段自动执行同输入 CPU 模块对照，只有超限调用才进入 L1。客户回执记录各模块、API 判定及覆盖缺口。
 
@@ -140,7 +144,7 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 
 ## 精度方案
 
-普通精度测试固定 few_shot_num=0、temperature=0、top_p=1、seed=42、eval_batch_size=1，max_tokens 取 accuracy.max_output_tokens（默认 8192），stream=false、n=1、retries=1、model_args.max_retries=0、rule judge。支持 enable_thinking 时关闭，不支持时记录能力。用原生 loader 得到实际样本并以本模型 tokenizer 计算 prompt 长度；上下文不足明确阻塞，保留原输入和任务声明的输出预算。
+普通精度测试默认 `eval_batch_size=1`。启用 `accuracy.continuous_batching` 后，EvalScope 的 `eval_batch_size` 取 `max_in_flight`，传入 `{}` 时取 2。其余生成和评分条件为 few_shot_num=0、temperature=0、top_p=1、seed=42，max_tokens 取 accuracy.max_output_tokens（默认 8192），stream=false、n=1、retries=1、model_args.max_retries=0、rule judge。支持 enable_thinking 时关闭，不支持时记录能力。用原生 loader 得到实际样本并以本模型 tokenizer 计算 prompt 长度；上下文不足明确阻塞，保留原输入和任务声明的输出预算。
 
 每个数据集/子集生成独立评测项，使用真实原文件前 min(N,行数) 或全部样本身份。不得自改原生模板、答案解析或评分器。多个数据集完整汇总，同一数据集的子集在条件相同后合并到交付对象。输入端重复数据集名称拒绝。
 

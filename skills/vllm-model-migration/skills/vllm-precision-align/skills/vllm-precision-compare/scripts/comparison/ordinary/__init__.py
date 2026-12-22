@@ -1,23 +1,25 @@
 """比较客户 GPU 声明与本次普通评测，逐项保存范围、样本交集和缺项。"""
 from functools import partial
 
+from alignment_contract.sample_agreement import report_target, verdict as combine, with_required_samples
+from alignment_contract.quality_diagnosis import next_action
 from ..quality import target
+from ..sample_identity import map_samples
+from ..sample_targets import assess, missing_samples
 from ..samples import compare_samples, numeric
 from .aggregation import aggregate, can_aggregate, gpu_scope_score, grouped_details, native_value, reduction
-from .units import declaration, gpu_sample, normalized_part
+from ..units import declaration, gpu_sample, normalized_part
 
 
 def verdict(items):
-    states = {row['precision_target'] for row in items}
-    if 'fail' in states:
-        return 'fail'
-    return 'pass' if 'pass' in states else 'not_evaluated'
+    return combine(row['precision_target'] for row in items)
 
 
 def sample_outcome(row, declared, samples, spec, parts):
     pairs = samples['items']
     if not pairs:
-        raise ValueError('客户和普通 NPU 结果没有相同稳定样本 ID 的有效逐题成绩')
+        row.update(comparability='review_required', precision_target='not_evaluated')
+        return
     if can_aggregate(parts, spec):
         row['gpu_score'] = aggregate([numeric(r['gpu_score']) for r in pairs], spec)
         row['npu_score'] = aggregate([numeric(r['npu_score']) for r in pairs], spec)
@@ -77,20 +79,17 @@ def parts_for(declared, measured, gpu_scope, *, samples_only=False):
     return parts, spec
 
 
-def attach_samples(row, declared, parts, spec, gpu_scope):
+def attach_samples(row, declared, parts, spec, gpu_scope, unresolved):
     samples = [s for part in parts for s in part['samples'] if gpu_scope is None or s['subset'] in gpu_scope]
     pairs = compare_samples(declared, {'sample_kind': spec['sample_kind'], 'samples': samples},
-                            gpu_value=partial(gpu_sample, spec=spec))
+                            gpu_value=partial(gpu_sample, spec=spec), unresolved=unresolved)
     row['sample_comparison'] = pairs
     if pairs['unmatched_count']:
         row['reasons'].append(f"客户逐题成绩有 {pairs['unmatched_count']} 条缺少唯一可比的原题")
-    used = {(r['subset'], r['sample_id']) for r in pairs['items']}
-    pairs['npu_only'] = [{'subset':s['subset'], 'sample_id':s['sample_id']} for s in samples
-                         if (s['subset'],s['sample_id']) not in used]
     return pairs
 
 
-def compare_basis(basis, row, item, measured, gpu_scope, groups):
+def compare_basis(basis, row, item, measured, gpu_scope, groups, unresolved=()):
     common = basis == 'common_samples'
     parts, spec = parts_for(item, measured, gpu_scope, samples_only=common)
     declared = declaration(item, spec, groups)
@@ -98,11 +97,18 @@ def compare_basis(basis, row, item, measured, gpu_scope, groups):
               'aggregation': spec['selector']['aggregation'], 'gpu_subsets': gpu_scope,
               'npu_subsets': [part['subset'] for part in parts]}
     if common:
-        pairs = attach_samples(row, declared, parts, spec, gpu_scope)
+        pairs = attach_samples(row, declared, parts, spec, gpu_scope, unresolved)
         matched_subsets = sorted({p['subset'] for p in pairs['items']})
         result.update(gpu_sample_count=pairs['matched'], npu_sample_count=pairs['matched'],
                       gpu_subsets=matched_subsets, npu_subsets=matched_subsets)
-        sample_outcome(result, declared, pairs, spec, parts)
+        result['sample_agreement'] = assess(row, declared, pairs, spec)
+        try:
+            sample_outcome(result, declared, pairs, spec, parts)
+        except (ValueError, KeyError, TypeError) as error:
+            row['reasons'].append(str(error))
+            result.update(comparability='review_required', precision_target='not_evaluated')
+        result['aggregate_precision_target'] = result['precision_target']
+        result['precision_target'] = with_required_samples(result['precision_target'], result['sample_agreement'])
         return result
 
     counts = [p.get('count') for p in parts]
@@ -117,6 +123,33 @@ def compare_basis(basis, row, item, measured, gpu_scope, groups):
     return result
 
 
+def common_basis(row, baseline, item, measured, gpu_scope, groups):
+    try:
+        mapped, unresolved = map_samples(baseline, item, measured, gpu_scope)
+        result = compare_basis('common_samples', row, mapped, measured, gpu_scope, groups, unresolved)
+    except (ValueError, KeyError, TypeError) as error:
+        reason = str(error)
+        row['reasons'].append(reason)
+        pairs = missing_samples(item, reason)
+        row['sample_comparison'] = pairs
+        result = {'basis':'common_samples', 'comparability':'review_required', 'precision_target':'not_evaluated',
+                  'reasons':[reason], 'sample_agreement':assess(row, item, pairs, {})}
+        result['sample_agreement']['reason'] = reason
+        result['sample_agreement']['precision_target'] = 'not_evaluated'
+    row['sample_agreement'] = result['sample_agreement']
+    return result
+
+
+def project_basis(row):
+    comparisons = row['comparisons']
+    outcome = with_required_samples(verdict(comparisons), row.get('sample_agreement'))
+    # 保留决定结论的实际分数。独立的覆盖缺口由 sample_agreement 解释。
+    if comparisons:
+        deciding = next((basis for basis in comparisons if basis['precision_target'] == outcome), comparisons[0])
+        row.update(deciding)
+    row['precision_target'] = outcome
+
+
 def score(baseline, item, measured, groups=()):
     subset = item.get('subset')
     row = {'subset': subset, 'metric': item['metric'], 'comparability': 'review_required',
@@ -128,19 +161,13 @@ def score(baseline, item, measured, groups=()):
     gpu_scope = [subset] if subset else baseline.get('subset_list')
     if groups:
         gpu_scope = [g['subset'] for g in groups]
-    bases = ['reported_scope', 'common_samples'] if item.get('sample_results') else ['reported_scope']
-    for basis in bases:
-        try:
-            result = compare_basis(basis, row, item, measured, gpu_scope, groups)
-            row['comparisons'].append(result)
-        except (ValueError, KeyError, TypeError) as error:
-            row['reasons'].append(str(error))
-    outcome = verdict(row['comparisons'])
-    # 原有平铺字段对应决定最终结论的依据，同时保留两份独立成绩。
-    for comparison in row['comparisons']:
-        if comparison['precision_target'] == outcome:
-            row.update(comparison)
-            break
+    try:
+        row['comparisons'].append(compare_basis('reported_scope', row, item, measured, gpu_scope, groups))
+    except (ValueError, KeyError, TypeError) as error:
+        row['reasons'].append(str(error))
+    if item.get('sample_results'):
+        row['comparisons'].append(common_basis(row, baseline, item, measured, gpu_scope, groups))
+    project_basis(row)
     return row
 
 
@@ -176,18 +203,15 @@ def compare(req, measured, refs, issues):
     rows = [score(baseline, row, measured) for row in baseline['scores']]
     rows.extend(score(baseline, item, measured, groups)
                 for item, groups in grouped_details(baseline, measured))
-    outcome = verdict(rows)
+    outcome = report_target(rows)
     uncovered = list(dict.fromkeys([*issues, *measured.get('uncovered', []), *scope_gaps(measured, rows)]))
     for row in rows:
         uncovered.extend(f"{row['subset'] or '总分'}/{row['metric']}：{s}" for s in row['reasons'])
     report = {'schema_version':'1.0', 'task_id':'vllm-precision-compare', 'operation':'run', 'status':'completed',
               'baseline':baseline, 'scores':rows, 'source':'reused', 'comparison_basis':'customer_provided',
               'formal_requests':0, 'evidence':refs, 'uncovered':uncovered, 'conclusions':{'evaluation_validity':'pass',
-              'comparability':'pass' if outcome != 'not_evaluated' else 'review_required', 'precision_target':outcome}}
-    if 'graph_execution' in measured:
-        report['graph_execution'] = measured['graph_execution']
-    if outcome == 'fail':
-        report['next_action'] = {'stage':'精度比较', 'tasks':['Token 预测对齐','张量与算子对齐'],
-                'requires_separate_run':True, 'failed_scores':[{'dataset':baseline['dataset'], 'subset':r['subset'],
-                'metric':r['metric']} for r in rows if r['precision_target'] == 'fail']}
+              'comparability':'pass' if outcome in ('pass', 'fail') else 'review_required', 'precision_target':outcome}}
+    report.update({key: measured[key] for key in ('graph_execution', 'continuous_batching') if key in measured})
+    if action := next_action(report):
+        report['next_action'] = action
     return report

@@ -1,5 +1,6 @@
 """续接先复核本次原生测量候选，再沿用已冻结并被 Token 预测包引用的质量报告。"""
 from coordination.runtime import sources
+from alignment_contract.quality_diagnosis import checked_scopes
 from ..tensor_alignment import same_source
 
 
@@ -74,6 +75,11 @@ def same_measurement(a, b):
             and verification['inputs']['expected'] == current['native_request'])
 
 
+def has_diagnosis(report):
+    scopes = checked_scopes(report)
+    return bool(scopes) if scopes is not None else report['conclusions']['precision_target'] == 'fail'
+
+
 def frozen(session, entry):
     try:
         old = previous(session, entry)
@@ -85,7 +91,7 @@ def frozen(session, entry):
             return entry
         if current['verification'] != latest['evidence'].get('verification'):
             return entry
-        if first.get('conclusions', {}).get('precision_target') != 'fail':
+        if not has_diagnosis(first):
             return entry
         content = ('baseline', 'scores', 'conclusions', 'next_action', 'uncovered')
         if any(first.get(key) != latest.get(key) for key in content):
@@ -104,7 +110,7 @@ def prior_candidate(session, key, dataset, baseline, native, gpu):
             wanted = {'baseline': baseline, 'native_request': native}
             if stage['inputs'].get('baseline_source') == 'publisher':
                 wanted['gpu_evidence'] = gpu
-            if (report['conclusions']['precision_target'] == 'fail'
+            if (has_diagnosis(report)
                     and all(stage['inputs'].get(k) == v for k, v in wanted.items())):
                 return stage['receipt']
     except sources.ERRORS:

@@ -18,7 +18,8 @@ def verify_workers(ready, profile):
     if mode not in ('eager','aclgraph'):
         raise ValueError('TP 定点采集缺少支持的实际 worker 模式')
     for rank, member in enumerate(workers):
-        expected = dict(rank=rank, world_size=size, group_ranks=list(range(size)), synchronous=True,
+        expected = dict(rank=rank, world_size=size, group_ranks=list(range(size)),
+                        synchronous=ready.get('continuous_batching', {}).get('scheduling_mode') != 'async',
                         mode=mode, vocab_size=ready['vocab_size'])
         if member.get(profile) is not True or any(member.get(k) != v for k,v in expected.items()):
             raise ValueError(f'rank{rank} 未确认支持纯 TP 同步 Eager 单题采集')

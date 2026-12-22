@@ -93,11 +93,20 @@ def link_reviews(predictions, reviews, errors):
             errors.append('review 与原生预测内容不一致')
 
 
+def native_root(root):
+    return root / 'evalscope' if (root / 'evalscope').is_dir() else root
+
+
+def result_paths(native, task):
+    stem = task['benchmark'] + '_' + task['subset'] + '.jsonl'
+    return [native / kind / task['model_abbr'] / stem for kind in ('predictions', 'reviews')]
+
+
 def read_task(root, task):
     root = Path(root)
-    native = root / 'evalscope' if (root / 'evalscope').is_dir() else root
-    abbr = task['model_abbr']; stem = task['benchmark'] + '_' + task['subset'] + '.jsonl'
-    paths = [native / kind / abbr / stem for kind in ('predictions', 'reviews')]
+    native = native_root(root)
+    abbr = task['model_abbr']
+    paths = result_paths(native, task)
     result_path = native / 'reports' / abbr / (task['benchmark'] + '.json')
     errors = []
     predicted = records(paths[0], 'predictions', task, errors)
@@ -119,7 +128,8 @@ def read_task(root, task):
     if task.get('capture_required'):
         fingerprint = check_evidence(root, task, predicted, reviewed, files, errors)
     from .graph import history
-    return {**history(task, predicted), 'dataset': task['dataset'], 'model_abbr': abbr, 'valid': not errors, 'metrics': metrics,
+    from .workload import history as batch_history
+    return {**batch_history(task), **history(task, predicted), 'dataset': task['dataset'], 'model_abbr': abbr, 'valid': not errors, 'metrics': metrics,
             'coverage': covered, 'review_coverage': review_coverage, 'errors': errors, 'files': files,
             'output_truncation': truncation_summary(predicted, reviewed, fingerprint),
             'request_conditions_sha256': fingerprint, 'native_details': raw, 'output_root': str(root)}

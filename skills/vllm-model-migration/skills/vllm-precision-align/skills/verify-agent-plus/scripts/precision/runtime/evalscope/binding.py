@@ -36,5 +36,5 @@ def check_snapshot(task, predicted, reviewed, files):
 
 def capture_rows(predicted):
     reasons = {'stop': 'stop', 'max_tokens': 'length'}
-    return [{'prediction': (messages_identity(row['messages'][:-1]), row['prediction'],
+    return [{'id': row.get('id', row.get('index')), 'response_id': row['model_output'].get('id'), 'prediction': (messages_identity(row['messages'][:-1]), row['prediction'],
                             reasons[row['model_output']['choices'][0]['stop_reason']])} for row in predicted]

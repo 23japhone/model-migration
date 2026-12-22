@@ -66,6 +66,9 @@ def executed_graph(root, data, count):
 
 def seal(args):
     root = args.capture.resolve()
+    if 'continuous_batching' in read(root / 'options.json'):
+        from .batch import seal_batch
+        return seal_batch(args, root)
     files, data = load_inputs(args, root)
     opt, scheduler, source = data['options'], data['scheduler'], data['sample']
     score, count, case = sample_score(args, data)

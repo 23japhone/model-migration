@@ -218,7 +218,7 @@ def analyze(request, parent, run_id):
             raise ValueError('历史测量回执在复核期间发生变化')
         manifest['detailed_report'].update(hardware='npu', formal_requests=0, stable_samples=result['stable_samples'])
         manifest['evidence']['source'] = request['source']
-        project(attempt, manifest, protocol, result)
+        project(attempt, manifest, protocol, result, original['detailed_report'].get('tasks', []))
         return finish(manifest, 'completed')
     except ERRORS as error:
         return fail(manifest, error, 'blocked')

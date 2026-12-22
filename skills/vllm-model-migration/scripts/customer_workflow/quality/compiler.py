@@ -120,11 +120,12 @@ def scoring_conditions(base, source, catalog, config, args):
     return {**scoring, 'declaration': declaration}, {'scoring_proof': source['scoring_proof']}
 
 
-def compile_run(base, source, catalog, selected, model, evaluated, data, root):
+def compile_run(base, source, catalog, selected, model, evaluated, data, root, *, max_in_flight=1):
     shared, receipts, selection = data
     subsets = list(receipts)
     name = base['dataset']
     config = configuration(base, source, catalog, subsets, shared, model)
+    config['eval_batch_size'] = max_in_flight
     args = config['dataset_args'][name]
     metrics = metric_definitions(source, base['scores'], catalog['metadata'])
     config_ref = publish(root / 'configs' / (identity(config) + '.json'), config)

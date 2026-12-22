@@ -24,9 +24,16 @@ def autocast(torch):
 
 
 class ModuleGate:
-    def __init__(self, plan, folder, rank, model, *, coverage=None, positions=()):
+    def __init__(self, plan, folder, rank, model, *, coverage=None, positions=(), batch=None, architecture=None):
         config = model_config(model, plan)
-        self.qwen = Capture(model, config, list(positions)) if config else None
+        self.batch = batch
+        self.batch_states = None
+        if batch and architecture:
+            from .batch_states import StateWindow
+            self.batch_states = StateWindow(plan, folder, batch, architecture, model)
+        self.qwen = Capture(model, config, list(positions), batch) if config else None
+        from .qwen3.descriptors import COMPOSITES, DESCRIBE
+        self.qwen_types = COMPOSITES | DESCRIBE.keys()
         self.rank = rank
         self.level = plan['level']
         self.calls = Calls()
@@ -45,12 +52,15 @@ class ModuleGate:
         self.rows = []
         self.errors = []
         self.snap = Snapshots(folder)
-        self.w8a8 = W8A8Calls(plan.get('w8a8_mode'), self.snap, positions, rank, self.tp_size)
+        count = batch['batch_layout'][-1]['token_range'][1] if batch else len(positions)
+        self.w8a8 = W8A8Calls(plan.get('w8a8_mode'), self.snap, range(count), rank, self.tp_size)
 
     @contextmanager
     def intercept(self, collector):
         with ExitStack() as stack:
             stack.enter_context(self.w8a8.scope())
+            if self.batch_states:
+                stack.enter_context(self.batch_states.observe(self.rows, self.errors, self.snap))
             if self.coverage:
                 self.coverage.start()
                 stack.callback(self.check_coverage)
@@ -123,6 +133,8 @@ class ModuleGate:
             return
         row = {'module_path':path,'occurrence':index,'rank':self.rank,'ordinal':self.ordinal,
                'native_name':name,'module_type':type_name(module)}
+        if self.batch:
+            row.update(batch_scope='physical_forward', token_range=self.batch['token_range'], batch_row=self.batch['batch_row'])
         try:
             args, kwargs = io.args, io.kwargs or {}
             if persist:
@@ -131,6 +143,8 @@ class ModuleGate:
                 if persist:
                     row['qwen3_call'] = row['parent_call']
                 args, kwargs = self.qwen.inputs(module, args, kwargs)
+                if self.batch and type_name(module) in self.qwen_types:
+                    row['batch_scope'] = 'member'
             save_inputs = persist or self.w8a8.mode is not None and scheme_mode(module) is not None
             args = self.snap.tree(args, save_inputs)
             kwargs = self.snap.tree(kwargs, save_inputs)
@@ -192,7 +206,9 @@ class ModuleGate:
                     row['output'] = self.snap.output(io.output)
             if self.level == 'L0':
                 row['last_ordinal'] = self.ordinal
-                row['output'] = self.snap.output(io.output)
+                value = self.qwen.project(module=self.model.get_submodule(row['module_path']) if row['module_path'] != '@root' else self.model,
+                                          value=io.output) if row.get('batch_scope') == 'member' else io.output
+                row['output'] = self.snap.output(value)
             self.rows.append(row)
         except (ValueError, RuntimeError, TypeError, OSError) as error:
             self.errors.append({**self.identity(row),'reason':str(error)})

@@ -60,8 +60,12 @@ def prepare_files(request, attempt, receipt):
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     from .adapters.async_batch.sources import requested
     size = len(request['npu']['devices'])
+    batch = request['worker_capture'].get('continuous_batching')
+    if batch:
+        write_json(folder / 'continuous-batch.json', batch)
+        receipt['continuous_batching'] = batch
     if requested(request['service']['command']):
-        if size != 1 or request['worker_capture']['adapter'] != 'msprobe_pytorch_eager':
+        if not batch and (size != 1 or request['worker_capture']['adapter'] != 'msprobe_pytorch_eager'):
             raise ValueError('异步采集仅支持单卡 Eager')
         write_json(folder / 'async-batch.json', {'mode': 'async'})
         receipt['scheduling'] = 'async'

@@ -153,17 +153,19 @@ process长期服务的主PID已退出而原组号仍有成员时，不能以成�
 
 客户同步 Eager 定向部署优先使用与最终镜像及解释器匹配的 CLI 观察。缺少观察时，`worker_capture.probe_sync_scheduling=true` 让最终载体运行原生 API server 的 CLI 探针。支持关闭异步时，采集包装命令显式加入 `--no-async-scheduling`。准备回执 `sync_switch.status` 记录 supported、unsupported 或 unknown。后两种情况保留部署参数，由在线检查判断实际调度。
 
-`verify.py --action capture-session` 沿用 request/work-root/run-id/plan。Token 定向重跑先提交 `{"operation":"check","profile":"token_prediction","source":{"path":"部署报告绝对路径","sha256":"报告摘要"}}`。该操作核验引擎和每个预期 rank 的进程身份与实际调度，成功返回 `engine` 和 `workers`，失败返回 blocked 及具体原因。检查期间不创建会话租约。引擎和所有 rank 必须明确报告异步调度为 false；旧部署缺少回执时须重新部署后才能开始新的 Token 采集。每题 arm 再次核验。历史结果可继续离线读取。
+`verify.py --action capture-session` 沿用 request/work-root/run-id/plan。Token 定向重跑先提交 `{"operation":"check","profile":"token_prediction","source":{"path":"部署报告绝对路径","sha256":"报告摘要"}}`。该操作核验引擎和每个预期 rank 的进程身份与实际调度，成功返回 `engine` 和 `workers`，失败返回 blocked 及具体原因。检查期间不创建会话租约。引擎和所有 rank 的异步调度标志须与采集策略一致。默认值为 `false`，受控混批选用 `async` 时须为 `true`。旧部署缺少回执时须重新部署后才能开始新的 Token 采集。每题 arm 再次核验。历史结果可继续离线读取。
 
 Qwen3-14B 的定点重放使用 `check` 的 `attention_replay` profile，复用调度和进程身份核验，并核对 worker 的 L0、MindIE 导入和 40 层写挂点回执。缺少专项能力时返回 `blocked`。[运行时采集契约](runtime-capture.md)
 
-begin 请求字段为 operation=begin、source 部署报告摘要引用、owner_pid；返回不可变 session 引用，租约绑定 PID/启动身份、部署、派生配置和 nonce。其余操作的 source 为 session 引用：单请求 arm 在顶层填写 sample_key/native_id/trace_id，可选正整数 cache_output_index 或 `cache_capture={"mode":"full_request","max_request_snapshot_bytes":正整数}`。后者要求部署使用全层缓存观察；seal 必填 trace_id 与 http.request/http.response 原始字节文件 `{path,sha256}`；end/status 无其他字段。--plan 仅校验形状，零目标环境访问和写入。
+begin 请求字段为 operation=begin、source 部署报告摘要引用、owner_pid；返回不可变 session 引用，租约绑定 PID/启动身份、部署、派生配置和 nonce。客户受控混批用 `operation="batch-trace"`、部署报告 `source` 和实际 `response_id` 查询 `batch_trace`。该回执记录各 rank 的有效行、成员进出及提交时的在途前向。[批次回执与验收](../../../../../references/continuous-batching.md)
+
+`arm`、`seal`、`end` 和 `status` 的 `source` 为 session 引用。单请求 arm 在顶层填写 sample_key/native_id/trace_id，可选正整数 cache_output_index 或 `cache_capture={"mode":"full_request","max_request_snapshot_bytes":正整数}`。后者要求部署使用全层缓存观察；seal 必填 trace_id 与 http.request/http.response 原始字节文件 `{path,sha256}`；end/status 无其他字段。--plan 仅校验形状，零目标环境访问和写入。
 
 begin 核验自有 retained 服务、新适配器真实 worker/engine/frontend 就绪记录与摘要；prepared 不等于 ready。跨命令通过文件锁保护持久 lease 状态，不依赖上次命令持有的进程锁。旧 capture-one 在租约存在时也拒绝。重复 arm、已封存 trace、其他控制者或失活租约不覆盖现场。
 
 单卡 Eager（同步或显式 `--async-scheduling`）的 `profile="batch_joint"` 在成员回执中增加原生张量切片、logits 和可选的全层缓存状态。`profile="batch_identity"` 只记录真实前向、Token 行和接受结果。两种批次模式都在 arm 的 `requests[]` 中一次登记至少两个成员，每项包含 `sample_key`、`native_id` 和组内唯一的 `trace_id`。随后按成员分别 seal。见[批次身份协议](runtime-capture.md#查询同一次前向中的多个请求)。
 
-单卡或单机纯 TP 的同步 Eager、FULL 或 PIECEWISE 文本服务在 arm 时可选 `profile="token_prediction"`，按样本导出完整词表预测回执。参数、实际 HTTP 字节约束和可迁移文件布局见[单题预测协议](runtime-capture.md#仅采集单题的-token-预测)。
+单卡或单机纯 TP 的 Eager、FULL 或 PIECEWISE 文本服务在 arm 时可选 `profile="token_prediction"`，按样本导出完整词表预测回执。参数、实际 HTTP 字节约束和可迁移文件布局见[单题预测协议](runtime-capture.md#仅采集单题的-token-预测)。
 
 前端从实际 engine_client.generate 参数取得 external ID，经 InputProcessor 记录 engine internal ID，并记录完整响应 ID 与最终引擎 Token 序列；不会将 Chat 请求套成固定 cmpl 后缀。worker 前向覆盖模型执行至 compute_logits；关闭 debugger 后复制原始全词表 logits，argmax 前复制处理后分数，调度器输出为最终接受依据。每个已开启前向都有 begin/end。seal 核对正式响应、接受序列、前文、所有 Token 前向、实际模块/API 调用与文件后生成 capture-receipt。EOS 短输出允许封存，不伪造第二个 Token。
 

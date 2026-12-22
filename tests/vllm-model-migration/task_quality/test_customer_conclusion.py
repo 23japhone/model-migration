@@ -98,6 +98,15 @@ class CustomerConclusionTests(unittest.TestCase):
         self.assertIn('gsm8k', result['summary'])
         self.assertIn('math acc 已达标', result['summary'])
 
+    def test_unavailable_requested_sample_baseline_prevents_peer_only_pass(self):
+        self.session.quality_baselines = [{'dataset':'ceval'}, {'dataset':'gsm8k', 'scores':[
+            {'metric':'accuracy', 'sample_results':[{'sample_id':'one', 'score':1}]}]}]
+        self.report('ceval', 'pass', [self.score('math', 'pass')])
+        result = self.result()
+        self.assertEqual(result['precision_target'], 'review_required')
+        self.assertEqual([report['precision_target'] for report in result['reports']], ['pass', 'not_evaluated'])
+        self.assertIn('gsm8k', result['summary'])
+
     def test_no_threshold_displays_signed_difference(self):
         source = self.report('gsm8k', 'not_evaluated', [self.score(None, 'not_evaluated', False)])
         result = self.result()

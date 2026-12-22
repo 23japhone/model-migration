@@ -65,7 +65,7 @@ def rank_rows(directory, frame, native, plan):
                 continue
             if identity not in allowed:
                 raise ValueError('L1 API 未绑定所选失败模块的输入')
-            if 'original_graph_trace' in plan:
+            if 'original_graph_trace' in plan or row.get('state_backend') == 'eager':
                 rows.append(seal_graph_row(row, directory, frame['forward_id']))
                 continue
             if 'w8a8' in row:

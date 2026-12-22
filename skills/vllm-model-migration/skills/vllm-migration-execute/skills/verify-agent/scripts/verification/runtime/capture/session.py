@@ -21,7 +21,7 @@ def validate(request):
     schema.fields(request['source'], ['path', 'sha256']); schema.absolute(request['source']['path'])
     if not schema.HASH.fullmatch(str(request['source']['sha256'])): raise ValueError('来源摘要无效')
     op = request['operation']
-    if op == 'graph-trace':
+    if op in ('graph-trace', 'batch-trace'):
         from .aclgraph.trace import validate_lookup
         return validate_lookup(request)
     if op == 'check':
@@ -163,7 +163,8 @@ def verify_arm(request, root, ready, preparation):
 
 
 def arm(request, root, lease, ready, preparation):
-    if ready.get('synchronous') is False and request.get('profile') != 'token_prediction':
+    allowed = ('token_prediction', 'tensor_alignment') if ready.get('continuous_batching') else ('token_prediction',)
+    if ready.get('synchronous') is False and request.get('profile') not in allowed:
         raise ValueError('异步 worker 仅支持批次身份和联合采集')
     if lease['state'] != 'idle' or (root / 'active.json').exists(): raise ValueError('已有活动请求')
     if any(row['trace_id'] == request['trace_id'] for row in lease['sealed']): raise ValueError('trace_id 已使用')
@@ -249,6 +250,9 @@ def operate(request, target):
 
 def run(request, target, run_id):
     validate(request)
+    if request['operation'] == 'batch-trace':
+        from .batch_identity.workload_receipt import lookup
+        return lookup(request, target)
     if request['operation'] == 'graph-trace':
         from .aclgraph.trace import lookup
         return lookup(request, target)

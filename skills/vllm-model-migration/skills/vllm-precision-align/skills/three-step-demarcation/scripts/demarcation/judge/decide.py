@@ -1,18 +1,18 @@
 """第 3 步原始输出解析与九类定界判定；decide() 保留源脚本口径。"""
 from .verdicts import PRIORITY
-from ..checks.garbage import analyze_garbage
+from ..checks.garbage import chat_evidence, classify, raw_evidence
 from ..checks.markers import analyze_markers
 
 
-def analyze_raw(text, thresholds):
+def analyze_raw(text, request=None):
     markers = analyze_markers(text)
     result = {'text': text}
     result.update(markers)
-    result['garbage'] = analyze_garbage(text, thresholds)
+    result['output_anomaly'] = raw_evidence(text, request)
     return result
 
 
-def analyze_chat(data):
+def analyze_chat(data, request=None):
     try:
         choice = data['choices'][0]
     except Exception:
@@ -24,13 +24,8 @@ def analyze_chat(data):
     return {'content': message.get('content') or '',
             'n_tool_calls': len(message.get('tool_calls') or []),
             'reasoning': reasoning or '',
-            'finish_reason': choice.get('finish_reason')}
-
-
-def _numeric_verdict(raw):
-    if raw.get('garbage', {}).get('is_garbage'):
-        return 'MODEL_NUMERIC'
-    return None
+            'finish_reason': choice.get('finish_reason'),
+            'output_anomaly': chat_evidence(choice, request)}
 
 
 def _tool_parser_verdict(raw, chat):
@@ -46,7 +41,7 @@ def _thinking_parser_verdict(raw, chat):
 
 
 def _service_output_verdict(raw, chat):
-    if raw.get('has_toolcall_text') or raw.get('garbage', {}).get('is_garbage'):
+    if raw.get('has_toolcall_text'):
         return None
     raw_answer = raw.get('content_after_think') if raw.get('think_closed') else raw.get('text', '')
     raw_vis = ''.join(ch for ch in (raw_answer or '') if not ch.isspace())
@@ -58,7 +53,7 @@ def _service_output_verdict(raw, chat):
 
 def _step3_verdicts(raw, chat):
     verdicts = []
-    for verdict in (_numeric_verdict(raw), _tool_parser_verdict(raw, chat),
+    for verdict in (_tool_parser_verdict(raw, chat),
                     _thinking_parser_verdict(raw, chat), _service_output_verdict(raw, chat)):
         if verdict:
             verdicts.append(verdict)
@@ -74,6 +69,9 @@ def decide(step1_fatal, step1_fail, render_ok, raw, chat, has_tools):
         verdicts.append('CHAT_TEMPLATE')
         verdicts.sort(key=PRIORITY.index)
         return verdicts, verdicts[0]
+    output_verdict, _ = classify(raw, chat)
+    if output_verdict:
+        return [*verdicts, output_verdict], (verdicts or [output_verdict])[0]
     if not (raw.get('text') or '').strip():
         verdicts.append('INCONCLUSIVE')  # completions 成功但拿不到原始文本
         verdicts.sort(key=PRIORITY.index)

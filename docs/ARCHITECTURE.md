@@ -108,13 +108,15 @@ model_migration/
 | 迁移任务 | [verify-agent](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/SKILL.md) | 部署或核验已有服务、最终载体注册复验、真实权重功能验证及服务生命周期 | `scripts/verify.py` |
 | 精度任务 | [verify-agent-plus](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/SKILL.md) | 执行原生测量或复核已有结果，记录有效性、可比性和目标结论。定向复测时关联原生评分与同一请求的预测，按张量计划采集 NPU 证据 | `scripts/validator.py` |
 | 精度任务 | [vllm-precision-compare](../skills/vllm-model-migration/skills/vllm-precision-align/skills/vllm-precision-compare/SKILL.md) | 比较 GPU 与 NPU 的总分、分项和可选逐题评分。按相同前文定位首个异常 Token，用同输入 CPU 前向对照 NPU 模块和异常模块内可复测的 API | `scripts/compare.py` |
-| 精度任务 | [three-step-demarcation](../skills/vllm-model-migration/skills/vllm-precision-align/skills/three-step-demarcation/SKILL.md) | 接收普通精度阶段的异常请求并逐题定界，也可独立调用 | `scripts/demarcation.py` |
+| 精度任务 | [three-step-demarcation](../skills/vllm-model-migration/skills/vllm-precision-align/skills/three-step-demarcation/SKILL.md) | 由普通精度阶段按预算委托，也支持独立提交单题请求 | `scripts/demarcation.py` |
 
 独立任务可以直接调用；这不表示把单个子目录复制出去就足够，跨技能定位、公共 Schema 和注册复验等依赖仍须一并满足。
 
 `verify-agent` 另提供可选 msProbe 运行时采集：准备配置及部署摘要 → 实际前端/引擎/worker 挂点 → 会话登记单个请求或一组请求并按请求封存 → 按输出 Token 反查前向及模块/API 文件。指定一次 decode 或冷前缀完整请求时，调度器逐次记录分配，目标层算子实参和 mindie-debugger 数值快照沿同一 forward_id 封存。完整请求的时间线还索引没有接受输出的 prompt 块，并记录每次前向实际消费的 Token。单卡 Eager 批次中的成员共用物理前向的 `forward_id`，各自记录输入行区间、缓存槽位和接受的输出。异步模式还核对 worker 采样对象与引擎提交的身份，允许多个前向同时在途。全部实现归 `verification/runtime/capture/`，直接消费部署报告，不依赖 GPU 基线解析或评测 SDK。输入输出及实际覆盖边界见[运行时采集工具](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)；独立离线验证及固定环境的真实 NPU 验收见[交付记录](MSPROBE_RUNTIME_CAPTURE.md)。
 
 在 FULL 和 PIECEWISE 部署上，前端响应 ID 绑定引擎请求、调度的前向与输出行，各 rank 的 replay 绑定本 rank 捕图对象及单调递增的执行序号。质量和三步定界共用这套查询。第二层从实际采样行取全词表，第三层在首差位置读取捕图前预置的观察点，分段图同时保留段间运行的模块及状态更新。若另启诊断服务，独立核对部署工件、每个 rank 的有序分段结构和目标步的数值复现。[图执行证据与设备范围](TESTING.md#整图和分段图的精度流程)
+
+客户任务可用 `accuracy.continuous_batching` 启用受控并发。质量层保存正式计分请求及每次物理前向的成员，预测层带原同伴重放，张量层将首差位置关联到相应成员的 Token 区间。同步与异步分别检查引擎实际设置，异步另记录提交时是否仍有上一个未完成的前向。[配置与实机验收](../skills/vllm-model-migration/references/continuous-batching.md)
 
 模型预检读取配置声明的层数和类型。加载模型后，worker 用实际文本层实例生成结构清单，并据此核对 msProbe 调用。缓存采集按实际后端类匹配观察点，核验实现源码、挂点和执行模式。普通注意力观察 K/V，GDN 观察卷积与递归状态，单卡同步 Eager 的 MLA 观察融合输入及写入物理槽的压缩 KV 和 RoPE。两种工具通过同一 `forward_id`、层和调用序号关联。遇到未知实现时，回执逐层标出缺失的内部状态并保留已取得的层边界。[后端适配与查询字段](../skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md#单卡同步-eager-的-mla-缓存)
 
@@ -139,15 +141,15 @@ flowchart TD
     A --> H[独立导出：三个交付 JSON]
     E -. 普通评测及客户基线 .-> Q[任务质量对齐]
     Q --> S[客户回执中的质量报告]
-    S -. 有已确认的失败项 .-> T[定界选题并比较首个异常输出位置]
+    S -. 质量报告包含诊断范围 .-> T[定界选题并比较首个异常输出位置]
     T -. 同一前文已定位双端预测首差 .-> X[按单题计划核验并比较模块和算子张量]
     M -. 需要适配回执 .-> R[Agent 按 adapt-agent 完成实现与公开检查]
     R -. 新请求显式续接 .-> M
 ```
 
-普通精度阶段默认对评测回执中的每条 HTTP 异常调用一次三步定界。阶段请求可用 `auto_diagnose: false` 关闭自动调用，也可用 `diagnoses[]` 指定异常请求和部署。阶段回执将评测结果写入 `results`，将单题报告引用写入 `tasks.diagnoses`。例如，服务重放得到 `TOOL_PARSER` 时，`conclusions.demarcation` 可以是 `pass`，同一份回执的 `precision_target` 仍可为 `fail`。客户三层精度比较按各层自己的证据启动。[普通精度阶段回执契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/contract.md#结果和退出码)
+普通精度阶段默认按样本和请求去重后自动定界，优先处理有高置信证据的乱码，阶段预算为 3 次、180 秒。阶段请求可用 `auto_diagnose: false` 关闭自动调用，也可用 `diagnoses[]` 指定异常请求和部署。阶段回执将评测结果写入 `results`，将单题报告引用写入 `tasks.diagnoses`。例如，服务重放得到 `TOOL_PARSER` 时，`conclusions.demarcation` 可以是 `pass`，同一份回执的 `precision_target` 仍可为 `fail`。客户三层精度比较按各层自己的证据启动。[普通精度阶段回执契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/contract.md#结果和退出码)
 
-客户入口按 (evaluator, dataset, subset) 绑定普通评测任务与回执，按工具准备环境和 catalog。质量判断直接消费普通结果。交集内任一分数项未达标即进入 Token 选题。同一题、同一前文的首个预测差异触发 NPU/CPU 诊断。仅全 EvalScope 任务可继续完成三文件交付。
+客户入口按 (evaluator, dataset, subset) 绑定普通评测任务与回执，按工具准备环境和 catalog。质量判断直接消费普通结果。质量报告为已确认的逐题差异和失败分项生成 Token 选题范围，待补身份的题目显式保留。同一题、同一前文的首个预测差异触发 NPU/CPU 诊断。仅全 EvalScope 任务可继续完成三文件交付。
 
 ### 4.2 支持度分流与明确续接
 

@@ -8,7 +8,7 @@ from ...inputs import canonical, dataset
 from ...runtime.evalscope.metrics import check_coverage, check_semantics, raw_unit
 from ..history import original_config, source_run
 from ..native import quality_reviews
-from ..protocol import SCORING_KEYS, prompt_config, stable_ids
+from ..protocol import SCORING_KEYS, prompt_config, sample_index, stable_ids
 from ..projection import read_score, sample_score, subset_metric
 from ..runtime import ordinary as static_conditions
 
@@ -27,6 +27,14 @@ def metric(report, task, name):
     return selected
 
 
+def sample_kind(selector, semantics, unit, direction):
+    semantic_id = semantics.get('semantic_id')
+    concept = semantic_id.split('.')[-2] if isinstance(semantic_id, str) and '.' in semantic_id else selector['name']
+    binary = (concept.casefold() in ('accuracy', 'acc', 'exact_match') and selector['aggregation'] == 'mean'
+              and direction == 'higher' and unit in ('ratio', 'percent'))
+    return 'binary' if binary else 'numeric'
+
+
 def spec_for(metric, reviews):
     selector = metric['identity']
     unit, _ = raw_unit(metric['semantics'])
@@ -39,7 +47,7 @@ def spec_for(metric, reviews):
     matched = aliases & keys
     # 未能唯一定位原生逐题字段时，保留可验证的总分，并标出逐题缺口。
     sample_key = next(iter(matched)) if len(matched) == 1 else native
-    kind = 'binary' if native in ('accuracy', 'acc') and unit == 'ratio' else 'numeric'
+    kind = sample_kind(selector, metric['semantics'], unit, direction)
     return {'selector': selector, 'unit': unit, 'direction': direction,
             'sample_metric': sample_key, 'sample_kind': kind}, len(matched) == 1
 
@@ -161,5 +169,8 @@ def project(source, benchmark, subset, names):
         score['aggregation_identity'] = identity
     inventory = [row['identity'] for row in result['native_details']['metrics']]
     graph = {'graph_execution': result['graph_execution']} if 'graph_execution' in result else {}
+    if 'continuous_batching' in result:
+        graph['continuous_batching'] = result['continuous_batching']
     return {**graph, 'scores': scores, 'native': native, 'available_metrics': inventory, 'gaps': gaps + identity_gaps,
+            'sample_index':sample_index(p, task, identifiers),
             'stable': identifiers, 'static': static_conditions(conditions), 'topology': details.get('topology')}

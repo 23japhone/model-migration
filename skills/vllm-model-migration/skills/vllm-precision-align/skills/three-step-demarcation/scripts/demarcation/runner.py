@@ -4,6 +4,7 @@ from . import inputs
 from . import graph
 from .checks import render as render_checks
 from .checks import request as request_check
+from .checks.garbage import classify, source_evidence
 from .judge import coverage as coverage_judge
 from .judge import decide as decide_judge
 from .judge import verdicts
@@ -69,7 +70,7 @@ def _run_step2(client, contract, model, badcase, render_mode, attempt):
 
 
 def _run_step3(client, contract, model, badcase, max_tokens, temperature,
-               token_ids, text, thresholds, attempt):
+               token_ids, text, attempt):
     prompt = token_ids if token_ids else text
     raw_choice, raw_resp, raw_err = replay.completions(
         client, contract, model, prompt, badcase, max_tokens, temperature)
@@ -79,11 +80,11 @@ def _run_step3(client, contract, model, badcase, max_tokens, temperature,
     evidence_files = {}
     if raw_err is None:
         evidence_files['raw_completion'] = _save(attempt, 'raw_completion.json', raw_resp)
-        raw = decide_judge.analyze_raw(raw_choice.get('text') or '', thresholds)
+        raw = decide_judge.analyze_raw(raw_choice.get('text') or '', badcase)
         raw['finish_reason'] = raw_choice.get('finish_reason')
     if chat_err is None:
         evidence_files['chat_response'] = _save(attempt, 'chat_response.json', chat_resp)
-        chat = decide_judge.analyze_chat(chat_resp)
+        chat = decide_judge.analyze_chat(chat_resp, badcase)
     return raw, chat, raw_err, chat_err, evidence_files
 
 
@@ -110,11 +111,19 @@ def _setup(client, model_hint):
 
 
 def _generation_params(request, badcase):
-    max_tokens = request.get('max_tokens') or badcase.get('max_tokens') or 512
+    max_tokens = request.get('max_tokens') or badcase.get('max_tokens') or badcase.get('max_completion_tokens') or 512
     temperature = request.get('temperature')
     if temperature is None:
         temperature = badcase.get('temperature', 0)
     return max_tokens, temperature
+
+
+def _bind_output_comparison(raw, chat, request, badcase, mode, ledger):
+    if raw is None or chat is None:
+        return
+    raw['source_output_anomaly'] = source_evidence(request.get('observation'), badcase)
+    raw['comparison_gap'] = replay.comparison_gap(mode, ledger, badcase)
+    _, raw['output_anomaly_reason'] = classify(raw, chat)
 
 
 def _conclude(step1_fatal, step1_fail, render_ok, raw, chat, raw_err, chat_err,
@@ -144,7 +153,6 @@ def run(request, parent, run_id):
         bound = inputs.bind(request)
         badcase = bound['badcase']
         profile = verdicts.load_profile()
-        thresholds = profile['thresholds']['garbage']
         advice = profile['advice']
 
         step1_items, step1_fatal = request_check.step1_check_request(badcase)
@@ -162,7 +170,8 @@ def run(request, parent, run_id):
             _run_step2(client, contract, model, badcase, request.get('render_mode', 'auto'), attempt)
         raw, chat, raw_err, chat_err, step3_evidence = \
             _run_step3(client, contract, model, badcase, max_tokens, temperature,
-                       token_ids, text, thresholds, attempt)
+                       token_ids, text, attempt)
+        _bind_output_comparison(raw, chat, request, badcase, mode, client.ledger)
         evidence_files.update(step3_evidence)
         evidence_files['request_ledger'] = _save(attempt, 'request-ledger.json', client.ledger)
 
@@ -203,6 +212,13 @@ def run(request, parent, run_id):
     return evidence.finish(manifest, 'failed')
 
 
+def _historical_verdict(report, fatal, failed, render_ok, raw, chat, has_tools):
+    if (raw.get('garbage') and 'output_anomaly' not in raw
+            and report.get('primary') in verdicts.VERDICTS and isinstance(report.get('verdict'), list)):
+        return report['verdict'], report['primary']
+    return decide_judge.decide(fatal, failed, render_ok, raw, chat, has_tools)
+
+
 def analyze(request, parent, run_id):
     attempt, manifest = evidence.begin(parent, request, run_id, 'analyze')
     try:
@@ -218,8 +234,7 @@ def analyze(request, parent, run_id):
         step1_fail = any(item.get('level') == 'FAIL' for item in step1.get('items', []))
         render_ok = render.get('ok', False)
         has_tools = report.get('has_tools', False)
-        verdict_list, primary = decide_judge.decide(
-            step1_fatal, step1_fail, render_ok, raw, chat, has_tools)
+        verdict_list, primary = _historical_verdict(report, step1_fatal, step1_fail, render_ok, raw, chat, has_tools)
         advice = verdicts.load_profile()['advice']
         manifest['conclusions']['demarcation'] = 'pass' if primary != 'INCONCLUSIVE' else 'review_required'
         manifest['detailed_report'] = {

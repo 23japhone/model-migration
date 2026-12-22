@@ -57,6 +57,12 @@ def applicable(manifest,key,requested):
     return result
 
 
+def demarcation(manifest):
+    rows = manifest['tasks'].get('diagnoses', {}).values()
+    return verdict([row.get('conclusions', {}).get('demarcation', 'not_evaluated')
+                    for row in rows if row.get('reason') != 'superseded'])
+
+
 def conclude(manifest):
     status=execution_status(manifest)
     manifest['status']=status
@@ -67,9 +73,7 @@ def conclude(manifest):
     manifest['conclusions']['precision_testing']='pass' if status=='completed' else ('fail' if status=='failed' else 'review_required')
     manifest['conclusions']['comparability']=applicable(manifest,'comparability','baseline_requested')
     manifest['conclusions']['precision_target']=applicable(manifest,'precision_target','targets_requested')
-    manifest['conclusions']['demarcation']=verdict([
-        row.get('conclusions',{}).get('demarcation','not_evaluated')
-        for row in manifest['tasks'].get('diagnoses',{}).values()])
+    manifest['conclusions']['demarcation']=demarcation(manifest)
     targets=[row for row in rows if row.get('targets_requested')]
     targets_pass=all(row.get('conclusions',{}).get('precision_target')=='pass' for row in targets)
     manifest['success']=status=='completed' and manifest['conclusions']['evaluation_validity']=='pass' and targets_pass

@@ -274,7 +274,7 @@ def handoff_content(value, handoff, key):
         raise ValueError('handoff schema 无效')
     fields = {'preparation': ('run_id','uncovered'),
               'migration': ('tasks','route','deployment','uncovered'),
-              'precision': ('task_id','run_id','status','tasks','results','resources','uncovered')}[key]
+              'precision': ('task_id','run_id','status','tasks','results','resources','uncovered','auto_diagnosis')}[key]
     if any(handoff.get(k) != value.get(k) for k in fields):
         raise ValueError('handoff 内容或身份与阶段 manifest 不一致')
     if key == 'preparation':

@@ -21,7 +21,8 @@ def rank_forward(root, folder, step, member, history):
     path = folder / f"rank{member['rank']}-{fid}.json"
     frame = state.read(path)
     if (frame['step'] != step or frame['rank'] != member['rank'] or frame['pid'] != member['pid']
-            or frame['batch_ids'] != [step['internal_id']] or frame['padded_tokens'] < step['count']):
+            or set(frame['batch_ids']) != set(step.get('members', [step['internal_id']]))
+            or len(set(frame['batch_ids'])) != len(frame['batch_ids']) or frame['padded_tokens'] < step['count']):
         raise ValueError('图重放与实际 rank、请求行或广播调度不符')
     mode = frame['graph_mode']
     if frame['replay_errors'] or mode != member['graph']['requested_mode']:

@@ -19,7 +19,7 @@ def verify_worker(ready):
         from ..parallel.precision import verify_workers
         return verify_workers(ready, 'token_prediction')
     if (ready.get('token_prediction') is not True or ready.get('mode') not in ('eager', 'aclgraph')
-            or ready.get('synchronous') is False):
+            or (ready.get('synchronous') is False and not ready.get('continuous_batching'))):
         raise ValueError('需要支持 token_prediction 的单卡同步 Eager worker')
 
 
@@ -34,7 +34,8 @@ def check_scheduling(root, ready, expected_ranks):
     for field in ('pid', 'namespace', 'start_ticks', 'adapter_files', 'capture_protocol'):
         if field not in identity or engine.get(field) != identity[field]:
             raise ValueError('引擎调度回执与已核验的引擎身份不符：' + field)
-    observed = scheduling_value(engine, 'async_scheduling', '引擎')
+    expected_async = ready.get('continuous_batching', {}).get('scheduling_mode') == 'async'
+    observed = scheduling_value(engine, 'async_scheduling', '引擎', expected_async)
     members = ready.get('rank_workers', [ready])
     ranks = [member.get('rank') for member in members]
     if ranks != list(range(expected_ranks)):
@@ -42,16 +43,18 @@ def check_scheduling(root, ready, expected_ranks):
     workers = []
     for member in members:
         rank = member['rank']
-        actual = scheduling_value(member, 'use_async_scheduling', f'rank {rank}')
+        if member.get('continuous_batching') != ready.get('continuous_batching'):
+            raise ValueError(f'rank {rank} 的批处理配置与输出 rank 不同')
+        actual = scheduling_value(member, 'use_async_scheduling', f'rank {rank}', expected_async)
         workers.append({'rank': rank, 'pid': member['pid'], 'use_async_scheduling': actual})
     verify_worker(ready)
     return {'engine': {'pid': engine['pid'], 'async_scheduling': observed}, 'workers': workers}
 
 
-def scheduling_value(record, field, role):
+def scheduling_value(record, field, role, expected=False):
     actual = record.get(field, '缺失')
-    if actual is not False:
-        raise ValueError(f'{role} 要求 {field}=False，实际为 {actual!r}')
+    if actual is not expected:
+        raise ValueError(f'{role} 要求 {field}={expected}，实际为 {actual!r}')
     return actual
 
 
@@ -89,7 +92,9 @@ def prediction(folder, mapped, tokens, index, ready, *, request_folder=None):
 
 
 def verify_forward(folder, ready, frame, mapped):
-    if ready.get('capture_protocol') == 2 and (frame['batch_row'] != 0 or frame['rank'] != ready.get('output_rank', 0)):
+    from ..adapters.batch.workload_trace import member_metadata
+    row = member_metadata(frame)['batch_row'] if ready.get('continuous_batching') else 0
+    if ready.get('capture_protocol') == 2 and (frame['batch_row'] != row or frame['rank'] != ready.get('output_rank', 0)):
         raise ValueError('预测向量的生产 rank 或请求行与部署不同')
     if frame != read(folder / (frame['forward_id'] + '.json')):
         raise ValueError('采样行与原始前向不同')

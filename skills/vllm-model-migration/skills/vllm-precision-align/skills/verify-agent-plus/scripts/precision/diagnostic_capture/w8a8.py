@@ -20,8 +20,8 @@ def bind(diagnostic, observed, topology, request):
     if source:
         trace = bound(source)
         if (trace['requested_mode'] not in MODES or declared(command) != trace['requested_mode']
-                or trace['tp_size'] != topology['tp_size'] or topology['tp_size'] not in (1, 2)):
-            raise ValueError('W8A8 图诊断需要与原图一致的 FULL 或 PIECEWISE 及 TP1 或 TP2')
+                or trace['tp_size'] != topology['tp_size'] or topology['tp_size'] not in (1, 2, 4, 8)):
+            raise ValueError('W8A8 图诊断需要与原图一致的 FULL 或 PIECEWISE 及 TP1、TP2、TP4 或 TP8')
     elif '--enforce-eager' not in command:
         raise ValueError('W8A8 Eager 诊断要求实际启动命令启用 Eager')
     if topology['tp_size'] > 1 and request['level'] == 'L1':

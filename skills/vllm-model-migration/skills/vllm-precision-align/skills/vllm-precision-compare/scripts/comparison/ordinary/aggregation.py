@@ -4,7 +4,7 @@ from decimal import Decimal
 from statistics import median
 
 from ..samples import numeric, sample_index, sample_score
-from .units import gpu_sample, gpu_value
+from ..units import gpu_sample, gpu_value
 
 
 def reduction(spec):

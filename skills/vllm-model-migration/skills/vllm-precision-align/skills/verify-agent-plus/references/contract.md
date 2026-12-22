@@ -92,13 +92,21 @@ EvalScope 在固定输出预算下保留原生评分：HTTP `finish_reason=lengt
 
 针对 GPU 基线的指定 EvalScope scope，另见[任务质量测量与只读复核](quality-measurement.md)。
 
+## 输出异常预筛和只读复筛
+
+评测使用同一规则检查已绑定样本的原始 HTTP 正文和推理字段。EvalScope 核对原生响应编号、请求消息及预测内容，AISBench 使用唯一匹配的原生预测文本。匹配有歧义的记录保留覆盖缺口。识别局部的控制字符簇、替换字符簇及持续相邻精确重复。数值或标点构成的重复、请求内已有的字面片段、结构化内容内的重复以及弱特征只记待复核，普通评测分数与截断结论独立保留。单字段超过 32,768 个字符时分别检查首尾 16,384 个字符，记录覆盖缺口。
+
+`anomalies` 中的 `garbage_output` 携带版本化 `observation`、命中字段及区间、原始响应路径和摘要。 `detailed_report.anomaly_screen` 记录各评测项的检查范围、支持的记录与弱特征。精度 `analyze` 可从已完成原始尝试的冻结 HTTP、样本映射和部署交接重新预筛，结果保存在当次复核回执，来源回执与评分继续保留。
+
 ## Token 定向重跑
 
 `validator.py --action token-run --request /abs/request.json --work-root /abs/output --run-id ID` 消费 `schema_version="1.0"`、首轮的完整 `native_request`、质量报告和阶段选题的 `quality_report`、`selection` 两份 path/sha256 引用。请求中的原生协议须与首轮 NPU 质量测量一致。
 
-首题开始前，`token-run` 对保留的服务执行一次 `capture-session check`。引擎和所有预期 rank 均须有当前进程的同步调度回执。检查结果写入 `detailed_report.token_scheduling`。证据不足时返回 `blocked`，记录原因，整批题目均不发送推理请求。每题 `arm` 时再次核对进程身份和调度模式。
+对声明 `diagnostic_scopes` 的质量报告，复测核对每道题的稳定 ID、子集、指标和触发依据。报告目标为 `review_required` 时，已核验的翻转仍可定向重跑。历史报告沿用失败分项和名册的核验方式。
 
-评测器通过准备回执将稳定题号映射到原生 subset/index，核对原生样本的提示、few-shot 和答案。在已准备的 NPU 服务上按题取得独立租约，关联实际 HTTP、worker 预测和原生 review。复测支持单卡或单机纯 TP 的同步、单请求、非流式文本贪心生成。选用 FULL 或 PIECEWISE 时，按响应和各 rank 核实实际图重放。多卡时逐 rank 核对同一次前向，由输出 rank 提供完整有效词表预测。每次只接受一个成功的正式生成请求。输出 `evidence.token_bundle` 绑定成功采集的单题记录。已取得预测、同轮评分不可用时，评分回执写明 `status=unavailable` 和原因，逐 Token 比较继续。当个别题失败，进程以非零结束，`detailed_report.case_errors` 逐项列明原因。只有前后服务和资产仍一致时才发布成功题的包。
+首题开始前，`token-run` 对保留的服务执行一次 `capture-session check`。引擎和所有预期 rank 均须提供与本次配置相符的调度回执。默认核对同步调度，受控混批选用 `async` 时核对异步调度。检查结果写入 `detailed_report.token_scheduling`。证据不足时返回 `blocked`，记录原因，整批题目均不发送推理请求。每题 `arm` 时再次核对进程身份和调度模式。
+
+评测器通过准备回执将稳定题号映射到原生 subset/index，核对原生样本的提示、few-shot 和答案。在已准备的 NPU 服务上按题取得独立租约，关联实际 HTTP、worker 预测和原生 review。复测使用单卡或单机纯 TP 的非流式文本贪心生成，默认逐题同步执行。首轮保存了受控批次时，按原请求的相对到达时间提交目标及同伴，核对每步成员、有效行和接受位置。现场复现结果见 `batch-replay.json`。选用 FULL 或 PIECEWISE 时，按响应和各 rank 核实实际图重放。多卡时逐 rank 核对同一次前向，由输出 rank 提供完整有效词表预测。每道目标题绑定一个成功的正式评分响应，同伴响应单独用于核对批次。输出 `evidence.token_bundle` 绑定成功采集的单题记录。已取得预测、同轮评分不可用时，评分回执写明 `status=unavailable` 和原因，逐 Token 比较继续。当个别题失败，进程以非零结束，`detailed_report.case_errors` 逐项列明原因。只有前后服务和资产仍一致时才发布成功题的包。[连续批处理验收](../../../../../references/continuous-batching.md)
 
 ## 张量定向重跑
 

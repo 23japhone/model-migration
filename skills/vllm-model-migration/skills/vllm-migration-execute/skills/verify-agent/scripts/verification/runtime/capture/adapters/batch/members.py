@@ -86,7 +86,12 @@ def publish_frontend(folder, trace, external):
 def engine_folder(request):
     group = active()
     if group is None:
-        return state.active()
+        folder = state.active()
+        if folder and (state.root() / 'continuous-batch.json').exists():
+            frontend = folder / 'frontend.json'
+            if not frontend.exists() or state.read(frontend)['external_id'] != request.external_req_id:
+                return None
+        return folder
     if not request.external_req_id:
         return None
     trace = resolve(group, 'external', request.external_req_id)

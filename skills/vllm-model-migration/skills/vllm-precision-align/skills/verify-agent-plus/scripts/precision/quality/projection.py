@@ -31,7 +31,10 @@ def aggregate(metric, reviews):
 def sample_score(values, spec):
     value = values.get(spec['sample_metric'])
     if spec['sample_kind'] == 'binary':
-        if type(value) is bool or number(value) and value in (0, 1):
+        positive = 100 if spec.get('unit') == 'percent' else 1
+        if type(value) is bool:
+            return int(value) * positive
+        if number(value) and value in (0, positive):
             return int(value)
         raise ValueError('原生逐题结果缺少声明的二元指标')
     if not number(value):

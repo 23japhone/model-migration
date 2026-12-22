@@ -4,6 +4,29 @@
 
 ## 当前验证基准
 
+### 连续批处理的三层精度对齐
+
+在仓库根分别运行以下离线回归。第一组覆盖同步与异步参数传递、原生逐题计分与重试、非零成员行、TP 布局缺项及乱序回收。第二组从搬运后的 GPU 包重读真实文件，包括无输出的 prefill 块及接受步的全词表文件。
+
+```bash
+python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_continuous*.py' -v
+python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_native_token_import.py' -v
+```
+
+实机分别记录共享前向、成员进出和提交重叠。执行三层验收时保留每个配置的原件、数值结果及未覆盖原因。[实机配置矩阵与逐层判据](../skills/vllm-model-migration/references/continuous-batching.md)
+
+### 通用逐题精度对齐
+
+2026-12-09，逐题精度改动 `bf1f734` 完成离线验证并合入本地 `dev`（`f1dd259`）。执行 `python3 -B -m unittest discover -s tests/vllm-model-migration -p 'test_*.py' -v`，共 1420 项，1415 项通过，5 项因本机缺少可选 msProbe 或 MindIE Debugger 跳过。结构审计为 0 错误、640 条软提示，25 个公开入口的 `--help` 检查通过。
+
+公开链路用例复核 200 道题的原生回执，确认等分时仍记录双向翻转，按逐题阈值判定并将四道差异题交给 Token 阶段。其他用例覆盖多子集重号、冻结数据和选样摘要、零及部分配对、连续指标、缺整份数据集回执、待复核场景的重放和续接，以及改善题从有效 Token 首差进入张量诊断。设备上的原生采集和复测需单独验收。 [逐题判定与回执契约](../skills/vllm-model-migration/references/task-quality.md)
+
+### 输出异常预筛与自动定界
+
+2026-12-09，功能提交 `676e17e` 合入本地 `dev`（`c8fb943`）。Python 3.12.12 执行 `python3 -B -m unittest discover -s tests/vllm-model-migration -q`，共 1412 项，1407 项通过、5 项跳过。结构审计为 0 个错误、632 条软提示。公开入口与搬迁专项 18 项通过。
+
+[诊断和定界专项](#普通精度评测与三步定界的独立汇总)分别通过 39 项和 41 项。离线用例覆盖正常结构化输出、重复与控制字符异常、HTTP 响应乱序时的题号关联、原始生成复现、重放预算耗尽和旧回执只读复筛。目标机上用新版重新检查 GSM8K 200 题的命中数与客户 `--task` 后处理耗时仍待验收。[输出异常预筛契约](../skills/vllm-model-migration/skills/vllm-precision-align/skills/verify-agent-plus/references/contract.md#输出异常预筛和只读复筛) · [定界与预算契约](../skills/vllm-model-migration/skills/vllm-precision-align/references/contract.md)
+
 ### 缺省 GSM8K 内置配方
 
 2026-12-08，功能提交 `e322ee1` 合入本地 `dev`（`859a0d0`）。数据集与正式 catalog 绑定专项共 51 项通过。回归覆盖首次选用内置配方、完成后复用准备回执、下载失败后显式续接，以及显式 `preparation` 和 `default_local` 的优先级。测试替换 HTTPS 响应和 EvalScope 原生 catalog 调用，实际执行数据落盘、解压和准备回执核验。目标机真实下载及原生评测仍待验收。[客户数据准备契约](../skills/vllm-model-migration/references/customer-observations.md#原生数据集目录)
@@ -13,7 +36,7 @@ python3.12 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t t
 python3.12 -B -m unittest discover -s tests/vllm-model-migration/evaluation -t tests/vllm-model-migration -p 'test_prepared_catalog.py' -q
 ```
 
-同一代码树运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -q`，1394 项通过、5 项跳过。结构审计 0 个错误、626 条软提示。
+缺省 GSM8K 配方合入时，运行 `python3.12 -B -m unittest discover -s tests/vllm-model-migration -q`，1394 项通过、5 项跳过。结构审计 0 个错误、626 条软提示。
 
 ### 独立 EvalScope 容器
 

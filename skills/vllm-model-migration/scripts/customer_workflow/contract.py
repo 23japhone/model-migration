@@ -10,8 +10,8 @@ from .defaults.policy import CONTAINER, DATASETS, REPOSITORY, container_name, un
 
 FIELDS = {
     'model': ('model_repository_id', 'path', 'model_name'),
-    'environment': ('image_name', 'container_name', 'available_npu_devices', 'execution_mode', 'graph_diagnostic_bytes'),
-    'accuracy': ('datasets', 'gpu_baselines', 'token_alignment', 'tensor_alignment', 'max_output_tokens'),
+    'environment': ('image_name', 'container_name', 'available_npu_devices', 'execution_mode', 'graph_diagnostic_bytes', 'scheduling_mode'),
+    'accuracy': ('datasets', 'gpu_baselines', 'token_alignment', 'tensor_alignment', 'max_output_tokens', 'continuous_batching'),
 }
 FILES = ('benchmark_plan.json', 'accuracy_plan.json', 'deployment.json')
 
@@ -79,6 +79,8 @@ def model(value):
 
 
 def environment(value):
+    if not default(value['scheduling_mode']) and value['scheduling_mode'] not in ('sync', 'async'):
+        raise ValueError('environment.scheduling_mode 须为 sync 或 async')
     mode = value['execution_mode']
     if not default(mode) and mode not in ('eager', 'FULL', 'PIECEWISE'):
         raise ValueError('environment.execution_mode 须为 eager、FULL 或 PIECEWISE')
@@ -139,6 +141,11 @@ def dataset_list(items, check):
 
 
 def accuracy(value):
+    batch = value['continuous_batching']
+    if not default(batch):
+        if not isinstance(batch, dict) or batch.keys() - {'max_in_flight'}:
+            raise ValueError('accuracy.continuous_batching 需要对象，可指定 max_in_flight')
+        value['continuous_batching'] = {'max_in_flight': integer(batch.get('max_in_flight', 2), 'max_in_flight', 2)}
     if not default(value['max_output_tokens']):
         integer(value['max_output_tokens'], 'accuracy.max_output_tokens', maximum=8192)
     if not unspecified(value['token_alignment']):
@@ -171,13 +178,15 @@ def validate(raw):
 def normalize(raw):
     """在合法声明上应用静态默认；也用于保留原 inputs 快照语义。"""
     value = validate(raw)
-    for key in ('execution_mode', 'graph_diagnostic_bytes'):
+    if not default(value['accuracy']['continuous_batching']) and default(value['environment']['scheduling_mode']):
+        value['environment']['scheduling_mode'] = 'sync'
+    for key in ('execution_mode', 'graph_diagnostic_bytes', 'scheduling_mode'):
         if default(value['environment'][key]):
             del value['environment'][key]
     if default(value['environment']['container_name']):
         value['environment']['container_name'] = container_name(value['model']['model_name'])
     accuracy = value['accuracy']
-    for key in ('gpu_baselines', 'token_alignment', 'tensor_alignment', 'max_output_tokens'):
+    for key in ('gpu_baselines', 'token_alignment', 'tensor_alignment', 'max_output_tokens', 'continuous_batching'):
         if default(accuracy[key]):
             del accuracy[key]
     if default(accuracy['datasets']):

@@ -207,6 +207,39 @@ class NativeTokenImport(unittest.TestCase):
                 refs.append({**self.put(self.folder/name,frame),'path':name})
             record['graph_forwards'].append({'forward_id':fid,'ranks':refs})
 
+    def test_mixed_graph_round_trip_and_wrong_peer_on_an_accepted_frame(self):
+        self.make_graph_export()
+        config = self.record['gpu_engine']['compilation_config']
+        config['cudagraph_capture_sizes'] = [2, 4]
+        self.record.update(workload_mode='mixed', membership_changed=True, batch_forwards=[])
+        for i, step in enumerate(self.record['graph_forwards']):
+            refs = []
+            for rank, source in enumerate(step['ranks']):
+                path = self.folder / source['path']
+                row = json.loads(path.read_bytes())
+                count = len(row['positions'])
+                peer = 'first-peer' if i == 0 else 'next-peer'
+                row.update(count=count, batch_members=[peer, row['trace_id']], batch_row=1,
+                           token_range=[1, 1+count], packed_logits_index=count, batch_num_tokens=count+1)
+                row['graph_execution']['descriptor'].update(num_reqs=2, num_tokens=4 if i == 0 else 2)
+                source.update(sha256=self.put(path, row)['sha256'])
+                physical = f'rank-{rank}/forward-{i}.json'
+                refs.append({**self.put(self.folder/physical,row), 'path':physical})
+                if i:
+                    frame = self.record['native_forwards'][i-1]['ranks'][rank]
+                    dest = self.folder / frame['path']
+                    frame['sha256'] = self.put(dest, {**json.loads(dest.read_bytes()), **row})['sha256']
+            self.record['batch_forwards'].append({'forward_id':step['forward_id'], 'ranks':refs})
+        rows, issues = self.load_record()
+        self.assertFalse(issues)
+        self.assertNotIn('capture_gaps', next(iter(rows.values())))
+        ref = self.record['batch_forwards'][1]['ranks'][0]
+        path = self.folder / ref['path']
+        row = json.loads(path.read_bytes())
+        row['batch_members'][0] = 'unexpected-peer'
+        ref['sha256'] = self.put(path, row)['sha256']
+        self.assert_gap()
+
     def test_original_graph_trace_required_including_non_output_prefill_and_all_ranks(self):
         self.make_graph_export()
         self.assertFalse(self.load_record()[1])
