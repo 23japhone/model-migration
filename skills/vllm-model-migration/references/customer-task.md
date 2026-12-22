@@ -144,7 +144,7 @@ python3 -B "$MIGRATION_SKILL_ROOT/scripts/migrate.py" --task task.json --work-ro
 
 ## 精度方案
 
-普通精度测试固定 few_shot_num=0、temperature=0、top_p=1、seed=42、eval_batch_size=1，max_tokens 取 accuracy.max_output_tokens（默认 8192），stream=false、n=1、retries=1、model_args.max_retries=0、rule judge。支持 enable_thinking 时关闭，不支持时记录能力。用原生 loader 得到实际样本并以本模型 tokenizer 计算 prompt 长度；上下文不足明确阻塞，保留原输入和任务声明的输出预算。
+普通精度测试默认 `eval_batch_size=1`。启用 `accuracy.continuous_batching` 后，EvalScope 的 `eval_batch_size` 取 `max_in_flight`，传入 `{}` 时取 2。其余生成和评分条件为 few_shot_num=0、temperature=0、top_p=1、seed=42，max_tokens 取 accuracy.max_output_tokens（默认 8192），stream=false、n=1、retries=1、model_args.max_retries=0、rule judge。支持 enable_thinking 时关闭，不支持时记录能力。用原生 loader 得到实际样本并以本模型 tokenizer 计算 prompt 长度；上下文不足明确阻塞，保留原输入和任务声明的输出预算。
 
 每个数据集/子集生成独立评测项，使用真实原文件前 min(N,行数) 或全部样本身份。不得自改原生模板、答案解析或评分器。多个数据集完整汇总，同一数据集的子集在条件相同后合并到交付对象。输入端重复数据集名称拒绝。
 

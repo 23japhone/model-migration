@@ -104,9 +104,9 @@ EvalScope 在固定输出预算下保留原生评分：HTTP `finish_reason=lengt
 
 对声明 `diagnostic_scopes` 的质量报告，复测核对每道题的稳定 ID、子集、指标和触发依据。报告目标为 `review_required` 时，已核验的翻转仍可定向重跑。历史报告沿用失败分项和名册的核验方式。
 
-首题开始前，`token-run` 对保留的服务执行一次 `capture-session check`。引擎和所有预期 rank 均须有当前进程的同步调度回执。检查结果写入 `detailed_report.token_scheduling`。证据不足时返回 `blocked`，记录原因，整批题目均不发送推理请求。每题 `arm` 时再次核对进程身份和调度模式。
+首题开始前，`token-run` 对保留的服务执行一次 `capture-session check`。引擎和所有预期 rank 均须提供与本次配置相符的调度回执。默认核对同步调度，受控混批选用 `async` 时核对异步调度。检查结果写入 `detailed_report.token_scheduling`。证据不足时返回 `blocked`，记录原因，整批题目均不发送推理请求。每题 `arm` 时再次核对进程身份和调度模式。
 
-评测器通过准备回执将稳定题号映射到原生 subset/index，核对原生样本的提示、few-shot 和答案。在已准备的 NPU 服务上按题取得独立租约，关联实际 HTTP、worker 预测和原生 review。复测支持单卡或单机纯 TP 的同步、单请求、非流式文本贪心生成。选用 FULL 或 PIECEWISE 时，按响应和各 rank 核实实际图重放。多卡时逐 rank 核对同一次前向，由输出 rank 提供完整有效词表预测。每次只接受一个成功的正式生成请求。输出 `evidence.token_bundle` 绑定成功采集的单题记录。已取得预测、同轮评分不可用时，评分回执写明 `status=unavailable` 和原因，逐 Token 比较继续。当个别题失败，进程以非零结束，`detailed_report.case_errors` 逐项列明原因。只有前后服务和资产仍一致时才发布成功题的包。
+评测器通过准备回执将稳定题号映射到原生 subset/index，核对原生样本的提示、few-shot 和答案。在已准备的 NPU 服务上按题取得独立租约，关联实际 HTTP、worker 预测和原生 review。复测使用单卡或单机纯 TP 的非流式文本贪心生成，默认逐题同步执行。首轮保存了受控批次时，按原请求的相对到达时间提交目标及同伴，核对每步成员、有效行和接受位置。现场复现结果见 `batch-replay.json`。选用 FULL 或 PIECEWISE 时，按响应和各 rank 核实实际图重放。多卡时逐 rank 核对同一次前向，由输出 rank 提供完整有效词表预测。每道目标题绑定一个成功的正式评分响应，同伴响应单独用于核对批次。输出 `evidence.token_bundle` 绑定成功采集的单题记录。已取得预测、同轮评分不可用时，评分回执写明 `status=unavailable` 和原因，逐 Token 比较继续。当个别题失败，进程以非零结束，`detailed_report.case_errors` 逐项列明原因。只有前后服务和资产仍一致时才发布成功题的包。[连续批处理验收](../../../../../references/continuous-batching.md)
 
 ## 张量定向重跑
 

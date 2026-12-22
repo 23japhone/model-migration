@@ -11,20 +11,20 @@
 | 同步连续批处理 | 原生 EvalScope 并发评分。按原生样本和 response ID 联结 HTTP 尝试、预测和 review | 携带有共享前向的同伴重新发送请求。检查实际成员顺序、输入、位置和选词行 | 重放首差步前的批次，选中非零成员行，核对模块输入输出或实际后端调用 |
 | 异步连续批处理 | 另核对引擎与全部 worker 的实际 async 设置。至少一个提交有 previous_pending，才能验收重叠 | 用每次执行的采样状态对象关联延迟返回、输出 rank 候选和调度器接受的 Token | 在队列实际重叠的负载中复现第二层前文和批次。缺少重叠时记录未观察到 |
 | FULL、PIECEWISE | 对正式计分响应核对每个 rank 的实际图调用，记录回退 | 核对每步有效行、图描述和 replay。填充行不参与 Token 对比 | 核对同模式实际 replay。FULL 验整图，PIECEWISE 验分段和图外调用。GPU 与 NPU 的图 ID 分别在各自进程内解释 |
-| TP2、TP4、TP8 | 每个 rank 的 PID、请求布局、有效 Token 范围均须一致 | 仅输出 rank 的实际全词表行供比较。其余 rank 提供同前向输入证据 | RowParallel 验完整组通信操作数，ColumnParallel 验本地分片与实际 gather。依次移除一个 rank 做负例 |
+| TP2、TP4、TP8 | 每份布局回执的 PID 须匹配该 rank 的就绪 worker。各 rank 应记录同一次前向的相同成员顺序和有效 Token 范围 | 仅输出 rank 的实际全词表行供比较。其余 rank 提供同前向输入证据 | RowParallel 验完整组通信操作数，ColumnParallel 验本地分片与实际 gather。依次移除一个 rank 做负例 |
 | 普通 Attention、GDN | 使用原模型服务和同一原生评分器 | 检查含 prefill、decode 以及伴随请求提前结束的样本 | Attention 核对目标查询区间、页表、读长和槽位。GDN 检查卷积和递归的输入状态、行选择、分段边界及写回，实际路由无法绑定的调用保留缺项 |
 | 静态、动态 W8A8 Dense | 固定实际量化方式、计算 dtype 和权重清单 | 比较同一前文的原始 logits、处理后分布及接受 Token | 静态检查输入 scale、权重和 dequant scale。动态另核对逐 Token scale 与同一 GEMM，验证非零成员行及跨 rank 操作数 |
 
-第三层的客户入口在 NPU 上重新执行目标步，并使用 CPU 参考比较。Eager 的 L0 观察模块输入输出，L1 对实际超差的调用使用 msProbe 原生 `acc_check`。图内执行核验捕图时布置的观察点及实际 replay。Attention 的 KV 或 GDN 的状态证据需要对应后端的数值快照。独立 GPU/NPU 张量采集和逐题 HTTP 三步定界各有单独的运行契约。[第三层契约](../skills/vllm-precision-align/references/tensor.md) · [运行时采集](../skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md)
+第三层的客户入口在 NPU 上重新执行目标步，并使用 CPU 参考比较。Eager 的 L0 观察模块输入输出，L1 对实际超差的调用使用 msProbe 原生 `acc_check`。图内执行核验捕图时布置的观察点及实际 replay。Attention 的 KV 或 GDN 的状态证据需要对应后端的数值快照。独立 GPU/NPU 张量采集按冻结的张量计划运行。HTTP 三步定界按原题请求检查模板、解析与模型原始输出。确认同伴和批次是否复现时查看本次三层对齐的批次回执。[第三层契约](../skills/vllm-precision-align/references/tensor.md) · [运行时采集](../skills/vllm-migration-execute/skills/verify-agent/references/runtime-capture.md) · [HTTP 三步定界](../skills/vllm-precision-align/skills/three-step-demarcation/SKILL.md)
 
 ### NPU 执行
 
 在实际任务的 `environment` 对象填写 `execution_mode` 和 `scheduling_mode`，在 `accuracy` 对象添加 `"continuous_batching": {"max_in_flight": 2}`。保持模型、数据、生成预算和容差在两端一致。选至少三个长度不同的样本以观察成员加入或退出，至少一个生成多个 Token。单题或多个 HTTP 请求从头到尾串行的运行只能提供单请求证据。
 
-在仓库根目录执行以下命令，将环境变量设置为本次的绝对路径和唯一运行标识。先查看静态计划，再在分配好的目标机执行已准备好的 context。
+将 `MIGRATION_SKILL_ROOT` 指向完整 `vllm-model-migration` 目录。其余环境变量使用本次任务文件、工作目录、context 的绝对路径和唯一运行标识。先查看静态计划，再在分配好的目标机执行已准备好的 context。
 
 ```sh
-entry=skills/vllm-model-migration/scripts/migrate.py
+entry="$MIGRATION_SKILL_ROOT/scripts/migrate.py"
 python3 -B "$entry" --task "$TASK" --work-root "$WORK" --run-id "$RUN" --plan
 python3 -B "$entry" --task "$TASK" --context "$CONTEXT" --work-root "$WORK" --run-id "$RUN"
 ```
@@ -37,10 +37,10 @@ python3 -B "$entry" --task "$TASK" --context "$CONTEXT" --work-root "$WORK" --ru
 
 ### GPU 参考
 
-`gpu_collect.py` 的默认路径逐题独立重放。需要实测混批参考时，在 `--engine-config` 的 JSON 中增加 `"continuous_batching": {"max_in_flight": 2, "scheduling_mode": "async"}`，也可选 `sync`。目标和同伴合计至少两个请求。若只选中一道差异题，可在该配置对象的 `companions` 数组中提供冻结的 `prompt_token_ids` 和可选 `generation_config`。这些同伴参与实际调度，逐题预测包只交付目标样本。按所选执行模式配置 `compilation_config`。从 GPU 主机的仓库根执行：
+`gpu_collect.py` 的默认路径逐题独立重放。需要实测混批参考时，在 `--engine-config` 的 JSON 中增加 `"continuous_batching": {"max_in_flight": 2, "scheduling_mode": "async"}`，也可选 `sync`。目标和同伴合计至少两个请求。若只选中一道差异题，可在该配置对象的 `companions` 数组中提供冻结的 `prompt_token_ids` 和可选 `generation_config`。这些同伴参与实际调度，逐题预测包只交付目标样本。按所选执行模式配置 `compilation_config`。在 GPU 主机上将 `MIGRATION_SKILL_ROOT` 指向同一版本的完整 Skill，再执行：
 
 ```sh
-verify=skills/vllm-model-migration/skills/vllm-migration-execute/skills/verify-agent/scripts
+verify="$MIGRATION_SKILL_ROOT/skills/vllm-migration-execute/skills/verify-agent/scripts"
 python3 -B "$verify/gpu_collect.py" --request "$REQUEST" --model "$MODEL" --devices "$DEVICES" --engine-config "$ENGINE" --output "$GPU_OUT"
 ```
 
